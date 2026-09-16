@@ -34,6 +34,7 @@ from app.middleware import (
     MemoryAdmissionMiddleware,
     UploadSizeLimitMiddleware,
 )
+from app.services.datasets import typed_from_import
 from app.services.health import DependencyCheck
 
 ARCHIVOS = Path(__file__).with_name("archivos")
@@ -634,12 +635,12 @@ def test_la_memoria_de_una_importacion_se_devuelve_al_responder() -> None:
     assert presupuesto.available == presupuesto.total
 
 
-@pytest.mark.parametrize(("confirmar", "factor"), [(False, 15), (True, 40)])
+@pytest.mark.parametrize(("confirmar", "factor"), [(False, 17), (True, 35)])
 def test_la_importacion_reserva_segun_el_tamano_del_archivo(
     monkeypatch: pytest.MonkeyPatch, confirmar: bool, factor: int
 ) -> None:
-    """Calibrado con el despliegue: leer un archivo de 10 MB ocupa unos 125 MB, y confirmarlo,
-    que además tipifica y guarda todas sus columnas, unos 370 MB."""
+    """Calibrado con el despliegue: leer un archivo de 10 MB ocupa unos 164 MB, y confirmarlo,
+    que además tipifica y guarda todas sus columnas, unos 324 MB (343 MB con 100 000 × 50)."""
     reservas: list[int] = []
 
     async def espia(cantidad: int) -> None:
@@ -651,6 +652,32 @@ def test_la_importacion_reserva_segun_el_tamano_del_archivo(
     with _cliente() as cliente:
         _importar(cliente, "anexo_b1.csv", contenido, **campos)
     assert reservas == [factor * len(contenido)]
+
+
+def _en_el_bucle_de_eventos() -> bool:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    return True
+
+
+def test_confirmar_una_importacion_tipifica_fuera_del_bucle_de_eventos(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """RNF-REN-06: tipificar lo importado son cientos de milisegundos de CPU con un archivo de
+    10 MB. En el bucle de eventos, ninguna otra petición recibiría respuesta mientras tanto."""
+    en_el_bucle: list[bool] = []
+    original = typed_from_import
+
+    def espia(resultado: Any) -> Any:
+        en_el_bucle.append(_en_el_bucle_de_eventos())
+        return original(resultado)
+
+    monkeypatch.setattr(datasets_api, "typed_from_import", espia)
+    with _cliente() as cliente:
+        _importar(cliente, "anexo_b1.csv", _archivo("anexo_b1_utf8_coma.csv"), confirmar="true")
+    assert en_el_bucle == [False]
 
 
 def test_un_envio_grande_no_se_lee_sin_memoria_para_el() -> None:

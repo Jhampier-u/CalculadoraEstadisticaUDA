@@ -16,6 +16,7 @@ Lo que se usa en las pruebas:
 - :func:`caracteres_sin_glifo`, los caracteres que el documento escribe y sus fuentes no saben
   dibujar, que saldrían como un hueco;
 - :func:`imagenes`, el tamaño en píxeles de cada imagen incrustada;
+- :func:`imagenes_incrustadas`, además sus filtros, su máscara y sus píxeles;
 - :func:`fuentes`, el nombre de las fuentes incrustadas.
 """
 
@@ -25,8 +26,17 @@ import base64
 import re
 import zlib
 from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass
 
-__all__ = ["caracteres_sin_glifo", "fuentes", "imagenes", "texto", "textos"]
+__all__ = [
+    "ImagenIncrustada",
+    "caracteres_sin_glifo",
+    "fuentes",
+    "imagenes",
+    "imagenes_incrustadas",
+    "texto",
+    "textos",
+]
 
 _OBJETO = re.compile(rb"(\d+)\s+0\s+obj\b(.*?)\bendobj", re.DOTALL)
 _FLUJO = re.compile(rb"stream\r?\n(.*?)(?:\r?\n)?endstream", re.DOTALL)
@@ -258,6 +268,48 @@ def imagenes(pdf: bytes) -> list[tuple[int, int]]:
         if numero not in mascaras and ancho is not None and alto is not None:
             medidas.append((ancho, alto))
     return medidas
+
+
+@dataclass(frozen=True)
+class ImagenIncrustada:
+    """Una imagen del documento tal como la guarda el archivo."""
+
+    ancho: int
+    alto: int
+    filtros: tuple[str, ...]
+    """Los filtros de su flujo, en el orden en que se deshacen."""
+    con_mascara: bool
+    """Si lleva una máscara de transparencia, que es otra imagen del archivo."""
+    pixeles: bytes
+    """Sus píxeles, con los filtros ya deshechos."""
+
+
+def imagenes_incrustadas(pdf: bytes) -> list[ImagenIncrustada]:
+    """Cada imagen del documento con sus filtros y sus píxeles; las máscaras no se cuentan."""
+    documento = _Documento(pdf)
+    mascaras = {
+        int(numero) for cuerpo in documento.objetos.values() for numero in _MASCARA.findall(cuerpo)
+    }
+    encontradas: list[ImagenIncrustada] = []
+    for numero, cuerpo in documento.de_tipo(b"Image"):
+        if numero in mascaras:
+            continue
+        filtros = _FILTRO.search(cuerpo)
+        encontradas.append(
+            ImagenIncrustada(
+                ancho=documento.entero(cuerpo, b"Width") or 0,
+                alto=documento.entero(cuerpo, b"Height") or 0,
+                filtros=tuple(
+                    nombre.decode("ascii")
+                    for nombre in (
+                        [] if filtros is None else re.findall(rb"/(\w+)", filtros.group(1))
+                    )
+                ),
+                con_mascara=_MASCARA.search(cuerpo) is not None,
+                pixeles=documento.flujo(numero),
+            )
+        )
+    return encontradas
 
 
 def fuentes(pdf: bytes) -> set[str]:

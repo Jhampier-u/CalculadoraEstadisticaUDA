@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import socket
+import sys
 import threading
 from collections.abc import Iterator
 
@@ -20,6 +21,7 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel
 from structlog.testing import capture_logs
 
+from app.capacity import GIL_SWITCH_SECONDS
 from app.config import Settings
 from app.logging_config import configure_logging
 from app.main import create_app
@@ -124,6 +126,21 @@ def test_health_responde_con_el_estado_de_cada_dependencia(cliente: TestClient) 
         "motor_calculo": "operativo",
         "mongodb": "operativo",
     }
+
+
+def test_la_aplicacion_hace_ceder_el_gil_cada_milisegundo() -> None:
+    """RNF-REN-06, medido con 20 usuarios en sesión: el cálculo del tamaño de muestra, 1 ms en la
+    aplicación, tardaba 86 ms en el servidor. Era espera: el bucle de eventos pide el GIL a los
+    hilos que calculan, y cada uno lo suelta a los 5 ms, que es lo que Python hace por defecto.
+    Soltándolo cada milisegundo, el bucle atiende antes y el cálculo apenas lo nota."""
+    anterior = sys.getswitchinterval()
+    try:
+        sys.setswitchinterval(0.005)
+        create_app(configuracion(), checks=[], prepare_database=False)
+        assert sys.getswitchinterval() == pytest.approx(GIL_SWITCH_SECONDS)
+        assert GIL_SWITCH_SECONDS == 0.001
+    finally:
+        sys.setswitchinterval(anterior)
 
 
 def test_health_devuelve_503_si_una_dependencia_falla() -> None:

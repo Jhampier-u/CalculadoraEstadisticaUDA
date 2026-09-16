@@ -57,7 +57,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from enum import Enum
 from pathlib import Path
-from typing import BinaryIO, Final
+from typing import BinaryIO, Final, cast
 
 import openpyxl
 
@@ -358,6 +358,9 @@ def parse_number(token: str, separator: DecimalSeparator) -> int | float | None:
     return number if math.isfinite(number) else None
 
 
+_TEXT_OR_EMPTY: Final = frozenset({str, type(None)})
+
+
 class _Verdict(Enum):
     POINT = "punto"
     COMMA = "coma"
@@ -383,28 +386,38 @@ def _column_verdict(cells: Sequence[RawCell]) -> _Verdict | None:
     Solo opinan las columnas cuyos textos son todos números en alguna convención: las
     comas de «Calle 5, portal 2» no dicen nada. Los números guardados como número en
     una hoja de cálculo no tienen separador y tampoco opinan.
+
+    Se decide por columnas y no celda a celda, que costaba unos 4 s en un archivo de 10 MB
+    (medida de rendimiento), con dos observaciones sobre los dos patrones:
+
+    - un texto sin coma ni punto es un número en las dos convenciones o en ninguna, así que una
+      columna sin separadores no puede opinar: se sabe sin mirar sus celdas una a una;
+    - un texto que es número en una convención y no en la otra lleva algún separador. Si todos
+      lo son en la del punto y alguno no en la de la coma, la columna dice punto; si ninguna
+      convención los cubre todos pero cada uno es número en alguna, dice las dos.
     """
-    point = comma = ambiguous = False
-    for token in (cell for cell in cells if isinstance(cell, str)):
-        as_point = _NUMBER[DecimalSeparator.POINT].fullmatch(token) is not None
-        as_comma = _NUMBER[DecimalSeparator.COMMA].fullmatch(token) is not None
-        if not (as_point or as_comma):
-            return None
-        if "," not in token and "." not in token:
-            continue
-        if as_point and as_comma:
-            ambiguous = True
-        elif as_point:
-            point = True
-        else:
-            comma = True
+    if _TEXT_OR_EMPTY.issuperset(map(type, cells)) and "" not in cells:
+        # Solo textos y celdas vacías, como en todo CSV: se separan en C. Mirar la clase de cada
+        # celda eran cinco millones de pasos en un archivo de 10 MB (medida de rendimiento).
+        tokens = list(filter(None, cast("list[str | None]", cells)))
+    else:
+        tokens = [cell for cell in cells if isinstance(cell, str)]
+    joined = "\n".join(tokens)
+    if "," not in joined and "." not in joined:
+        return None
+    as_point = _NUMBER[DecimalSeparator.POINT].fullmatch
+    as_comma = _NUMBER[DecimalSeparator.COMMA].fullmatch
+    point = all(map(as_point, tokens))
+    comma = all(map(as_comma, tokens))
     if point and comma:
-        return _Verdict.CONFLICT
+        return _Verdict.AMBIGUOUS
     if point:
         return _Verdict.POINT
     if comma:
         return _Verdict.COMMA
-    return _Verdict.AMBIGUOUS if ambiguous else None
+    if all(as_point(token) or as_comma(token) for token in tokens):
+        return _Verdict.CONFLICT
+    return None
 
 
 def decide_decimal_separator(columns: Sequence[tuple[str, Sequence[RawCell]]]) -> DecimalDecision:
@@ -482,9 +495,12 @@ def _table(records: Iterable[list[RawCell]], *, header: bool, limits: ImportLimi
     Las filas en blanco antes de la primera fila con datos y después de la última no son
     casos, sino el principio y el final del archivo; por eso las del medio solo se
     añaden al llegar la siguiente fila con datos.
+
+    Las filas se guardan tal cual y se reparten en columnas al final, todas a la vez: celda a
+    celda, repartirlas costaba casi medio segundo en un archivo de 10 MB (medida de rendimiento).
     """
     names: list[str] | None = None
-    columns: list[list[RawCell]] = []
+    rows: list[Sequence[RawCell]] = []
     row_count = 0
     blank_rows = 0
 
@@ -492,8 +508,7 @@ def _table(records: Iterable[list[RawCell]], *, header: bool, limits: ImportLimi
         nonlocal row_count
         row_count += 1
         if row_count <= limits.max_rows:
-            for index, column in enumerate(columns):
-                column.append(cells[index] if index < len(cells) else None)
+            rows.append(cells)
 
     try:
         for cells in records:
@@ -517,7 +532,6 @@ def _table(records: Iterable[list[RawCell]], *, header: bool, limits: ImportLimi
                             limite=limits.max_columns,
                         ),
                     )
-                columns = [[] for _ in names]
                 if header:
                     continue
             for _ in range(blank_rows):
@@ -549,7 +563,28 @@ def _table(records: Iterable[list[RawCell]], *, header: bool, limits: ImportLimi
                 limite=_thousands(limits.max_rows),
             ),
         )
-    return RawTable(names=names or [], columns=columns, row_count=row_count)
+    return RawTable(
+        names=names or [], columns=_columns(rows, len(names or [])), row_count=row_count
+    )
+
+
+def _columns(rows: Sequence[Sequence[RawCell]], width: int) -> list[list[RawCell]]:
+    """Las columnas de unas filas. Una fila corta se completa con celdas vacías, y lo que le
+    sobra a una larga, que a estas alturas solo pueden ser celdas vacías, se descarta."""
+    if not width:
+        return []
+    padding: tuple[RawCell, ...] = (None,) * width
+
+    def rectangular(row: Sequence[RawCell]) -> Sequence[RawCell]:
+        if len(row) == width:
+            return row
+        if len(row) > width:
+            return row[:width]
+        return (*row, *padding[len(row) :])
+
+    if not rows:
+        return [[] for _ in range(width)]
+    return [list(column) for column in zip(*map(rectangular, rows), strict=True)]
 
 
 def read_delimited(
@@ -559,6 +594,10 @@ def read_delimited(
     reader = csv.reader(
         io.StringIO(text_content, newline=""), delimiter=_CHARACTERS[delimiter], strict=True
     )
+    # Lo que solo puede estar en una celda si está en el texto se busca una vez en el texto, y
+    # no en cada celda: en un archivo de 10 MB son cuatro millones de búsquedas.
+    has_null = "\x00" in text_content
+    has_replacement = "�" in text_content
 
     def records() -> Iterator[list[RawCell]]:
         while True:
@@ -570,9 +609,14 @@ def read_delimited(
                 raise _UnreadableRecordError from error
             # Desde Python 3.11 el lector acepta caracteres nulos, pero un texto no los
             # lleva: delatan un archivo binario o en UTF-16 con extensión de texto.
-            if any("\x00" in field for field in record):
+            if has_null and any("\x00" in field for field in record):
                 raise _UnreadableRecordError
-            yield [_text_cell(field) for field in record]
+            if has_replacement:
+                yield [_text_cell(field) for field in record]
+                continue
+            stripped: list[RawCell] = list(map(str.strip, record))
+            # Casi ningún registro tiene celdas vacías: solo en esos se miran una a una.
+            yield [field or None for field in stripped] if "" in stripped else stripped
 
     return _table(records(), header=header, limits=limits)
 
@@ -686,26 +730,88 @@ def _as_text(cell: str | int | float) -> str:
     return str(cell)
 
 
+def _parsed_tokens(tokens: Sequence[str], separator: DecimalSeparator) -> list[int | float] | None:
+    """Los números de unos textos que ya son todos números en esa convención, como los lee
+    :func:`parse_number`: enteros los que no llevan decimales ni exponente. ``None`` si alguno no
+    cabe en doble precisión.
+
+    Por columnas: con los textos juntos, quitar los separadores de miles y cambiar la coma decimal
+    son dos sustituciones, y una columna de enteros o de decimales se convierte entera en C.
+    """
+    if not tokens:
+        return []
+    joined = "\n".join(tokens).replace(_GROUPING[separator], "")
+    if separator is DecimalSeparator.COMMA:
+        joined = joined.replace(",", ".")
+    parts = joined.split("\n")
+    try:
+        if "." not in joined and "e" not in joined and "E" not in joined:
+            return list(map(int, parts))
+        if "e" not in joined and "E" not in joined and joined.count(".") == len(parts):
+            decimals = list(map(float, parts))
+            return decimals if all(map(math.isfinite, decimals)) else None
+        numbers: list[int | float] = []
+        for part in parts:
+            if "." in part or "e" in part or "E" in part:
+                number = float(part)
+                if not math.isfinite(number):
+                    return None
+                numbers.append(number)
+            else:
+                numbers.append(int(part))
+    except ValueError:
+        # Un entero de más de 4300 cifras: Python se niega a leerlo, y no es un número útil.
+        return None
+    return numbers
+
+
 def _typed_column(name: str, cells: Sequence[RawCell], decision: DecimalDecision) -> TypedColumn:
-    missing = sum(1 for cell in cells if cell is None)
-    unreadable = sum(1 for cell in cells if isinstance(cell, Unreadable))
-    readable: list[str | int | float | None] = [
-        None if isinstance(cell, Unreadable) else cell for cell in cells
-    ]
+    # Contar lo que no está cuesta comparar cada celda: con las clases de las celdas a la vista,
+    # solo se cuenta lo que hay (medida de rendimiento).
+    cell_kinds = set(map(type, cells))
+    missing = cells.count(None) if type(None) in cell_kinds else 0
+    unreadable = cells.count(UNREADABLE) if Unreadable in cell_kinds else 0
+    readable = cast(
+        "list[str | int | float | None]",
+        [None if isinstance(cell, Unreadable) else cell for cell in cells]
+        if unreadable
+        else list(cells),
+    )
     if name in decision.undecided:
         # Todos sus textos son números en alguna convención: es métrica, pero sus
         # valores no se pueden leer hasta que el usuario elija. Se enseñan tal cual.
         placeholders = [0 if isinstance(cell, str) else cell for cell in readable]
         return TypedColumn(name, readable, infer_scale(placeholders), missing, unreadable)
     separator = decision.separator or DecimalSeparator.POINT
-    parsed = [parse_number(cell, separator) if isinstance(cell, str) else cell for cell in readable]
-    values: list[int | float | str | None]
-    if all(
-        value is not None for value, cell in zip(parsed, readable, strict=True) if cell is not None
-    ):
-        values = list(parsed)
+    kinds = cell_kinds - {type(None), Unreadable}
+    if kinds <= {str} and "" not in readable:
+        # Solo textos, ninguno vacío: se separan de las celdas vacías en C.
+        tokens: list[str] = list(filter(None, cast("list[str | None]", readable)))
     else:
+        tokens = [cell for cell in readable if isinstance(cell, str)]
+    joined = "".join(tokens)
+    numbers: list[int] | list[int | float] | None
+    if joined.isascii() and joined.isdigit():
+        # Todos son enteros sin signo ni separadores, que en las dos convenciones se leen igual.
+        try:
+            numbers = list(map(int, tokens))
+        except ValueError:
+            numbers = None
+    elif all(map(_NUMBER[separator].fullmatch, tokens)):
+        numbers = _parsed_tokens(tokens, separator)
+    else:
+        numbers = None
+    values: list[int | float | str | None]
+    if numbers is None and kinds <= {str}:
+        # Un texto se enseña como texto: la columna ya es lo que se enseña.
+        values = readable
+    elif numbers is None:
         values = [None if cell is None else _as_text(cell) for cell in readable]
+    elif len(numbers) == len(readable):
+        values = list(numbers)
+    else:
+        parsed = iter(numbers)
+        values = [next(parsed) if isinstance(cell, str) else cell for cell in readable]
     return TypedColumn(name, values, infer_scale(values), missing, unreadable)
 
 

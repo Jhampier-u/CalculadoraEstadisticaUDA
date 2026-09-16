@@ -64,6 +64,7 @@ from core.models import (
     Scale,
     Variable,
 )
+from core.position import sorted_values
 
 __all__ = [
     "MAX_CLASSES",
@@ -364,7 +365,7 @@ def frequency_table(
         note = table.rounding_note(RELATIVE_DECIMALS)
         return table if note is None else _with_warning(table, note)
 
-    numbers = sorted(float(value) for value in values)
+    numbers = sorted_values(variable)
     overrides = _Overrides(class_count=class_count, width=width, lower_bound=lower_bound)
     return _interval_table(variable, numbers, options, overrides, warnings, info)
 
@@ -454,7 +455,7 @@ def _too_many_classes(requested: int, reason: str) -> DomainError:
     )
 
 
-def _layout(numbers: list[float], rule: BinningRule, overrides: _Overrides) -> _Layout:
+def _layout(numbers: Sequence[float], rule: BinningRule, overrides: _Overrides) -> _Layout:
     """Número de clases, amplitud y límite inferior. Anexo A.4.
 
     ``rule`` es la regla que decide el número de clases cuando no se ha fijado a
@@ -559,7 +560,7 @@ def _layout(numbers: list[float], rule: BinningRule, overrides: _Overrides) -> _
 
 
 def _alternative(
-    numbers: list[float], rule: BinningRule, options: CalcOptions, layout: _Layout
+    numbers: Sequence[float], rule: BinningRule, options: CalcOptions, layout: _Layout
 ) -> str:
     """Qué división habría dado la otra regla de la Tabla 17 (RF-EXP-05)."""
     if rule is BinningRule.MANUAL and options.binning_rule is not BinningRule.MANUAL:
@@ -579,7 +580,7 @@ def _alternative(
 
 def _interval_table(
     variable: Variable,
-    numbers: list[float],
+    numbers: Sequence[float],
     options: CalcOptions,
     overrides: _Overrides,
     warnings: list[str],

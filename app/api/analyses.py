@@ -13,6 +13,7 @@ El lienzo de resultados de la pantalla (E-20) registra sus análisis con la mism
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Path, Request, Response
@@ -37,7 +38,7 @@ from app.api.responses import (
 from app.logging_config import get_logger
 from app.repositories.analyses import AnalysisRepository
 from app.repositories.datasets import DatasetRepository, StoredDataset
-from app.schemas.analyses import Analysis, AnalysisRequest, StoredAnalysis
+from app.schemas.analyses import Analysis, AnalysisRequest, StoredAnalysis, VariableAnalysis
 from app.schemas.common import RESOURCE_ID_PATTERN
 from app.services.analyses import (
     analysis_document,
@@ -125,22 +126,22 @@ async def register_analysis(
         ApiError: 422 si pide variables que el conjunto no tiene o medidas que no existen.
     """
     check_request(body, [column.name for column in stored.document.columns])
-    variables = await run_in_threadpool(
-        compute_variables,
-        body,
-        typed_columns(stored, body.variables),
-        request_id=request_id_of(request),
-    )
-
     identifier = analysis_id(body, owner=owner, dataset_modified_at=stored.document.modified_at)
     created_at = now()
-    analysis = build_analysis(body, variables, analysis_id=identifier, created_at=created_at)
+    variables, analysis, snapshot = await run_in_threadpool(
+        _computed,
+        body,
+        stored,
+        analysis_id=identifier,
+        created_at=created_at,
+        request_id=request_id_of(request),
+    )
     saved = await AnalysisRepository(database).save(
         identifier,
         analysis_document(
             body, owner=owner, created_at=created_at, expires_at=stored.document.expires_at
         ),
-        snapshot_bytes(analysis),
+        snapshot,
     )
     _logger.info(
         "analisis_registrado",
@@ -151,6 +152,23 @@ async def register_analysis(
         ),
     )
     return analysis.model_copy(update={"created_at": saved.created_at})
+
+
+def _computed(
+    body: AnalysisRequest,
+    stored: StoredDataset,
+    *,
+    analysis_id: str,
+    created_at: datetime,
+    request_id: str,
+) -> tuple[list[VariableAnalysis], Analysis, bytes]:
+    """Leer las variables, calcular y escribir la instantánea: trabajo de CPU, fuera del bucle de
+    eventos (RNF-REN-06)."""
+    variables = compute_variables(
+        body, typed_columns(stored, body.variables), request_id=request_id
+    )
+    analysis = build_analysis(body, variables, analysis_id=analysis_id, created_at=created_at)
+    return variables, analysis, snapshot_bytes(analysis)
 
 
 @router.get(

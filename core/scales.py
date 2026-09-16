@@ -59,6 +59,7 @@ from core.models import (
     Scalar,
     Scale,
     Variable,
+    finite_numbers,
 )
 
 __all__ = [
@@ -153,6 +154,9 @@ def infer_typing(cells: Sequence[CellValue]) -> Typing:
 
     Un texto que se lee como número cuenta como número (RF-DAT-05).
     """
+    if finite_numbers(cells):
+        # Solo números: no hay texto que leer ni celda en blanco, y la escala es métrica.
+        return Typing(scale=Scale.METRIC)
     values = [_blank_to_none(cell) for cell in cells]
     as_numbers = [_as_number(value) for value in values]
     numeric = all(
@@ -319,7 +323,24 @@ def type_variable(
     """
     cells = tuple(cells)
     inferred = typing is None if inferred is None else inferred
-    typing = infer_typing(cells) if typing is None else typing
+    numeric = finite_numbers(cells)
+    if typing is None:
+        # Con solo números, infer_typing diría métrica sin mirar más: no se comprueba dos veces.
+        typing = Typing(scale=Scale.METRIC) if numeric else infer_typing(cells)
+
+    if typing.scale is Scale.METRIC and numeric:
+        # Vía rápida (medida de rendimiento): una columna de números que caben en doble precisión
+        # se lee tal cual, sin nada incompatible. Lo demás, celda a celda, que explica cada caso.
+        variable = Variable(
+            name=name,
+            scale=typing.scale,
+            values=cells,
+            unit=unit,
+            categories=typing.categories,
+            discrete=typing.discrete,
+            identifier=typing.identifier,
+        )
+        return TypedVariable(cells, typing, inferred, variable, ())
 
     values: list[CellValue] = []
     incompatible: list[Incompatibility] = []

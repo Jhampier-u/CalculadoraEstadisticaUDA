@@ -55,7 +55,21 @@ __all__ = [
     "source_view",
 ]
 
-_NO_IMAGES: Final[Mapping[tuple[str, str], bytes]] = MappingProxyType({})
+
+@dataclass(frozen=True, slots=True)
+class Picture:
+    """Un gráfico listo para incrustar en el PDF: sus píxeles RGB sobre blanco, ya comprimidos."""
+
+    width: int
+    height: int
+    pixels: bytes
+    """Los píxeles, fila a fila, comprimidos con deflate."""
+
+    name: str
+    """Por su contenido: dos imágenes iguales se incrustan una sola vez."""
+
+
+_NO_IMAGES: Final[Mapping[tuple[str, str], bytes | Picture]] = MappingProxyType({})
 _NO_EDITORIAL: Final[Mapping[str, Editorial]] = MappingProxyType({})
 
 _IDENTITY_FORMAT: Final = "ce-uda-exportacion/1"
@@ -104,8 +118,9 @@ class CardExport:
 
     view: CardView
     analysis: Analysis | None = None
-    images: Mapping[tuple[str, str], bytes] = field(default=_NO_IMAGES)
-    """La imagen PNG de cada figura, por su variable y su tipo de gráfico."""
+    images: Mapping[tuple[str, str], bytes | Picture] = field(default=_NO_IMAGES)
+    """La imagen de cada figura, por su variable y su tipo de gráfico: el PNG dibujado, o ya
+    preparada para el PDF (:func:`app.services.export_pdf.prepare_picture`)."""
 
 
 @dataclass(frozen=True, slots=True)

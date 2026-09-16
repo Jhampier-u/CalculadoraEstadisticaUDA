@@ -35,10 +35,11 @@ from typing import Any
 
 import pytest
 from openpyxl import load_workbook
+from PIL import Image as PILImage
 from reportlab.pdfbase.ttfonts import TTFont
 
 from app.api import exports as exports_api
-from app.capacity import PDF_IMAGE_BYTES
+from app.capacity import PDF_PICTURE_BYTES
 from app.resources import text
 from app.schemas.analyses import Analysis, AnalysisRequest, MeasureComputed
 from app.schemas.common import CalculationOptions
@@ -53,9 +54,9 @@ from app.services.canvas import (
     build_chart_card,
     card_from_analysis,
 )
-from app.services.chart_images import png_with_text, svg_with_metadata
+from app.services.chart_images import RenderPriority, png_with_text, svg_with_metadata
 from app.services.conventions import Conventions
-from app.services.export_pdf import PDF_FONTS, build_pdf
+from app.services.export_pdf import PDF_FONTS, build_pdf, prepare_picture
 from app.services.export_xlsx import build_xlsx
 from app.services.exports import (
     CardExport,
@@ -70,7 +71,7 @@ from core.catalog import measure_info
 from core.models import CalcOptions
 from core.scales import TypedVariable, type_variable
 from core.version import ENGINE_VERSION
-from pdf_texto import caracteres_sin_glifo, fuentes, imagenes, texto
+from pdf_texto import caracteres_sin_glifo, fuentes, imagenes, imagenes_incrustadas, texto
 
 B1_PUNTAJE = (62, 71, 68, 85, 74, 79, 91, 68, 32, 77, 83, 68, 90, 72, 64, 88, 76, 81, 70, 95, 59, 73, 86, 67)  # fmt: skip
 B1_FACULTAD = (
@@ -319,6 +320,57 @@ def test_el_pdf_lleva_cada_grafico_como_imagen(puntaje: Analysis) -> None:
     assert len(imagenes(build_pdf(_documento((con_imagenes,))))) == 2
     assert imagenes(build_pdf(_documento((CardExport(view=vista),)))) == []
     assert imagenes(build_pdf(_documento((_tarjeta(puntaje),)))) == []
+
+
+def _png_rgba(pixeles: list[tuple[int, int, int, int]], ancho: int) -> bytes:
+    imagen = PILImage.new("RGBA", (ancho, len(pixeles) // ancho))
+    imagen.putdata(pixeles)
+    salida = io.BytesIO()
+    imagen.save(salida, format="PNG")
+    return salida.getvalue()
+
+
+def _imagen_en_el_pdf(png: bytes) -> Any:
+    vista = _tarjeta_de_graficos(("histograma",))
+    tarjeta = CardExport(view=vista, images={("Puntaje", "histograma"): png})
+    (imagen,) = imagenes_incrustadas(build_pdf(_documento((tarjeta,))))
+    return imagen
+
+
+def test_el_pdf_incrusta_los_pixeles_del_grafico_sin_perder_ninguno() -> None:
+    """RF-OUT-01: la imagen del PDF es la que se dibujó, píxel a píxel."""
+    pixeles = [
+        (12, 34, 56, 255), (200, 100, 0, 255), (0, 0, 0, 255),
+        (255, 255, 255, 255), (1, 2, 3, 255), (90, 180, 45, 255),
+    ]  # fmt: skip
+    imagen = _imagen_en_el_pdf(_png_rgba(pixeles, ancho=3))
+    assert (imagen.ancho, imagen.alto) == (3, 2)
+    assert imagen.pixeles == bytes(canal for r, g, b, _ in pixeles for canal in (r, g, b))
+
+
+def test_una_imagen_opaca_va_comprimida_sin_mascara_ni_codificacion_de_texto() -> None:
+    """Los gráficos se dibujan sobre fondo blanco: su canal alfa es opaco y no se incrusta.
+
+    Tampoco van en ASCII85, que agranda el archivo un 25 % sin que lo necesite nadie. Medido
+    con un PDF de cinco gráficos de 3000 × 1875 píxeles: la máscara, sus huellas y el ASCII85,
+    que reportlab escribe en Python puro, eran 265 de sus 672 ms.
+    """
+    imagen = _imagen_en_el_pdf(_png_rgba([(10, 20, 30, 255)] * 4, ancho=2))
+    assert imagen.filtros == ("FlateDecode",)
+    assert not imagen.con_mascara
+
+
+def test_la_transparencia_de_una_imagen_se_pinta_sobre_el_blanco_del_papel() -> None:
+    """Lo que se vería en la página: lo transparente, blanco; lo opaco, tal cual."""
+    imagen = _imagen_en_el_pdf(
+        _png_rgba([(0, 0, 0, 0), (0, 0, 0, 255), (200, 100, 0, 128)], ancho=3)
+    )
+    transparente, opaco, medio = (imagen.pixeles[i : i + 3] for i in range(0, 9, 3))
+    assert transparente == bytes((255, 255, 255))
+    assert opaco == bytes((0, 0, 0))
+    esperado = [c * 128 / 255 + 255 * (1 - 128 / 255) for c in (200, 100, 0)]
+    assert all(abs(canal - valor) <= 1 for canal, valor in zip(medio, esperado, strict=True))
+    assert not imagen.con_mascara
 
 
 def test_ningun_caracter_del_pdf_se_queda_sin_glifo(pdf: bytes, puntaje: Analysis) -> None:
@@ -655,22 +707,40 @@ def test_el_muestreo_tiene_su_hoja_y_su_explicacion(puntaje: Analysis) -> None:
 # ─────────────────────────────── la memoria de un PDF (RNF-REN-04) ───────────────────────────────
 
 
-def test_un_pdf_reserva_la_memoria_de_sus_imagenes_antes_de_dibujarlas(
+class _Dibujante:
+    """El dibujante de la aplicación, sin navegador: apunta lo que se le pide."""
+
+    def __init__(self) -> None:
+        self.pedidas: list[tuple[RenderPriority, int]] = []
+
+    def new_document(self) -> int:
+        return 7
+
+    async def render(
+        self, especificacion: Any, formato: Any, *, priority: RenderPriority, document: int
+    ) -> bytes:
+        self.pedidas.append((priority, document))
+        return _png(10 * len(self.pedidas))
+
+
+def test_un_pdf_reserva_la_memoria_de_preparar_sus_imagenes_despues_de_dibujar(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Medido con el despliegue: un PDF con cinco gráficos sube la memoria unos 115 MB, porque
-    cada imagen se descomprime al incrustarla. Con 20 a la vez, la memoria se agotaba y morían
-    los procesos de Chromium. La reserva va antes de pedir la primera imagen: una exportación
-    que espera memoria no retiene el turno del navegador."""
+    """Cada imagen se descomprime para incrustarla, de una en una: sube la memoria lo mismo con uno
+    que con cinco gráficos, y eso es lo que se reserva, una vez (RNF-REN-04).
+
+    No antes de dibujar. Medido con 20 usuarios en sesión: los PDF que reservaban antes esperaban
+    turno del navegador con su memoria tomada, y la pantalla y los análisis de 100 000 filas
+    esperaban esa memoria hasta 50 s."""
     sucesos: list[str] = []
 
     async def espia(cantidad: int) -> None:
         sucesos.append(f"reserva {cantidad}")
 
-    class Dibujante:
-        async def render(self, especificacion: Any, formato: Any) -> bytes:
+    class Dibujante(_Dibujante):
+        async def render(self, *args: Any, **kwargs: Any) -> bytes:
             sucesos.append("dibujo")
-            return _png(len(sucesos))
+            return await super().render(*args, **kwargs)
 
     monkeypatch.setattr(exports_api, "reserve_memory", espia)
     tarjeta = _tarjeta_de_graficos(("histograma", "caja"))
@@ -681,7 +751,73 @@ def test_un_pdf_reserva_la_memoria_de_sus_imagenes_antes_de_dibujarlas(
     )
     respuesta = asyncio.run(exports_api.export_response(peticion, ExportFormat.PDF, documento))  # type: ignore[arg-type]
     assert bytes(respuesta.body).startswith(b"%PDF-")
-    assert sucesos == [f"reserva {2 * PDF_IMAGE_BYTES}", "dibujo", "dibujo"]
+    assert sucesos[0] == "dibujo"
+    assert sucesos.count("dibujo") == 2
+    assert sucesos.count(f"reserva {PDF_PICTURE_BYTES}") == 1
+
+
+def test_un_pdf_pide_sus_imagenes_como_un_documento() -> None:
+    """La primera empieza el documento; las demás siguen uno ya empezado y pasan delante de los
+    que empiezan, por orden de comienzo (:class:`RenderPriority`)."""
+    dibujante = _Dibujante()
+    tarjeta = _tarjeta_de_graficos(("histograma", "caja", "lineas"))
+    documento = _documento((CardExport(view=tarjeta),))
+    peticion = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(chart_renderer=dibujante)))
+    asyncio.run(exports_api.export_response(peticion, ExportFormat.PDF, documento))  # type: ignore[arg-type]
+    dibujadas = sum(figura.specification is not None for figura in tarjeta.figures)
+    assert dibujante.pedidas == [
+        (RenderPriority.DOCUMENT_START, 7),
+        *[(RenderPriority.DOCUMENT_NEXT, 7)] * (dibujadas - 1),
+    ]
+
+
+def test_cada_imagen_del_pdf_se_prepara_mientras_se_dibuja_la_siguiente(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Medido con 20 usuarios en sesión: descomprimir, pintar sobre blanco y volver a comprimir las
+    cinco imágenes al final alargaba el PDF 1,6 s en el p90. Cada una se prepara en cuanto se
+    dibuja, en un hilo, mientras el navegador dibuja la siguiente; y el PDF lleva sus píxeles."""
+    preparadas: list[bytes] = []
+    original = prepare_picture
+
+    def espia(png: bytes) -> Any:
+        preparadas.append(png)
+        return original(png)
+
+    class Dibujante(_Dibujante):
+        async def render(self, *args: Any, **kwargs: Any) -> bytes:
+            anteriores = len(self.pedidas)
+            async with asyncio.timeout(2):
+                while len(preparadas) < anteriores:  # la anterior ya se está preparando
+                    await asyncio.sleep(0.005)
+            return await super().render(*args, **kwargs)
+
+    monkeypatch.setattr(exports_api, "prepare_picture", espia)
+    tarjeta = _tarjeta_de_graficos(("histograma", "caja", "lineas"))
+    dibujadas = sum(figura.specification is not None for figura in tarjeta.figures)
+    documento = _documento((CardExport(view=tarjeta),))
+    peticion = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(chart_renderer=Dibujante()))
+    )
+    respuesta = asyncio.run(exports_api.export_response(peticion, ExportFormat.PDF, documento))  # type: ignore[arg-type]
+    assert len(preparadas) == dibujadas
+    tonos = sorted({imagen.pixeles[0] for imagen in imagenes_incrustadas(bytes(respuesta.body))})
+    assert tonos == [10 * (i + 1) for i in range(dibujadas)]
+
+
+def test_un_pdf_sin_imagenes_no_reserva_memoria_de_imagenes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reservas: list[int] = []
+
+    async def espia(cantidad: int) -> None:
+        reservas.append(cantidad)
+
+    monkeypatch.setattr(exports_api, "reserve_memory", espia)
+    documento = _documento((_tarjeta(_analisis(("Puntaje",), ("media",))),))
+    peticion = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(chart_renderer=None)))
+    asyncio.run(exports_api.export_response(peticion, ExportFormat.PDF, documento))  # type: ignore[arg-type]
+    assert reservas == []
 
 
 def test_una_hoja_de_calculo_no_reserva_memoria_de_imagenes(

@@ -16,8 +16,11 @@ de ella derivan la vista interactiva del navegador y las imágenes, nunca de dos
 - **Un navegador para todas.** Se abre con la primera imagen, se reutiliza y se cierra con la
   aplicación; si falla al dibujar, se descarta y la siguiente imagen abre otro. Sin Chrome, pedir
   una imagen es un error explícito, no una imagen vacía.
-- **Y se renueva.** Chromium no devuelve la memoria de cada dibujo: cada
-  :data:`RENDERS_PER_BROWSER` imágenes se cierra y la siguiente abre otro (medida de rendimiento).
+- **Sin acumular memoria.** Tras cada dibujo, el navegador recoge su basura: si no, retiene el
+  lienzo de cada imagen. Por si retuviera algo más, cada :data:`RENDERS_PER_BROWSER` imágenes se
+  cierra y la siguiente abre otro (medida de rendimiento).
+- **Nada espera para siempre.** Abrir y cerrar el navegador tienen plazo; uno que no responde se
+  mata, con todos sus procesos.
 """
 
 from __future__ import annotations
@@ -25,15 +28,19 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+import heapq
+import itertools
 import re
 import struct
 import zlib
 from collections.abc import Mapping, Sequence
+from enum import IntEnum
 from pathlib import Path
 from typing import Any, Final, NoReturn
 from xml.sax.saxutils import escape, quoteattr
 
 from choreographer.errors import ChromeNotFoundError
+from choreographer.utils._kill import kill as kill_browser_process
 from kaleido import Kaleido
 
 from app.logging_config import exception_summary, get_logger
@@ -48,6 +55,7 @@ __all__ = [
     "ChartImageError",
     "ChartRenderer",
     "ChromeNotFoundError",
+    "RenderPriority",
     "deterministic_svg",
     "png_with_resolution",
     "png_with_text",
@@ -68,18 +76,35 @@ PNG_DPI: Final = 300
 _CSS_DPI: Final = 96
 _TIMEOUT_SECONDS: Final = 30
 """Lo que puede tardar un dibujo, desde que empieza: la espera de turno va aparte."""
+_OPEN_SECONDS: Final = 10
+"""Lo que puede tardar en abrirse el navegador. Medido: 1,5 s, también con 20 usuarios en sesión.
+
+Sin plazo, un Chrome que se quedó cargando la página de Kaleido dejó sin imágenes a todos durante
+tres minutos (medida de rendimiento).
+"""
+_CLOSE_SECONDS: Final = 15
+"""Lo que puede tardar en cerrarse. Chromium espera 3 s a salir y 6 s a que lo maten."""
 _QUEUE_SECONDS: Final = 30
 """Lo que una imagen espera turno. Más allá, quien la pidió ya no la está esperando."""
 _TABS: Final = 1
 """Pestañas del navegador: dibujos a la vez. Cada una es un proceso de Chrome con su memoria."""
-RENDERS_PER_BROWSER: Final = 10
-"""Dibujos que hace un navegador antes de renovarse.
+_COLLECT_SECONDS: Final = 5
+"""Lo que puede tardar el navegador en recoger su basura. Medido: 15 ms."""
+_COLLECT_GARBAGE: Final = 'typeof gc === "function" && gc()'
+"""La recogida ordinaria de basura de la página, que el lanzador de Chromium de la imagen ofrece
+(``--js-flags=--expose-gc``, en ``scripts/chromium``). Sin la bandera, no hace nada.
 
-Medido en el despliegue: Chromium no devuelve la memoria de cada imagen, y tras 30 PNG y 10 PDF la
-memoria del contenedor que no se puede recuperar había pasado de 305 a 915 MB, de 1 GB. Renovándolo
-cada 20 dibujos, los gráficos variados de un PDF aún lo llevaban a unos 540 MB; con 10 se queda
-dentro de lo que el presupuesto de memoria le deja (:data:`app.capacity.RESERVED_OUTSIDE_BUDGET`).
-El navegador nuevo se abre al cerrar el anterior, así que la imagen siguiente no espera a que arranque.
+No la de las herramientas de desarrollo (``HeapProfiler.collectGarbage``): esa además tira el código
+compilado, y cada dibujo volvía a compilar plotly.js: 740 ms en lugar de 200 (medida de rendimiento).
+"""
+RENDERS_PER_BROWSER: Final = 500
+"""Dibujos que hace un navegador antes de renovarse: una red de seguridad.
+
+Medido en el contenedor: sin recoger la basura, el proceso que dibuja crecía 21 MB por imagen, el
+lienzo de 3000 × 1875 píxeles, y había que renovarlo cada 10 dibujos; con 20 usuarios eran 82
+reaperturas de 1,5 s en diez minutos. Recogiéndola tras cada dibujo, 100 seguidos se quedaron en
+unos 440 MB de contenedor, 330 de ellos de Chromium. El navegador nuevo se abre al cerrar el
+anterior, así que la imagen siguiente no espera a que arranque.
 """
 _METERS_PER_INCH: Final = 0.0254
 _PNG_SIGNATURE: Final = b"\x89PNG\r\n\x1a\n"
@@ -182,6 +207,56 @@ def deterministic_svg(svg: bytes) -> bytes:
 # ─────────────────────────────── el dibujante ───────────────────────────────
 
 
+class RenderPriority(IntEnum):
+    """Quién dibuja antes cuando varios esperan turno: el número menor."""
+
+    SINGLE = 0
+    """Una imagen suelta, un PNG o un SVG: quien la pide espera esa sola imagen."""
+
+    DOCUMENT_NEXT = 1
+    """La siguiente imagen de un documento que ya ha empezado a dibujarse."""
+
+    DOCUMENT_START = 2
+    """La primera imagen de un documento."""
+
+
+class _Turns:
+    """Los turnos del navegador: por prioridad; dentro de cada una, por el orden en que empezó su
+    documento, y si no, por orden de llegada."""
+
+    def __init__(self, slots: int) -> None:
+        self._free = slots
+        self._waiting: list[tuple[int, int, int, asyncio.Future[None]]] = []
+        self._arrivals = itertools.count()
+
+    async def acquire(self, priority: RenderPriority, order: int | None = None) -> None:
+        if self._free and not self._waiting:
+            self._free -= 1
+            return
+        granted: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        arrival = next(self._arrivals)
+        heapq.heappush(
+            self._waiting, (priority, arrival if order is None else order, arrival, granted)
+        )
+        try:
+            await granted
+        except BaseException:
+            if granted.done() and not granted.cancelled():
+                # El turno llegó a la vez que la cancelación: se devuelve.
+                self.release()
+            else:
+                granted.cancel()  # queda en la cola, y release() lo salta
+            raise
+
+    def release(self) -> None:
+        while self._waiting:
+            *_, granted = heapq.heappop(self._waiting)
+            if not granted.done():
+                granted.set_result(None)
+                return
+        self._free += 1
+
+
 class ChartRenderer:
     """Dibuja las imágenes de las figuras con un Chrome sin interfaz que abre al necesitarlo.
 
@@ -195,12 +270,18 @@ class ChartRenderer:
     **Una espera con límite.** Quien pide una imagen no espera más de ``queue_seconds`` a que le
     toque; pasado ese tiempo recibe el mismo error explícito que si el navegador no respondiera,
     y puede volver a intentarlo.
+
+    **Por prioridades** (:class:`RenderPriority`). Medido con 20 usuarios en sesión: por orden de
+    llegada, las imágenes de los PDF que coincidían se intercalaban, y cada uno esperaba turno
+    cuatro veces. Primero las imágenes sueltas, después la siguiente de un documento ya empezado,
+    y al final las que empiezan uno.
     """
 
     def __init__(self, *, queue_seconds: float = _QUEUE_SECONDS) -> None:
         self._kaleido: Any = None
         self._lock = asyncio.Lock()
-        self._turn = asyncio.Semaphore(_TABS)
+        self._turn = _Turns(_TABS)
+        self._documents = itertools.count()
         self._queue_seconds = queue_seconds
         self._renders = 0
         self._opening: asyncio.Task[None] | None = None
@@ -218,16 +299,57 @@ class ChartRenderer:
                         mathjax=False,
                         timeout=_TIMEOUT_SECONDS,
                     )
-                    await browser.open()
                 except (ChromeNotFoundError, OSError) as error:
                     _logger.error("dibujante_no_disponible", **exception_summary(error))
                     raise ChartImageError("no se ha podido abrir el navegador") from None
+                await self._open(browser)
                 self._kaleido = browser
                 self._renders = 0
             return self._kaleido
 
-    async def render(self, specification: Mapping[str, Any], image_format: ImageFormat) -> bytes:
+    async def _open(self, browser: Any) -> None:
+        """Abre el navegador en su plazo; si no lo cumple o falla, lo cierra y lo dice."""
+        try:
+            async with asyncio.timeout(_OPEN_SECONDS):
+                await browser.open()
+        except TimeoutError:
+            _logger.error("dibujante_no_abierto", espera_s=_OPEN_SECONDS)
+        except Exception as error:
+            _logger.error("dibujante_no_disponible", **exception_summary(error))
+        else:
+            return
+        await self._shut(browser)
+        raise ChartImageError("no se ha podido abrir el navegador")
+
+    async def _shut(self, browser: Any) -> None:
+        """Cierra un navegador en su plazo; si no responde, mata sus procesos."""
+        try:
+            async with asyncio.timeout(_CLOSE_SECONDS):
+                await browser.close()
+        except Exception as error:
+            _logger.warning("dibujante_no_cerrado", **exception_summary(error))
+            process = getattr(browser, "subprocess", None)
+            if process is not None and process.poll() is None:
+                # Espera a que muera hasta 6 s: fuera del bucle de eventos.
+                await asyncio.to_thread(kill_browser_process, process)
+
+    def new_document(self) -> int:
+        """Un documento que va a pedir varias imágenes: sus turnos se ordenan por cuándo empezó."""
+        return next(self._documents)
+
+    async def render(
+        self,
+        specification: Mapping[str, Any],
+        image_format: ImageFormat,
+        *,
+        priority: RenderPriority = RenderPriority.SINGLE,
+        document: int | None = None,
+    ) -> bytes:
         """La imagen de la figura, en PNG a 300 ppp o en SVG.
+
+        Args:
+            priority: quién dibuja antes cuando varios esperan turno.
+            document: el de :meth:`new_document`, si la imagen es de un documento.
 
         Raises:
             ChartImageError: si no hay navegador, si no le llega el turno a tiempo o si no ha
@@ -235,7 +357,7 @@ class ChartRenderer:
         """
         try:
             async with asyncio.timeout(self._queue_seconds):
-                await self._turn.acquire()
+                await self._turn.acquire(priority, document)
         except TimeoutError:
             _logger.warning(
                 "imagen_sin_turno", formato=image_format.value, espera_s=self._queue_seconds
@@ -266,7 +388,8 @@ class ChartRenderer:
         except Exception as error:
             await self._failed(browser, image_format, error)
         self._renders += 1
-        if self._renders >= RENDERS_PER_BROWSER:
+        collected = await self._collect_garbage(browser)
+        if not collected or self._renders >= RENDERS_PER_BROWSER:
             # Con el turno tomado: dentro del navegador no hay ningún otro dibujo que cancelar.
             await self._discard(browser)
             # El siguiente se abre ya, y la próxima imagen lo encuentra abierto.
@@ -274,6 +397,19 @@ class ChartRenderer:
         if image_format is ImageFormat.PNG:
             return png_with_resolution(image, PNG_DPI)
         return deterministic_svg(image)
+
+    async def _collect_garbage(self, browser: Any) -> bool:
+        """Pide a sus pestañas que liberen lo que ya no usan; ``False`` si no lo han hecho."""
+        try:
+            async with asyncio.timeout(_COLLECT_SECONDS):
+                for tab in list(getattr(browser, "tabs", {}).values()):
+                    await tab.send_command(
+                        "Runtime.evaluate", params={"expression": _COLLECT_GARBAGE}
+                    )
+        except Exception as error:
+            _logger.warning("memoria_del_dibujante_no_recogida", **exception_summary(error))
+            return False
+        return True
 
     async def _failed(
         self, browser: Any, image_format: ImageFormat, error: BaseException
@@ -288,10 +424,7 @@ class ChartRenderer:
             if self._kaleido is not browser:
                 return
             self._kaleido = None
-        try:
-            await browser.close()
-        except Exception as error:
-            _logger.warning("dibujante_no_cerrado", **exception_summary(error))
+        await self._shut(browser)
 
     async def _preopen(self) -> None:
         # Si no se puede abrir, lo registra _browser y lo dice la próxima imagen que se pida.
@@ -304,4 +437,4 @@ class ChartRenderer:
         async with self._lock:
             if self._kaleido is not None:
                 browser, self._kaleido = self._kaleido, None
-                await browser.close()
+                await self._shut(browser)

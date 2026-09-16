@@ -14,12 +14,13 @@ Las plantillas no calculan nada: reciben aquí cada texto ya compuesto.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.schemas.common import MeasurementScale
 from app.services.grid import MIN_COLUMNS, MIN_ROWS, PAGE_ROWS, GridContent, default_name
 from core.models import CellValue
-from core.scales import category_text
+from core.scales import TypedVariable, category_text
 
 __all__ = ["CellView", "ColumnView", "GridView", "RowView", "cell_text", "grid_view"]
 
@@ -93,8 +94,15 @@ def cell_text(value: CellValue) -> str:
     return "" if value is None else category_text(value)
 
 
-def grid_view(content: GridContent, *, page: int = 1) -> GridView:
-    """La página ``page`` de la rejilla, o la última si no hay tantas."""
+def grid_view(
+    content: GridContent, *, page: int = 1, typed: Sequence[TypedVariable] | None = None
+) -> GridView:
+    """La página ``page`` de la rejilla, o la última si no hay tantas.
+
+    Args:
+        typed: las columnas ya leídas con su tipificación, si quien llama las tiene; si no,
+            se leen aquí.
+    """
     row_total = max(MIN_ROWS, content.row_count + 1)
     column_total = max(MIN_COLUMNS, content.column_count + 1)
     page_count = -(-row_total // PAGE_ROWS)
@@ -102,7 +110,7 @@ def grid_view(content: GridContent, *, page: int = 1) -> GridView:
     first = (page - 1) * PAGE_ROWS
     last = min(first + PAGE_ROWS, row_total)
 
-    typed = content.typed()
+    typed = content.typed() if typed is None else typed
     texts: list[list[str]] = []
     issues: dict[tuple[int, int], str] = {}
     for index, variable in enumerate(typed):

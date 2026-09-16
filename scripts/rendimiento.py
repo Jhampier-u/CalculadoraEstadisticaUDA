@@ -590,9 +590,11 @@ def _wait_until_healthy(container: str, seconds: float = 180) -> None:
 
 _MEMORY_READING: Final = (
     "cat /sys/fs/cgroup/memory.current && grep -E '^(anon|shmem) ' /sys/fs/cgroup/memory.stat"
+    " && echo swap $(cat /sys/fs/cgroup/memory.swap.current 2>/dev/null || echo 0)"
 )
 """Lo que ocupa el contenedor, y de eso lo que no se puede devolver sin matar un proceso: la
-memoria anónima y la compartida. El resto es caché de archivos, que el núcleo recupera."""
+memoria anónima y la compartida. El resto es caché de archivos, que el núcleo recupera. Y lo que
+ha salido al área de intercambio: con el límite alcanzado, el contenedor no muere, intercambia."""
 
 
 @dataclass(slots=True)
@@ -603,6 +605,7 @@ class MemoryWatch:
     interval: float = 0.2
     container_peak_mb: float = 0.0
     unreclaimable_peak_mb: float = 0.0
+    swap_peak_mb: float = 0.0
     process_peak_mb: float = math.nan
     oom_kills: int = 0
     restarts: int = 0
@@ -652,6 +655,8 @@ class MemoryWatch:
             self.unreclaimable_peak_mb = max(
                 self.unreclaimable_peak_mb, (self._anon + int(value)) / MIB
             )
+        elif name == "swap":
+            self.swap_peak_mb = max(self.swap_peak_mb, int(value) / MIB)
 
     def _read(self) -> None:
         assert self._sampler is not None and self._sampler.stdout is not None
@@ -862,6 +867,7 @@ def _outcome(
             "process_peak_mb": round(memory.process_peak_mb, 1),
             "unreclaimable_peak_mb": round(memory.unreclaimable_peak_mb, 1),
             "container_peak_mb": round(memory.container_peak_mb, 1),
+            "swap_peak_mb": round(memory.swap_peak_mb, 1),
             "oom_kills": memory.oom_kills,
             "restarts": memory.restarts,
         },
@@ -988,7 +994,7 @@ def markdown_table(outcomes: Sequence[Outcome]) -> str:
     lines = [
         "| Operación | Volumen | Medidas | Servidor p95 / máx. (ms) | Objetivo p95 / máx. (ms) | "
         "Aplicación p95 (ms) | Cliente p95 (ms) | Pico proceso / contenedor sin caché / con caché "
-        "(MB) | Errores | Veredicto | Robustez |",
+        "/ intercambio (MB) | Errores | Veredicto | Robustez |",
         "|---|---|---:|---:|---:|---:|---:|---:|---|---|---|",
     ]
     for o in outcomes:
@@ -1001,7 +1007,8 @@ def markdown_table(outcomes: Sequence[Outcome]) -> str:
             f"{t['p95_ms']:.0f} / {t['max_ms']:.0f} | {o.app_ms.get('p95', '-')} | "
             f"{o.client_ms.get('p95', '-')} | "
             f"{m['process_peak_mb']:.0f} / {m['unreclaimable_peak_mb']:.0f} / "
-            f"{m['container_peak_mb']:.0f} | {errors} | {o.verdict} | {o.robustness} |"
+            f"{m['container_peak_mb']:.0f} / {m.get('swap_peak_mb', 0):.0f} | {errors} | "
+            f"{o.verdict} | {o.robustness} |"
         )
     return "\n".join(lines)
 

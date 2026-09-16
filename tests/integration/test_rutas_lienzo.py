@@ -21,6 +21,7 @@ Escritas antes que la implementación.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from collections.abc import Iterator, Sequence
@@ -39,6 +40,7 @@ from app.pages import canvas
 from app.resources import text
 from app.services import analyses
 from app.services.chart_images import PLOTLY_JS
+from app.services.datasets import typed_columns
 from arbol_html import Nodo, analizar, nombre_accesible, por_id
 from core.analysis import request_measure
 from core.catalog import measure_info
@@ -1101,6 +1103,27 @@ def _receta(pantalla: Pantalla, posicion: int = 0) -> Json:
 
 def _advertencias(figura: Nodo) -> list[str]:
     return [n.texto() for n in figura.buscar(lambda n: "medidas__advertencia" in _clases(n))]
+
+
+def test_una_tarjeta_de_graficos_lee_sus_variables_fuera_del_bucle_de_eventos(
+    pantalla: Pantalla, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RNF-REN-06, como el análisis y el gráfico de la interfaz de programación."""
+    en_el_bucle: list[bool] = []
+    original = typed_columns
+
+    def espia(stored: Any, names: Any) -> Any:
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            en_el_bucle.append(False)
+        else:
+            en_el_bucle.append(True)
+        return original(stored, names)
+
+    monkeypatch.setattr(canvas, "typed_columns", espia)
+    pantalla.calcular("graficos", ["Puntaje"], graficos=["histograma"])
+    assert en_el_bucle == [False]
 
 
 def test_criterio_de_cierre_los_cinco_graficos_salen_de_la_especificacion_del_servidor(

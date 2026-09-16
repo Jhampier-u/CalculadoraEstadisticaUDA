@@ -14,6 +14,7 @@ Escritas antes que la implementación.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import re
 import struct
@@ -26,11 +27,14 @@ from bson import ObjectId
 from fastapi.testclient import TestClient
 from pymongo import MongoClient
 
+from app.api import analyses as analyses_api
+from app.api import charts as charts_api
 from app.config import Settings
 from app.main import create_app
 from app.repositories.collections import ANALYSES, DATASETS
 from app.resources import text
 from app.services.chart_images import ChartImageError, ChartRenderer
+from app.services.datasets import typed_columns
 from app.sessions import SESSION_COOKIE
 from core.version import ENGINE_VERSION
 
@@ -234,6 +238,32 @@ def test_una_variable_o_una_medida_que_no_existen_se_rechazan_sin_registrar_nada
         (["body", "medidas", 0], "medida_inexistente"),
     ]
     assert base[ANALYSES].count_documents({}) == 0
+
+
+def test_el_analisis_y_el_grafico_leen_sus_variables_fuera_del_bucle_de_eventos(
+    aplicacion: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RNF-REN-06: leer 100 000 filas de una variable y tipificarlas es trabajo de CPU. Medido
+    con 20 usuarios en sesión: el cálculo del tamaño de muestra, 1 ms en la aplicación, tardaba
+    hasta 400 ms en el servidor esperando a que el bucle de eventos quedara libre."""
+    en_el_bucle: list[bool] = []
+
+    def espia(stored: Any, names: Any) -> Any:
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            en_el_bucle.append(False)
+        else:
+            en_el_bucle.append(True)
+        return typed_columns(stored, names)
+
+    monkeypatch.setattr(analyses_api, "typed_columns", espia)
+    monkeypatch.setattr(charts_api, "typed_columns", espia)
+    conjunto = _crear(aplicacion)
+    assert _analisis(aplicacion, conjunto).status_code == 201
+    grafico = {"conjuntoId": conjunto, "variable": "Puntaje", "tipo": "histograma"}
+    assert aplicacion.post("/api/v1/charts", json=grafico).status_code == 200
+    assert en_el_bucle == [False, False]
 
 
 def test_un_analisis_que_no_existe_responde_404(aplicacion: TestClient) -> None:

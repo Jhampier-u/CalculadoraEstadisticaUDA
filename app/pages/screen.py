@@ -178,7 +178,7 @@ async def work_screen(request: Request) -> HTMLResponse:
     """La pantalla de trabajo, con los datos de la sesión y los convenios por defecto (Tabla 17)."""
     options = CalculationOptions()
     grid = await work_screen_grid(request)
-    selection = screen_selection_data(grid.stored, available=grid.available)
+    selection = screen_selection_data(grid.typed, available=grid.available)
     context: dict[str, Any] = {
         "htmx_config": htmx_config(),
         "modulos": _module_choices(_DEFAULT_MODULE),

@@ -162,7 +162,11 @@ def typed_from_import(result: ImportResult) -> tuple[list[TypedVariable], list[l
     """Las columnas y las filas de una importación confirmada, con la escala inferida."""
     typed = [type_variable(column.name, column.values) for column in result.columns]
     row_count = result.preview.row_count
-    rows = [[column.values[index] for column in result.columns] for index in range(row_count)]
+    if not result.columns:
+        return typed, [[] for _ in range(row_count)]
+    # Las filas, con zip en C: celda a celda eran casi medio segundo en 10 MB (medida de rendimiento).
+    columns = [column.values for column in result.columns]
+    rows = [list(row) for row in zip(*columns, strict=True)]
     return typed, rows
 
 

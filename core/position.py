@@ -224,13 +224,15 @@ def sorted_values(variable: Variable) -> tuple[float, ...]:
     """Valores numéricos válidos, ordenados de forma no decreciente.
 
     Es pública porque ``core.boxplot`` levanta la caja métrica sobre estas
-    mismas medidas de posición.
+    mismas medidas de posición, y la usan también la mediana y la tabla de
+    frecuencias. Se ordenan una sola vez por variable (:meth:`Variable.derived`).
 
     Raises:
         DomainError: si la variable no es métrica. Las ordinales se ordenan por
             categorías: véase :func:`ordinal_frequencies`.
     """
-    return tuple(sorted(variable.numeric_values()))
+    values = variable.numeric_values()
+    return variable.derived("sorted_values", lambda: tuple(sorted(values)))
 
 
 def _check_probability(p: float) -> None:

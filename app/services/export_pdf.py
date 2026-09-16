@@ -14,26 +14,32 @@ ni ningún proceso externo, ni red.
 - **Una fuente incrustada con cobertura matemática.** Las explicaciones usan Σ, x̄, subíndices y
   los corchetes de parte entera, que las fuentes básicas de PDF no tienen; se incrusta DejaVu
   Sans, que sí, para que ningún carácter salga como un hueco.
+- **Los gráficos, con sus píxeles tal cual y sobre el blanco del papel.** Sin compresión con
+  pérdida, sin máscara de transparencia y sin ASCII85: véase :class:`_Picture`.
 """
 
 from __future__ import annotations
 
+import hashlib
 import io
+import zlib
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Final
 from xml.sax.saxutils import escape
 
+from PIL import Image as PILImage
+from reportlab import rl_config
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase import pdfdoc, pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (
-    Image,
+    Flowable,
     KeepTogether,
     PageBreak,
     Paragraph,
@@ -45,9 +51,15 @@ from reportlab.platypus import (
 
 from app.resources import text
 from app.services.canvas import CardView, ExplanationView, FigureView, FrequencyTableView
-from app.services.exports import CardExport, ExportDocument, SamplingView, card_explanations
+from app.services.exports import (
+    CardExport,
+    ExportDocument,
+    Picture,
+    SamplingView,
+    card_explanations,
+)
 
-__all__ = ["PDF_FONTS", "build_pdf"]
+__all__ = ["PDF_FONTS", "build_pdf", "prepare_picture"]
 
 _FONT_DIR: Final = Path(__file__).resolve().parents[1] / "resources" / "fuentes"
 
@@ -73,6 +85,11 @@ _FIGURE_RATIO: Final = 600 / 960
 """La proporción de las figuras que dibuja el servidor: 960 × 600 píxeles (E-21)."""
 
 _registered = False
+
+# Los flujos de las imágenes van en binario. ASCII85 los agranda un 25 % para que el PDF sea
+# texto de siete bits, que un archivo que se descarga no necesita, y reportlab lo escribe en
+# Python puro: 130 ms en cada PDF de cinco gráficos (medida de rendimiento, Tabla 21).
+rl_config.useA85 = 0
 
 
 def _register_fonts() -> None:
@@ -264,7 +281,77 @@ def _unavailable(state: str, reason: str | None) -> str:
     return " ".join(part for part in (text("pantalla", f"resultado_{state}"), reason) if part)
 
 
-def _figure(figure: FigureView, image: bytes | None) -> list[Any]:
+def prepare_picture(png: bytes) -> Picture:
+    """Un gráfico ya dibujado (E-21), listo para incrustar: sus píxeles tal cual, sobre blanco.
+
+    Kaleido entrega un PNG con canal alfa, y reportlab lo incrustaría como dos imágenes, la de
+    color y su máscara de transparencia, con una huella de cada una. Los gráficos se dibujan
+    sobre fondo blanco, así que la máscara es opaca y no cambia nada de lo que se ve: se aplana
+    antes. Si alguna vez llegara transparencia, se pinta sobre blanco, que es lo que enseñaría
+    la página.
+
+    Es trabajo de CPU que no depende del documento: la exportación lo hace con cada imagen en
+    cuanto se dibuja, mientras el navegador dibuja la siguiente (medida de rendimiento).
+    """
+    image = _on_paper(png)
+    pixels = zlib.compress(image.tobytes())
+    name = f"grafico{hashlib.sha256(pixels).hexdigest()[:32]}"
+    return Picture(width=image.width, height=image.height, pixels=pixels, name=name)
+
+
+class _Picture(Flowable):  # type: ignore[misc]  # reportlab no publica tipos
+    """Un gráfico preparado, a lo ancho de la página.
+
+    Se escribe como objeto de imagen del PDF con sus píxeles ya comprimidos. ``drawImage`` los
+    volvería a sacar de la imagen, a sacar su huella MD5 y a comprimir: unos 70 ms por gráfico de
+    3000 × 1875 píxeles. Lo que se escribe es lo que él escribiría: ``/Filter /FlateDecode``, RGB
+    de 8 bits y sin máscara.
+    """
+
+    def __init__(self, picture: Picture, width: float, height: float) -> None:
+        super().__init__()
+        self._picture = picture
+        self.width = width
+        self.height = height
+
+    def wrap(self, available_width: float, available_height: float) -> tuple[float, float]:
+        return self.width, self.height
+
+    def draw(self) -> None:
+        canvas = self.canv
+        picture = self._picture
+        reference = canvas._doc.getXObjectName(picture.name)
+        if not canvas._doc.idToObject.get(reference):
+            image = pdfdoc.PDFImageXObject(picture.name)
+            image.width, image.height = picture.width, picture.height
+            image.bitsPerComponent = 8
+            image.colorSpace = "DeviceRGB"
+            image._filters = ("FlateDecode",)
+            image.streamContent = picture.pixels
+            image.mask = None
+            canvas._setXObjects(image)
+            canvas._doc.Reference(image, reference)
+            canvas._doc.addForm(picture.name, image)
+        canvas.saveState()
+        canvas.scale(self.width, self.height)
+        canvas._code.append(f"/{reference} Do")
+        canvas.restoreState()
+        canvas._formsinuse.append(picture.name)
+
+
+def _on_paper(png: bytes) -> PILImage.Image:
+    """La imagen en RGB: lo transparente, pintado sobre blanco."""
+    image = PILImage.open(io.BytesIO(png))
+    if image.mode == "RGB":
+        return image
+    rgba = image if image.mode == "RGBA" else image.convert("RGBA")
+    if rgba.getchannel("A").getextrema() == (255, 255):
+        return rgba.convert("RGB")
+    paper = PILImage.new("RGBA", rgba.size, (255, 255, 255, 255))
+    return PILImage.alpha_composite(paper, rgba).convert("RGB")
+
+
+def _figure(figure: FigureView, image: bytes | Picture | None) -> list[Any]:
     parts: list[Any] = [_p(figure.title, _SUBSECTION)]
     if figure.error is not None:
         parts.append(_p(figure.error, _NOTE))
@@ -273,7 +360,8 @@ def _figure(figure: FigureView, image: bytes | None) -> list[Any]:
         parts.append(_p(text("pantalla", "grafico_casos", casos=figure.case_count), _NOTE))
     if image is not None:
         width = _PAGE_WIDTH
-        parts.append(Image(io.BytesIO(image), width=width, height=width * _FIGURE_RATIO))
+        picture = image if isinstance(image, Picture) else prepare_picture(image)
+        parts.append(_Picture(picture, width=width, height=width * _FIGURE_RATIO))
     if figure.alt_text:
         parts.append(_p(figure.alt_text, _NOTE))
     parts += [_p(warning, _NOTE) for warning in figure.warnings]

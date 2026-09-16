@@ -25,6 +25,7 @@ import re
 import time
 import zipfile
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Any
 
 import pytest
@@ -33,6 +34,7 @@ from openpyxl import load_workbook
 from test_rutas_lienzo import PRIORIDAD_A, Pantalla, _numero
 from test_rutas_lienzo import navegador as navegador
 
+from app.repositories.datasets import DatasetRepository, StoredDataset
 from app.resources import text
 from arbol_html import Nodo, por_id
 from core.version import ENGINE_VERSION
@@ -378,6 +380,41 @@ def test_la_ruta_de_la_interfaz_exporta_un_grafico_como_imagen(pantalla: Pantall
     respuesta = pantalla.cliente.post("/api/v1/exports/png", json=peticion)
     assert respuesta.status_code == 200, respuesta.text
     assert respuesta.content.startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_un_conjunto_se_lee_una_vez_aunque_lo_citen_varios_elementos(
+    pantalla: Pantalla, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Un análisis y dos gráficos del mismo conjunto: una lectura de la base de datos, no tres.
+
+    Medida de rendimiento (Tabla 21): el PDF de un análisis y cinco gráficos leía seis veces
+    el mismo conjunto, con todas sus filas.
+    """
+    identificador = _analisis(pantalla, ["media"])
+    conjunto = _conjunto(pantalla)
+    lecturas: list[str] = []
+    original = DatasetRepository.get
+
+    async def contar(
+        self: DatasetRepository, dataset_id: str, owner: str, *, now: datetime
+    ) -> StoredDataset | None:
+        lecturas.append(dataset_id)
+        return await original(self, dataset_id, owner, now=now)
+
+    monkeypatch.setattr(DatasetRepository, "get", contar)
+    graficos = [
+        {
+            "tipo": "grafico",
+            "grafico": {"conjuntoId": conjunto, "variable": "Puntaje", "tipo": tipo},
+        }
+        for tipo in ("histograma", "caja")
+    ]
+    respuesta = pantalla.cliente.post(
+        "/api/v1/exports/xlsx",
+        json={"elementos": [{"tipo": "analisis", "analisisId": identificador}, *graficos]},
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    assert lecturas == [conjunto]
 
 
 def test_un_analisis_que_no_existe_no_se_exporta(pantalla: Pantalla) -> None:

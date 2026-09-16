@@ -12,6 +12,7 @@ dibuja el navegador (E-21), así que la imagen exportada es la que se está vien
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Annotated, Any
 
@@ -28,7 +29,7 @@ from app.api.responses import (
     NOT_FOUND,
     validation_doc,
 )
-from app.capacity import PDF_IMAGE_BYTES, reserve_memory
+from app.capacity import PDF_PICTURE_BYTES, reserve_memory
 from app.errors import ApiError
 from app.repositories.analyses import AnalysisRepository
 from app.repositories.catalog import load_catalog
@@ -50,16 +51,18 @@ from app.services.catalog import stored_editorial
 from app.services.chart_images import (
     ChartImageError,
     ChartRenderer,
+    RenderPriority,
     png_with_text,
     svg_with_metadata,
 )
 from app.services.conventions import Conventions
 from app.services.datasets import typed_columns
-from app.services.export_pdf import build_pdf
+from app.services.export_pdf import build_pdf, prepare_picture
 from app.services.export_xlsx import build_xlsx
 from app.services.exports import (
     CardExport,
     ExportDocument,
+    Picture,
     SamplingView,
     sampling_view,
     source_view,
@@ -184,10 +187,15 @@ async def _collect(
     convention = ""
     decimals = 3
 
+    loaded: dict[str, StoredDataset] = {}
+
     async def source_of(dataset_id: str) -> StoredDataset:
-        stored = await _dataset(database, dataset_id, owner)
-        sources.setdefault(dataset_id, source_view(stored))
-        return stored
+        # Un análisis y cinco gráficos del mismo conjunto lo leían seis veces, con todas sus
+        # filas (medida de rendimiento, Tabla 21).
+        if dataset_id not in loaded:
+            loaded[dataset_id] = stored = await _dataset(database, dataset_id, owner)
+            sources[dataset_id] = source_view(stored)
+        return loaded[dataset_id]
 
     for number, item in enumerate(body.items, start=1):
         if item.kind == "analisis":
@@ -235,9 +243,17 @@ async def _collect(
     )
 
 
-async def _render(renderer: ChartRenderer, specification: str, image_format: ImageFormat) -> bytes:
+async def _render(
+    renderer: ChartRenderer,
+    specification: str,
+    image_format: ImageFormat,
+    priority: RenderPriority = RenderPriority.SINGLE,
+    document: int | None = None,
+) -> bytes:
     try:
-        return await renderer.render(json.loads(specification), image_format)
+        return await renderer.render(
+            json.loads(specification), image_format, priority=priority, document=document
+        )
     except ChartImageError:
         raise ApiError(
             503,
@@ -247,17 +263,51 @@ async def _render(renderer: ChartRenderer, specification: str, image_format: Ima
         ) from None
 
 
-async def _with_images(renderer: ChartRenderer, document: ExportDocument) -> ExportDocument:
-    """El documento con la imagen de cada figura ya dibujada (RF-OUT-01)."""
-    cards = []
-    for card in document.cards:
-        images: dict[tuple[str, str], bytes] = {}
-        for figure in card.view.figures:
-            if figure.specification is not None:
-                images[(figure.variable, figure.chart)] = await _render(
-                    renderer, figure.specification, ImageFormat.PNG
+async def _with_pictures(renderer: ChartRenderer, document: ExportDocument) -> ExportDocument:
+    """El documento con la imagen de cada figura dibujada y preparada para el PDF (RF-OUT-01).
+
+    Cada imagen se prepara en cuanto se dibuja, en un hilo, mientras el navegador dibuja la
+    siguiente (:func:`app.services.export_pdf.prepare_picture`). De una en una: prepararla la
+    descomprime entera, y eso es lo que se reserva de memoria, una vez y ya dibujada la primera,
+    porque esperar turno del navegador no la necesita (RNF-REN-04).
+    """
+    ticket: int | None = None
+    priority = RenderPriority.DOCUMENT_START
+    preparing: asyncio.Task[Picture] | None = None
+    pending: list[tuple[CardExport, dict[tuple[str, str], asyncio.Task[Picture]]]] = []
+    try:
+        for card in document.cards:
+            tasks: dict[tuple[str, str], asyncio.Task[Picture]] = {}
+            pending.append((card, tasks))
+            for figure in card.view.figures:
+                if figure.specification is None:
+                    continue
+                if ticket is None:
+                    ticket = renderer.new_document()
+                png = await _render(
+                    renderer, figure.specification, ImageFormat.PNG, priority, ticket
                 )
-        cards.append(CardExport(view=card.view, analysis=card.analysis, images=images))
+                preparing = asyncio.ensure_future(
+                    _prepared(
+                        png, after=preparing, reserve=priority is RenderPriority.DOCUMENT_START
+                    )
+                )
+                tasks[(figure.variable, figure.chart)] = preparing
+                # Empezado el documento, sus imágenes siguientes pasan delante de otros.
+                priority = RenderPriority.DOCUMENT_NEXT
+        cards = [
+            CardExport(
+                view=card.view,
+                analysis=card.analysis,
+                images={key: await task for key, task in tasks.items()},
+            )
+            for card, tasks in pending
+        ]
+    except BaseException:
+        for _, tasks in pending:
+            for task in tasks.values():
+                task.cancel()
+        raise
     return ExportDocument(
         generated_at=document.generated_at,
         cards=tuple(cards),
@@ -268,6 +318,14 @@ async def _with_images(renderer: ChartRenderer, document: ExportDocument) -> Exp
         explanations=document.explanations,
         editorial=document.editorial,
     )
+
+
+async def _prepared(png: bytes, *, after: asyncio.Task[Picture] | None, reserve: bool) -> Picture:
+    if after is not None:
+        await asyncio.wait([after])
+    if reserve:
+        await reserve_memory(PDF_PICTURE_BYTES)
+    return await run_in_threadpool(prepare_picture, png)
 
 
 async def _image(
@@ -306,15 +364,7 @@ async def export_response(
     """
     renderer: ChartRenderer = request.app.state.chart_renderer
     if export_format is ExportFormat.PDF:
-        figures = sum(
-            figure.specification is not None
-            for card in document.cards
-            for figure in card.view.figures
-        )
-        # Cada imagen se descomprime al incrustarla en el PDF (RNF-REN-04). Se reserva antes
-        # de pedir la primera, para no esperar memoria con el turno del navegador tomado.
-        await reserve_memory(figures * PDF_IMAGE_BYTES)
-        content = await run_in_threadpool(build_pdf, await _with_images(renderer, document))
+        content = await run_in_threadpool(build_pdf, await _with_pictures(renderer, document))
     elif export_format is ExportFormat.XLSX:
         content = await run_in_threadpool(build_xlsx, document)
     else:

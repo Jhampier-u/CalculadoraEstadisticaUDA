@@ -225,7 +225,8 @@ async def import_dataset(
     if not form.confirm:
         return result.preview
     check_confirmable(result.preview)
-    typed, rows = typed_from_import(result)
+    # Tipificar lo importado también es trabajo de CPU (RNF-REN-06).
+    typed, rows = await run_in_threadpool(typed_from_import, result)
     document = new_dataset_document(
         name=result.preview.name,
         origin=result.preview.format,

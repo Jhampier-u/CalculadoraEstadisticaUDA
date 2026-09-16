@@ -8,6 +8,7 @@ datos del conjunto de la sesión (``app/services/charts.py``), y el E-21, sus im
 from __future__ import annotations
 
 import base64
+from collections.abc import Sequence
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Request
@@ -24,7 +25,7 @@ from app.api.responses import (
     validation_doc,
 )
 from app.errors import ApiError
-from app.repositories.datasets import DatasetRepository
+from app.repositories.datasets import DatasetRepository, StoredDataset
 from app.resources import text
 from app.schemas.charts import Chart, ChartRequest, ImageFormat
 from app.services.chart_images import ChartImageError, ChartRenderer
@@ -76,7 +77,8 @@ async def create_chart(
     if stored is None:
         raise not_found()
     names = [body.variable] if body.order_variable is None else [body.variable, body.order_variable]
-    chart = await run_in_threadpool(chart_response, body, typed_columns(stored, names))
+    # Leer las variables también es trabajo de CPU (RNF-REN-06).
+    chart = await run_in_threadpool(_chart, body, stored, names)
     if not body.renderings:
         return chart
     renderer: ChartRenderer = request.app.state.chart_renderer
@@ -100,3 +102,7 @@ async def create_chart(
             "svg": None if svg is None else svg.decode("utf-8"),
         }
     )
+
+
+def _chart(body: ChartRequest, stored: StoredDataset, names: Sequence[str]) -> Chart:
+    return chart_response(body, typed_columns(stored, names))

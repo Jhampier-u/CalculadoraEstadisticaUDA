@@ -653,6 +653,18 @@ def test_kaleido_arranca_chromium_con_el_lanzador_sin_red() -> None:
     assert re.search(r"BROWSER_PATH=/aplicacion/scripts/chromium\b", final)
 
 
+def test_el_lanzador_deja_que_el_dibujante_recoja_la_basura_de_chromium() -> None:
+    """Medido en el contenedor: el proceso que dibuja retiene el lienzo de cada imagen, 21 MB, hasta
+    que su recolector de basura decide pasar, y en 20 dibujos crecía de 46 a 499 MB. Tras cada
+    dibujo el dibujante llama a ``gc()``, que Chromium solo ofrece con esta bandera
+    (:mod:`app.services.chart_images`)."""
+    orden = re.search(
+        r"^exec /usr/bin/chromium (.*)$", _texto(LANZADOR_CHROMIUM), flags=re.MULTILINE
+    )
+    assert orden is not None
+    assert "--js-flags=--expose-gc" in orden[1].split()
+
+
 def test_el_lanzador_no_deja_resolver_ningun_nombre_ni_conectar_con_nadie() -> None:
     lanzador = _texto(LANZADOR_CHROMIUM)
     assert lanzador.startswith("#!/bin/sh")

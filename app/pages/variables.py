@@ -20,6 +20,7 @@ Leer no crea ni renueva la sesión.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Final
 
@@ -34,7 +35,7 @@ from app.logging_config import exception_summary, get_logger
 from app.pages.grid import existing_owner
 from app.pages.templating import t, templates
 from app.repositories.catalog import load_catalog
-from app.repositories.datasets import DatasetRepository, StoredDataset
+from app.repositories.datasets import DatasetRepository
 from app.schemas.common import CORE_CHART, ChartKind
 from app.services.datasets import typed_from_stored
 from app.services.selection import (
@@ -135,14 +136,14 @@ async def selection_data(request: Request, *, labels: bool) -> SelectionData:
     return SelectionData(typed=[] if stored is None else typed_from_stored(stored), labels=names)
 
 
-def screen_selection_data(stored: StoredDataset | None, *, available: bool) -> SelectionData:
-    """La zona D de la pantalla recién cargada, con el conjunto que ya ha leído la rejilla.
+def screen_selection_data(typed: Sequence[TypedVariable], *, available: bool) -> SelectionData:
+    """La zona D de la pantalla recién cargada, con las columnas que ya ha leído la rejilla.
 
     Sin nada elegido no se ofrece ninguna medida, así que no hacen falta sus nombres.
     """
     if not available:
         return SelectionData(available=False)
-    return SelectionData(typed=[] if stored is None else typed_from_stored(stored))
+    return SelectionData(typed=list(typed))
 
 
 def _needs_labels(query: SelectionQuery) -> bool:

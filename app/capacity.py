@@ -38,10 +38,11 @@ from typing import Final
 __all__ = [
     "BUSY_WAIT_SECONDS",
     "DEFAULT_BUDGET",
+    "GIL_SWITCH_SECONDS",
     "LARGE_BODY",
     "MIB",
     "MINIMUM_BUDGET",
-    "PDF_IMAGE_BYTES",
+    "PDF_PICTURE_BYTES",
     "RESERVED_OUTSIDE_BUDGET",
     "MemoryBudget",
     "RequestReservations",
@@ -57,13 +58,21 @@ __all__ = [
 
 MIB: Final = 1024 * 1024
 
+GIL_SWITCH_SECONDS: Final = 0.001
+"""Cada cuánto suelta el GIL un hilo que calcula, para que el bucle de eventos lo tome (RNF-REN-06).
+
+Python lo suelta cada 5 ms. Con los cálculos en hilos, cada paso del bucle de eventos esperaba
+ese tiempo tras cada uno: medido con 20 usuarios en sesión, el cálculo del tamaño de muestra, 1 ms
+en la aplicación, tardaba 86 ms en el servidor.
+"""
+
 RESERVED_OUTSIDE_BUDGET: Final = 640 * MIB
 """Lo que el presupuesto deja fuera del límite del contenedor, medido con la Tabla 25.
 
 La aplicación ocupa unos 110 MB en reposo y hasta 240 MB tras exportar, porque no devuelve al
-sistema toda la memoria que libera. Chromium, que se renueva cada 10 dibujos
-(:data:`app.services.chart_images.RENDERS_PER_BROWSER`), llega a unos 400 MB con los gráficos de
-un PDF. Lo demás es margen para lo que ninguna estimación recoge.
+sistema toda la memoria que libera. Chromium, que recoge su basura tras cada dibujo
+(:mod:`app.services.chart_images`), se queda en unos 330 MB y llega a 420 mientras dibuja los
+gráficos de un PDF. Lo demás es margen para lo que ninguna estimación recoge.
 """
 
 MINIMUM_BUDGET: Final = 128 * MIB
@@ -115,11 +124,12 @@ BODY_BYTES_PER_BYTE: Final = 45
 """Un conjunto en JSON: 100 000 × 50 respuestas de 1 a 5 (9,7 MB) subieron 415 MB, y 100 000 ×
 50 decimales (24 MB), 605 MB."""
 
-IMPORT_PREVIEW_BYTES_PER_BYTE: Final = 15
-"""Leer un archivo de 10 MB para su vista previa subió 125 MB."""
+IMPORT_PREVIEW_BYTES_PER_BYTE: Final = 17
+"""Leer un archivo de 10 MB para su vista previa subió 164 MB, y uno de 100 000 × 50, 149 MB."""
 
-IMPORT_CONFIRM_BYTES_PER_BYTE: Final = 40
-"""Confirmar la importación de 10 MB, que además tipifica y guarda las columnas, subió 367 MB."""
+IMPORT_CONFIRM_BYTES_PER_BYTE: Final = 35
+"""Confirmar la importación de 10 MB, que además tipifica y guarda las columnas, subió 324 MB, y
+la de 100 000 × 50, 343 MB."""
 
 CELL_BYTES: Final = 60
 """Por celda de un conjunto guardado que se carga: entre 24 y 57 bytes, según lo que haya."""
@@ -127,8 +137,9 @@ CELL_BYTES: Final = 60
 LARGE_DATASET_CELLS: Final = 100_000
 """Un conjunto menor no reserva: sus pocos megabytes no ponen en riesgo la memoria."""
 
-PDF_IMAGE_BYTES: Final = 25 * MIB
-"""Por gráfico de un PDF: 10 resultados y 5 gráficos subieron 115 MB."""
+PDF_PICTURE_BYTES: Final = 80 * MIB
+"""Escribir un PDF con gráficos, que descomprime sus imágenes de una en una: lo mismo con uno que
+con cinco (54 y 56 MB fuera del contenedor). El PDF de 10 resultados y 5 gráficos subió 78 MB."""
 
 
 def body_memory(size: int) -> int:

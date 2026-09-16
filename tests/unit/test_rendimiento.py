@@ -20,7 +20,9 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from rendimiento import (
+    MIB,
     TABLE_21,
+    MemoryWatch,
     Target,
     app_durations,
     error_kind,
@@ -200,3 +202,19 @@ def test_no_resiste_si_algo_muere_o_falla_sin_explicarse(
     errores: dict[str, int], reinicios: int, muertes: int, esperado: str
 ) -> None:
     assert robustness(errores, restarts=reinicios, oom_kills=muertes) == esperado
+
+
+# ─────────────────────────────── la memoria ───────────────────────────────
+
+
+def test_la_vigilancia_de_memoria_apunta_tambien_el_intercambio() -> None:
+    """Medido en el despliegue: al llegar al límite de 1 GB, el contenedor no muere, intercambia,
+    y llegó a tener 466 MB fuera de la memoria. Una medida que no lo viera daría por buena una
+    memoria que ya no cabe en el límite, y unos tiempos que el intercambio empeora."""
+    vigilancia = MemoryWatch("app")
+    for linea in ("1048576000", "anon 524288000", "shmem 10485760", "swap 209715200"):
+        vigilancia._consume(linea)
+    vigilancia._consume("swap 104857600")
+    assert vigilancia.container_peak_mb == 1048576000 / MIB
+    assert vigilancia.unreclaimable_peak_mb == 510
+    assert vigilancia.swap_peak_mb == 200

@@ -16,4 +16,8 @@
 # Las banderas van aquí, con sus comillas, y no en /etc/chromium.d: el lanzador de Debian
 # expande aquellas sin comillas y partiría la regla por sus espacios. Lo que pasa Kaleido llega
 # intacto detrás.
-exec /usr/bin/chromium "--host-resolver-rules=MAP * ~NOTFOUND" --proxy-server=127.0.0.1:9 "$@"
+#
+# --js-flags=--expose-gc da a la página la función gc(), con la que el dibujante recoge la basura
+# tras cada imagen: si no, el proceso que dibuja retiene el lienzo de cada una, 21 MB, y en 20
+# dibujos crecía de 46 a 499 MB (medida de rendimiento; app/services/chart_images.py).
+exec /usr/bin/chromium "--host-resolver-rules=MAP * ~NOTFOUND" --proxy-server=127.0.0.1:9 --js-flags=--expose-gc "$@"

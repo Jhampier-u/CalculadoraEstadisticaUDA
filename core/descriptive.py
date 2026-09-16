@@ -67,6 +67,7 @@ from core.explain import (
     BELOW_RANGE,
     NO_VALID_DATA,
     build_result,
+    enumerate_terms,
     enumerate_texts,
     enumerate_values,
     format_number,
@@ -85,7 +86,7 @@ from core.models import (
     Variable,
     VarianceBasis,
 )
-from core.position import ordinal_median
+from core.position import ordinal_median, sorted_values
 
 __all__ = [
     "MEASURES",
@@ -231,14 +232,27 @@ def _dispersion(values: Sequence[float]) -> _Dispersion:
     return _Dispersion(scaled_mean, scaled, exponent)
 
 
+def _variable_dispersion(variable: Variable) -> _Dispersion:
+    """La de :func:`_dispersion` sobre los valores numéricos, una sola vez por variable.
+
+    La comparten la varianza, la desviación típica, el coeficiente de variación y el
+    error típico (:meth:`Variable.derived`).
+    """
+    values = variable.numeric_values()
+    return variable.derived("dispersion", lambda: _dispersion(values))
+
+
 def _sum_of_squares_text(values: Sequence[float], dispersion: _Dispersion) -> str:
     """Media y suma de cuadrados con los valores reales, abreviada si son más de 20.
 
     La comparten la varianza y la desviación típica, para que cada una se
-    explique sin remitir a la otra (RF-EXP-02, RF-EXP-03).
+    explique sin remitir a la otra (RF-EXP-02, RF-EXP-03). Solo se escriben los
+    términos que se muestran.
     """
     mean_text = dispersion.mean_text()
-    terms, abbreviated = enumerate_texts([f"({format_number(v)} − {mean_text})²" for v in values])
+    terms, abbreviated = enumerate_terms(
+        values, lambda value: f"({format_number(value)} − {mean_text})²"
+    )
     squares = with_abbreviation_note(
         f"Σ(xᵢ − x̄)² = {terms} = {dispersion.sum_of_squares_text()}", abbreviated, len(values)
     )
@@ -423,7 +437,7 @@ def median(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result
             convention=convention,
         )
 
-    ordered = sorted(values)
+    ordered = sorted_values(variable)
     n = len(ordered)
     if n % 2 == 1:
         position = (n + 1) // 2
@@ -578,7 +592,7 @@ def variance(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resu
             convention=convention,
         )
 
-    dispersion = _dispersion(values)
+    dispersion = _variable_dispersion(variable)
     divisor = n - 1 if sample_active else n
     result, reason = dispersion.variance(divisor)
     if result is None:
@@ -650,7 +664,7 @@ def std_dev(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resul
             convention=convention,
         )
 
-    dispersion = _dispersion(values)
+    dispersion = _variable_dispersion(variable)
     divisor = n - 1 if sample_active else n
     result, reason = dispersion.std_dev(divisor)
     if result is None:
@@ -788,7 +802,7 @@ def cv(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
         )
     mean_value = math.ldexp(sum_mantissa / n, exponent)
 
-    dispersion = _dispersion(values)
+    dispersion = _variable_dispersion(variable)
     divisor = n - 1 if sample_active else n
     deviation, reason = dispersion.std_dev(divisor)
     if mean_value == 0.0:
@@ -877,7 +891,7 @@ def standard_error(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -
             convention=convention,
         )
 
-    deviation, reason = _dispersion(values).std_dev(n - 1)
+    deviation, reason = _variable_dispersion(variable).std_dev(n - 1)
     if deviation is None:
         return not_computable(
             "error_tipico",

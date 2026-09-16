@@ -255,9 +255,10 @@ async def _card(
         # Las figuras las da el servicio de gráficos, sin registrar nada, como POST /api/v1/charts.
         order = () if recipe.order_variable is None else (recipe.order_variable,)
         return await run_in_threadpool(
-            build_chart_card,
+            _chart_card,
             recipe,
-            typed_columns(stored, (*recipe.variables, *order)),
+            stored,
+            (*recipe.variables, *order),
             dataset_id=str(stored.id),
             conventions=conventions,
             labels=labels,
@@ -627,3 +628,11 @@ async def export_canvas(
         return await export_response(request, formato, document)
     except ApiError as error:
         return _export_failure(request, error.message, error.status_code)
+
+
+def _chart_card(
+    recipe: Recipe, stored: StoredDataset, names: Sequence[str], **options: Any
+) -> CardView:
+    """La tarjeta de gráficos con sus variables leídas: trabajo de CPU, fuera del bucle de eventos
+    (RNF-REN-06)."""
+    return build_chart_card(recipe, typed_columns(stored, names), **options)

@@ -39,6 +39,7 @@ from fastapi import APIRouter, Form, Query, Request, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pymongo.errors import ConnectionFailure
+from starlette.concurrency import run_in_threadpool
 
 from app.api.dependencies import Owner, account_owner, database_of, now, request_id_of, settings_of
 from app.config import Settings
@@ -56,6 +57,7 @@ from app.services.grid import EXAMPLES, GridContent, GridLimits
 from app.services.grid_view import CellView, ColumnView, GridView, grid_view
 from app.sessions import SESSION_COOKIE, cookie_options, is_valid_token, owner_id
 from core.catalog import measure_info
+from core.scales import TypedVariable
 
 __all__ = ["DATA_CHANGED", "ScreenGrid", "existing_owner", "router", "work_screen_grid"]
 
@@ -531,6 +533,9 @@ class ScreenGrid:
     available: bool = True
     """Si la base de datos ha respondido."""
 
+    typed: Sequence[TypedVariable] = ()
+    """Las columnas del conjunto ya leídas con su tipificación, que la zona D también usa."""
+
     def renew_session(self, response: Response) -> None:
         """Renueva la cookie de una sesión que ya existía; mirar no crea ninguna."""
         if self.token is not None:
@@ -559,13 +564,17 @@ async def work_screen_grid(request: Request) -> ScreenGrid:
                 **exception_summary(error),
             )
             return ScreenGrid({"rejilla_disponible": False}, None, settings, available=False)
-    view = grid_view(GridContent.of(stored))
+    content = GridContent.of(stored)
+    # Una sola lectura para la rejilla y la zona D: con 100 000 filas y 50 columnas son
+    # segundos de CPU, que no deben parar el bucle de eventos (RNF-REN-06).
+    typed = await run_in_threadpool(content.typed)
+    view = grid_view(content, typed=typed)
     context = {
         "rejilla_disponible": True,
         "ejemplos": _examples(),
         **_grid_context(stored, view),
     }
-    return ScreenGrid(context, session, settings, stored=stored)
+    return ScreenGrid(context, session, settings, stored=stored, typed=typed)
 
 
 def existing_owner(request: Request) -> str | None:

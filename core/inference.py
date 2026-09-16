@@ -30,6 +30,8 @@ __all__ = ["IDENTIFIER_DISTINCT_LIMIT", "ScaleInference", "infer_scale"]
 IDENTIFIER_DISTINCT_LIMIT: Final = 15
 """Hasta este número de valores distintos, una variable de texto es nominal (RF-TIP-02)."""
 
+_NUMBER_TYPES: Final = frozenset({int, float})
+
 
 @dataclass(frozen=True, slots=True)
 class ScaleInference:
@@ -57,10 +59,12 @@ def infer_scale(values: Sequence[CellValue | bool]) -> ScaleInference:
 
     Referencia: RF-TIP-02 y RF-TIP-03 de la ERS.
     """
-    present = [value for value in values if value is not None]
-    if all(_is_number(value) for value in present):
+    kinds = set(map(type, values))
+    kinds.discard(type(None))
+    # Por tipos antes que valor a valor: una columna de 100 000 números se resuelve en C.
+    if kinds <= _NUMBER_TYPES or all(_is_number(value) for value in values if value is not None):
         return ScaleInference(scale=Scale.METRIC, identifier=False, categories_n=None)
-    distinct = len(set(present))
+    distinct = len(set(values) - {None})
     return ScaleInference(
         scale=Scale.NOMINAL,
         identifier=distinct > IDENTIFIER_DISTINCT_LIMIT,

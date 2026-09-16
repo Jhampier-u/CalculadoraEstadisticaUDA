@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import math
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from decimal import Decimal, localcontext
 
 from core.catalog import measure_info
@@ -29,6 +29,7 @@ __all__ = [
     "MAX_ENUMERATED",
     "SMALL_SAMPLE",
     "build_result",
+    "enumerate_terms",
     "enumerate_texts",
     "enumerate_values",
     "format_category_order",
@@ -131,10 +132,20 @@ def enumerate_values(values: Sequence[float], separator: str = " + ") -> tuple[s
         El texto y si se ha abreviado, para que quien lo use pueda decirlo
         expresamente, como exige RF-EXP-03.
     """
+    return enumerate_terms(values, format_number, separator)
+
+
+def enumerate_terms(
+    values: Sequence[float], term: Callable[[float], str], separator: str = " + "
+) -> tuple[str, bool]:
+    """Como :func:`enumerate_values`, pero cada valor se escribe con ``term``.
+
+    Solo se escriben los términos que se muestran: con 100 000 valores, cuatro.
+    """
     if len(values) <= MAX_ENUMERATED:
-        return separator.join(format_number(v) for v in values), False
-    head = separator.join(format_number(v) for v in values[:3])
-    return f"{head}{separator}…{separator}{format_number(values[-1])}", True
+        return separator.join(map(term, values)), False
+    head = separator.join(map(term, values[:3]))
+    return f"{head}{separator}…{separator}{term(values[-1])}", True
 
 
 def enumerate_texts(items: Sequence[str], separator: str = " + ") -> tuple[str, bool]:

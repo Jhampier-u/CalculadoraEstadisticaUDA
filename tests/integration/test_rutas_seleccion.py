@@ -19,6 +19,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+import app.services.datasets as servicio_conjuntos
 from app.config import Settings
 from app.main import create_app
 from app.resources import anexo_b, text
@@ -144,6 +145,27 @@ def test_criterio_de_cierre_con_facultad_la_media_no_se_ofrece_y_su_consulta_exp
     assert analisis.status_code == 201, analisis.text
     (resultado,) = analisis.json()["variables"][0]["resultados"]
     assert resultado["motivo"] == rechazo.reason
+
+
+def test_la_pantalla_lee_cada_columna_del_conjunto_una_sola_vez(
+    navegador: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La rejilla y la zona D comparten la lectura del conjunto (Tabla 21, carga inicial).
+
+    Medido con 100 000 filas y 50 columnas: la pantalla tipificaba el conjunto entero dos veces,
+    una para la rejilla y otra para la zona D.
+    """
+    leidas: list[str] = []
+    original = type_variable
+
+    def contar(nombre: str, *args: Any, **kwargs: Any) -> Any:
+        leidas.append(nombre)
+        return original(nombre, *args, **kwargs)
+
+    monkeypatch.setattr(servicio_conjuntos, "type_variable", contar)
+    respuesta = navegador.get("/")
+    assert respuesta.status_code == 200, respuesta.text
+    assert sorted(leidas) == ["Facultad", "Nombre", "Puntaje"]
 
 
 def test_con_puntaje_la_media_es_una_opcion_activa_y_lo_elegido_se_conserva(

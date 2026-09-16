@@ -22,9 +22,11 @@ Dos invariantes merecen atención porque previenen clases enteras de error:
 from __future__ import annotations
 
 import math
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import IntEnum, StrEnum
+from typing import cast
 
 from core.version import ENGINE_VERSION
 
@@ -55,6 +57,7 @@ __all__ = [
     "Scale",
     "Source",
     "VarianceBasis",
+    "finite_numbers",
 ]
 
 
@@ -207,6 +210,31 @@ def _is_finite(value: float) -> bool:
     return math.isfinite(value)
 
 
+_NUMBER_TYPES = frozenset({int, float})
+
+
+def finite_numbers(values: Sequence[object]) -> bool:
+    """Si todos los valores presentes son enteros o decimales finitos que caben en doble
+    precisión, sin mirarlos uno a uno en Python.
+
+    Es la vía rápida de las comprobaciones que recorren una columna celda a celda: con
+    100 000 filas y 50 columnas son cinco millones de pasos (medida de rendimiento). Solo
+    reconoce los tipos exactos ``int`` y ``float``; cualquier otro caso, aunque sea válido,
+    lo resuelve el camino de siempre, que es el que explica lo que falla.
+    """
+    kinds = set(map(type, values))
+    kinds.discard(type(None))
+    if not kinds <= _NUMBER_TYPES:
+        return False
+    present = values if None not in values else [value for value in values if value is not None]
+    try:
+        # Ya se sabe que todos son int o float.
+        return all(map(math.isfinite, cast("Sequence[float]", present)))
+    except OverflowError:
+        # Un entero que no cabe en doble precisión.
+        return False
+
+
 def _require_text(value: str, field_name: str) -> None:
     if not value or not value.strip():
         raise DomainError(f"{field_name} no puede estar vacío.")
@@ -272,6 +300,9 @@ class Variable:
     missing_n: int = field(init=False)
     """Número de valores ausentes. Derivado de ``values``."""
 
+    _derived: dict[str, object] = field(default_factory=dict, init=False, repr=False, compare=False)
+    """Lo ya calculado a partir de ``values``: véase :meth:`derived`."""
+
     def __post_init__(self) -> None:
         _require_text(self.name, "El nombre de la variable")
         object.__setattr__(self, "values", tuple(self.values))
@@ -285,7 +316,7 @@ class Variable:
                 "puede marcarse como identificador (RF-TIP-02)."
             )
 
-        if self.scale is Scale.METRIC:
+        if self.scale is Scale.METRIC and not finite_numbers(self.values):
             for index, value in enumerate(self.values):
                 if value is None:
                     continue
@@ -310,7 +341,7 @@ class Variable:
                         "valor ausente."
                     )
 
-        valid = sum(1 for value in self.values if value is not None)
+        valid = len(self.values) - self.values.count(None)
         object.__setattr__(self, "valid_n", valid)
         object.__setattr__(self, "missing_n", len(self.values) - valid)
 
@@ -364,9 +395,29 @@ class Variable:
             )
         return self.categories
 
+    def derived[T](self, key: str, compute: Callable[[], T]) -> T:
+        """Lo que se deriva de ``values``, calculado la primera vez que se pide.
+
+        La variable es inmutable, así que lo derivado de sus valores no cambia y puede
+        guardarse con ella. Un análisis de 20 medidas sobre 100 000 filas sacaba los valores
+        numéricos 22 veces y los ordenaba 14 (Tabla 21). Lo guardado no forma parte de la
+        igualdad, del hash ni de la representación, y dura lo que dura la variable.
+
+        Args:
+            key: qué se deriva; la misma clave debe calcularse siempre de la misma forma.
+            compute: cómo calcularlo, si aún no se ha hecho.
+        """
+        try:
+            return cast("T", self._derived[key])
+        except KeyError:
+            value = self._derived[key] = compute()
+            return value
+
     def valid_values(self) -> tuple[Scalar, ...]:
         """Valores no ausentes, en el orden original."""
-        return tuple(value for value in self.values if value is not None)
+        return self.derived(
+            "valid_values", lambda: tuple(value for value in self.values if value is not None)
+        )
 
     def numeric_values(self) -> tuple[float, ...]:
         """Valores numéricos no ausentes.
@@ -381,7 +432,10 @@ class Variable:
                 f"La variable {self.name!r} es de escala {self.scale.value} y no tiene "
                 "valores numéricos. Compruebe la compatibilidad antes de calcular."
             )
-        return tuple(float(value) for value in self.values if value is not None)
+        return self.derived(
+            "numeric_values",
+            lambda: tuple(float(value) for value in self.values if value is not None),
+        )
 
 
 # ─────────────────────────────── conjunto de datos ───────────────────────────────

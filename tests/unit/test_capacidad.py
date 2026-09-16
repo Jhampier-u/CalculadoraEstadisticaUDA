@@ -321,8 +321,8 @@ def test_el_limite_de_cgroup_v1_tambien_se_lee(tmp_path: Path) -> None:
 
 def test_el_presupuesto_es_el_limite_menos_lo_que_ocupan_chromium_y_la_aplicacion() -> None:
     """Medido con la Tabla 25: la aplicación ocupa unos 110 MB en reposo y hasta 240 MB tras
-    exportar, y Chromium, renovándose cada 10 dibujos, hasta unos 400 MB con los gráficos de un
-    PDF. Con 1 GB quedan algo menos de 400 MB para el trabajo pesado."""
+    exportar, y Chromium, que recoge su basura tras cada dibujo, hasta 420 MB mientras dibuja los
+    gráficos de un PDF. Con 1 GB quedan algo menos de 400 MB para el trabajo pesado."""
     assert budget_for(1024 * MIB) == 1024 * MIB - RESERVED_OUTSIDE_BUDGET
     assert 350 * MIB <= budget_for(1024 * MIB) <= 400 * MIB
     assert budget_for(4096 * MIB) == 4096 * MIB - RESERVED_OUTSIDE_BUDGET

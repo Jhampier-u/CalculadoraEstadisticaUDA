@@ -13,6 +13,7 @@ en las respuestas de error.
 
 from __future__ import annotations
 
+import sys
 import time
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
@@ -28,6 +29,7 @@ from app.api import API_PREFIX, analyses, catalog, charts, datasets, exports, he
 from app.api.examples import restore_example_nulls
 from app.capacity import (
     BUSY_WAIT_SECONDS,
+    GIL_SWITCH_SECONDS,
     MIB,
     MemoryBudget,
     budget_for,
@@ -148,6 +150,7 @@ def create_app(
     """
     settings = settings or Settings()
     configure_logging(settings.log_level)
+    sys.setswitchinterval(GIL_SWITCH_SECONDS)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
