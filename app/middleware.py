@@ -19,6 +19,7 @@ import structlog
 from pymongo.errors import PyMongoError
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.requests import cookie_parser
+from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.errors import error_response
@@ -35,6 +36,7 @@ __all__ = [
     "RequestContextMiddleware",
     "RevokedSessionMiddleware",
     "UploadSizeLimitMiddleware",
+    "upload_too_large",
 ]
 
 _logger = get_logger(__name__)
@@ -307,13 +309,7 @@ class UploadSizeLimitMiddleware:
 
         declared = Headers(scope=scope).get("content-length", "")
         if declared.isdigit() and int(declared) > self.max_body:
-            message = text(
-                "errores",
-                "envio_demasiado_grande",
-                recibido=megabytes(int(declared)),
-                limite=self.max_mb,
-            )
-            await error_response(413, "archivo_demasiado_grande", message)(scope, receive, send)
+            await upload_too_large(self.max_mb, int(declared))(scope, receive, send)
             return
 
         received = 0
@@ -350,5 +346,20 @@ class UploadSizeLimitMiddleware:
             await self._reject_stream(scope, receive, send)
 
     async def _reject_stream(self, scope: Scope, receive: Receive, send: Send) -> None:
-        message = text("errores", "envio_demasiado_grande_sin_tamano", limite=self.max_mb)
-        await error_response(413, "archivo_demasiado_grande", message)(scope, receive, send)
+        await upload_too_large(self.max_mb, None)(scope, receive, send)
+
+
+def upload_too_large(max_mb: int, declared: int | None) -> JSONResponse:
+    """La negativa de RNF-REN-04 a una subida: el límite del archivo y el tamaño recibido.
+
+    ``declared`` es el tamaño que anunciaba la petición; si no lo anunciaba, el mensaje solo
+    puede dar el límite. La usan este middleware y la ruta que responde por el proxy
+    (:mod:`app.proxy`), para que la negativa sea la misma la dé quien la dé.
+    """
+    if declared is None:
+        message = text("errores", "envio_demasiado_grande_sin_tamano", limite=max_mb)
+    else:
+        message = text(
+            "errores", "envio_demasiado_grande", recibido=megabytes(declared), limite=max_mb
+        )
+    return error_response(413, "archivo_demasiado_grande", message)

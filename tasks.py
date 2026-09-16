@@ -211,6 +211,20 @@ def vulnerabilidades() -> int:
     return _corre([PY, str(RAIZ / "scripts" / "vulnerabilidades.py")])
 
 
+def rendimiento() -> int:
+    """Mide un despliegue en marcha contra la Tabla 21, con 20 usuarios a la vez (RNF-REN-01)."""
+    return _corre(
+        [
+            PY,
+            str(RAIZ / "scripts" / "rendimiento.py"),
+            "--limites",
+            "--bloqueo",
+            "--salida",
+            str(RAIZ / "informes" / "rendimiento.json"),
+        ]
+    )
+
+
 def limpiar() -> int:
     """Borra artefactos de construcción y de pruebas."""
     objetivos = [
@@ -254,6 +268,7 @@ TAREAS: dict[str, Callable[[], int]] = {
     "cobertura": cobertura,
     "contrato": contrato,
     "vulnerabilidades": vulnerabilidades,
+    "rendimiento": rendimiento,
     "limpiar": limpiar,
     "todo": todo,
 }

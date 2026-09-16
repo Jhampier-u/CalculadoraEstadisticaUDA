@@ -78,6 +78,8 @@ services:
       CE_MAX_MB_ARCHIVO: ${CE_MAX_MB_ARCHIVO:-10}
     volumes:
       - ./nginx/plantillas:/etc/nginx/templates:ro
+      # Calcula el límite de la subida antes de sustituir las plantillas (RNF-REN-03).
+      - ./nginx/arranque/15-limite-de-subida.envsh:/docker-entrypoint.d/15-limite-de-subida.envsh:ro
       - ce-tls:/tls:ro
     networks:
       - borde

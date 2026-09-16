@@ -1,0 +1,13 @@
+# shellcheck shell=sh
+# El límite de la subida para Nginx (Tabla 24, RNF-REN-03).
+#
+# CE_MAX_MB_ARCHIVO es el tamaño máximo del archivo, y Nginx mide el cuerpo entero de la
+# petición: el formulario le añade al archivo sus separadores y sus campos, y con el mismo
+# número un archivo de exactamente ese tamaño no cabría. El margen es el de la aplicación,
+# UPLOAD_FORM_ALLOWANCE en app/middleware.py (64 KB), y una prueba comprueba que coinciden.
+#
+# El arranque de la imagen de Nginx lee los archivos .envsh de /docker-entrypoint.d antes de
+# sustituir las plantillas, y lo que exportan llega a la sustitución. Si la variable falta o
+# no es un número, el proxy no arranca: mejor eso que un límite distinto del configurado.
+CE_MAX_KB_SUBIDA=$((${CE_MAX_MB_ARCHIVO:?falta CE_MAX_MB_ARCHIVO} * 1024 + 64))
+export CE_MAX_KB_SUBIDA

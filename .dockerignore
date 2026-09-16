@@ -33,6 +33,8 @@ informes
 contratos
 Makefile
 tasks.py
+# la prueba de rendimiento se ejecuta contra el despliegue, desde fuera
+scripts/rendimiento.py
 
 # el propio despliegue: la imagen no se construye a sí misma
 Dockerfile

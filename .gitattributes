@@ -20,6 +20,8 @@ app/static/js/plotly-*.min.js -text -diff linguist-vendored
 # El arranque de los contenedores lo ejecuta /bin/sh dentro de la imagen: con finales de
 # línea de Windows no arrancaría ninguno (E-26).
 *.sh text eol=lf
+# El arranque del proxy lo lee /bin/sh dentro de la imagen de Nginx.
+*.envsh text eol=lf
 # El fragmento de Chromium lo lee /bin/sh dentro de la imagen, como el arranque (E-27).
 scripts/chromium-sin-red text eol=lf
 scripts/chromium text eol=lf

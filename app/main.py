@@ -38,6 +38,7 @@ from app.middleware import (
 )
 from app.pages import STATIC_DIR
 from app.pages import router as pages_router
+from app.proxy import router as proxy_router
 from app.repositories.database import Database, create_client, ping
 from app.services.chart_images import ChartRenderer
 from app.services.health import DependencyCheck, check_engine
@@ -192,6 +193,8 @@ def create_app(
     for module in (datasets, analyses, charts, sampling, exports, catalog, health):
         app.include_router(module.router)
     app.include_router(pages_router)
+    # La negativa que escribe la aplicación cuando el proxy rechaza una subida (Tabla 24).
+    app.include_router(proxy_router)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     generate_openapi = app.openapi

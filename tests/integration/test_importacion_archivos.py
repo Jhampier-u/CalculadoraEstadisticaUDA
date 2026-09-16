@@ -505,6 +505,61 @@ def test_si_la_aplicacion_no_responde_tras_cortar_la_subida_responde_el_middlewa
     ]
 
 
+# ─────────────────── la negativa del proxy (Tabla 24, RNF-REN-04) ───────────────────
+
+NEGATIVA_DEL_PROXY = "/interno/subida-demasiado-grande"
+"""Donde el proxy pide el mensaje de una subida que ha rechazado (nginx/plantillas)."""
+
+
+def test_la_negativa_del_proxy_indica_el_limite_y_el_tamano_recibido() -> None:
+    """El límite de la subida está en el proxy (Tabla 24), que no sabe escribir el mensaje de
+    RNF-REN-04. Se lo pide a la aplicación sin el cuerpo, con el tamaño que declaraba la
+    petición, y la respuesta es la misma que daría ella con ese tamaño."""
+    with _cliente() as cliente:
+        respuesta = cliente.get(
+            NEGATIVA_DEL_PROXY, headers={"X-Original-Content-Length": str(12 * MIB + MIB // 2)}
+        )
+    assert respuesta.status_code == 413
+    assert respuesta.json() == {
+        "codigo": "archivo_demasiado_grande",
+        "mensaje": "El envío ocupa 12.50 MB y el archivo no puede superar 10 MB.",
+        "detalles": [],
+    }
+    assert "x-request-id" in respuesta.headers
+
+
+def test_la_negativa_del_proxy_usa_el_limite_configurado() -> None:
+    """RNF-REN-03: el mismo CE_MAX_MB_ARCHIVO que el proxy."""
+    with _cliente(CE_MAX_MB_ARCHIVO=3) as cliente:
+        respuesta = cliente.get(
+            NEGATIVA_DEL_PROXY, headers={"X-Original-Content-Length": str(4 * MIB)}
+        )
+    assert (
+        respuesta.json()["mensaje"] == "El envío ocupa 4.00 MB y el archivo no puede superar 3 MB."
+    )
+
+
+@pytest.mark.parametrize("declarado", [None, "", "12abc", "-5", "9" * 40])
+def test_sin_un_tamano_declarado_la_negativa_del_proxy_indica_el_limite(
+    declarado: str | None,
+) -> None:
+    """Una petición sin Content-Length, o una que no llega a través del proxy."""
+    cabeceras = {} if declarado is None else {"X-Original-Content-Length": declarado}
+    with _cliente() as cliente:
+        respuesta = cliente.get(NEGATIVA_DEL_PROXY, headers=cabeceras)
+    assert (respuesta.status_code, respuesta.json()["codigo"]) == (413, "archivo_demasiado_grande")
+    assert respuesta.json()["mensaje"] == (
+        "El envío supera el máximo de 10 MB que puede ocupar el archivo."
+    )
+
+
+def test_la_negativa_del_proxy_no_es_parte_de_la_interfaz_de_programacion() -> None:
+    """La Tabla 14 no la contiene: no aparece en la especificación OpenAPI."""
+    with _cliente() as cliente:
+        rutas = cliente.get("/api/v1/openapi.json").json()["paths"]
+    assert not [ruta for ruta in rutas if ruta.startswith("/interno")]
+
+
 # ─────────────────────────────── temporales ───────────────────────────────
 
 

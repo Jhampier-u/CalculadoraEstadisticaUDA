@@ -2,7 +2,7 @@
 #
 # Aquí se resuelve, en un punto único, lo que la aplicación no tiene por qué resolver:
 # la terminación de TLS (RF-COM-01), las cabeceras de seguridad (RF-COM-03) y el límite de
-# tamaño de la subida (RNF-REN-02).
+# tamaño de la subida (RNF-REN-03), cuya negativa escribe la aplicación (RNF-REN-04).
 #
 # El archivo es una plantilla: el arranque de la imagen de Nginx sustituye las variables
 # ${CE_...} por las del entorno del servicio, de modo que también esta configuración sale
@@ -90,19 +90,61 @@ server {
     # suba un archivo mayor recibe la negativa aquí, sin ocupar la aplicación con ello.
     client_max_body_size ${CE_MAX_MB_ARCHIVO}m;
 
+    # Lo que la aplicación necesita saber de cada petición. Lo heredan las rutas que no fijan
+    # ninguna cabecera propia; la que fija una pierde todas estas y tiene que repetirlas.
+    proxy_http_version 1.1;
+    proxy_set_header   Host              $host;
+    # La dirección que ve el proxy, y solo esa. Añadirla a lo que ya traiga la petición
+    # dejaría al cliente escribir la suya, y el límite de RF-API-05, que cuenta por
+    # dirección de origen, se saltaría cambiándola en cada petición (E-27).
+    proxy_set_header   X-Real-IP         $remote_addr;
+    proxy_set_header   X-Forwarded-For   $remote_addr;
+    proxy_set_header   X-Forwarded-Proto https;
+    # El mismo identificador en el registro del proxy y en el de la aplicación.
+    proxy_set_header   X-Request-ID      $request_id;
+    # Una exportación a PDF de un análisis grande puede tardar unos segundos (E-23).
+    proxy_read_timeout 120s;
+
     location / {
-        proxy_pass         http://app:8000;
-        proxy_http_version 1.1;
-        proxy_set_header   Host              $host;
-        # La dirección que ve el proxy, y solo esa. Añadirla a lo que ya traiga la petición
-        # dejaría al cliente escribir la suya, y el límite de RF-API-05, que cuenta por
-        # dirección de origen, se saltaría cambiándola en cada petición (E-27).
-        proxy_set_header   X-Real-IP         $remote_addr;
-        proxy_set_header   X-Forwarded-For   $remote_addr;
-        proxy_set_header   X-Forwarded-Proto https;
-        # El mismo identificador en el registro del proxy y en el de la aplicación.
-        proxy_set_header   X-Request-ID      $request_id;
-        # Una exportación a PDF de un análisis grande puede tardar unos segundos (E-23).
-        proxy_read_timeout 120s;
+        proxy_pass http://app:8000;
+    }
+
+    # El límite de la subida (Tabla 24, RNF-REN-03). Nginx mide el cuerpo entero de la
+    # petición, y el formulario le añade al archivo sus separadores y sus campos: con el límite
+    # del archivo a secas, uno de exactamente CE_MAX_MB_ARCHIVO no cabría. CE_MAX_KB_SUBIDA es
+    # ese límite más el margen del formulario, el mismo que usa la aplicación; lo calcula el
+    # arranque del proxy (nginx/arranque/15-limite-de-subida.envsh).
+    location = /api/v1/datasets/import {
+        client_max_body_size ${CE_MAX_KB_SUBIDA}k;
+        error_page           413 @subida_demasiado_grande;
+        proxy_pass           http://app:8000;
+    }
+
+    # RNF-REN-04: quien envía un archivo que no cabe recibe el límite y el tamaño recibido, no
+    # la página de error de Nginx. Ese mensaje lo escribe la aplicación, con sus textos y en el
+    # formato de error de la interfaz (app/proxy.py): se le pide sin el cuerpo, que ya se ha
+    # rechazado, y con el tamaño que declaraba la petición. La respuesta conserva el 413.
+    location @subida_demasiado_grande {
+        rewrite                 ^ /interno/subida-demasiado-grande? break;
+        proxy_method            GET;
+        proxy_pass_request_body off;
+        # Sin cuerpo, la aplicación se quedaría esperando los bytes que anuncian estas dos.
+        proxy_set_header        Content-Length            "";
+        proxy_set_header        Transfer-Encoding         "";
+        # El tamaño declarado, y solo ese. Sin Content-Length, $content_length daría lo que
+        # Nginx llegó a leer antes de cortar, y el mensaje diría que el envío ocupa menos de
+        # lo que ocupa; así dice solo el límite, como la aplicación.
+        proxy_set_header        X-Original-Content-Length $http_content_length;
+        proxy_set_header        Host                      $host;
+        proxy_set_header        X-Real-IP                 $remote_addr;
+        proxy_set_header        X-Forwarded-For           $remote_addr;
+        proxy_set_header        X-Forwarded-Proto         https;
+        proxy_set_header        X-Request-ID              $request_id;
+        proxy_pass              http://app:8000;
+    }
+
+    # La ruta anterior es solo para el proxy.
+    location ^~ /interno/ {
+        return 404;
     }
 }

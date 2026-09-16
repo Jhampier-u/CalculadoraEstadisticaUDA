@@ -24,6 +24,8 @@ from pathlib import Path
 
 import pytest
 
+from app.middleware import UPLOAD_FORM_ALLOWANCE
+
 RAIZ = Path(__file__).resolve().parents[2]
 DOCKERFILE = RAIZ / "Dockerfile"
 IGNORADOS = RAIZ / ".dockerignore"
@@ -31,6 +33,7 @@ COMPOSE = RAIZ / "docker-compose.yml"
 DESARROLLO = RAIZ / "docker-compose.desarrollo.yml"
 PRUEBAS = RAIZ / "docker-compose.pruebas.yml"
 NGINX = RAIZ / "nginx" / "plantillas" / "calculadora.conf.template"
+ARRANQUE_DEL_PROXY = RAIZ / "nginx" / "arranque" / "15-limite-de-subida.envsh"
 ENTRADA = RAIZ / "scripts" / "entrada.sh"
 EJEMPLO = RAIZ / ".env.example"
 
@@ -131,7 +134,18 @@ def test_la_imagen_no_deja_las_listas_de_paquetes_dentro() -> None:
 
 
 @pytest.mark.parametrize(
-    "excluido", [".venv", ".git", ".env", "tests", "__pycache__", "informes", ".mypy_cache"]
+    "excluido",
+    [
+        ".venv",
+        ".git",
+        ".env",
+        "tests",
+        "__pycache__",
+        "informes",
+        ".mypy_cache",
+        # La prueba de rendimiento se ejecuta contra el despliegue, no dentro de él.
+        "scripts/rendimiento.py",
+    ],
 )
 def test_el_contexto_de_construccion_excluye_lo_que_no_es_la_aplicacion(excluido: str) -> None:
     lineas = {linea.strip().rstrip("/") for linea in _texto(IGNORADOS).splitlines()}
@@ -280,6 +294,142 @@ def test_la_politica_de_contenido_no_deja_ejecutar_un_script_inyectado() -> None
 def test_el_proxy_limita_el_tamano_de_la_subida() -> None:
     """RNF-REN-02. El límite sale de la misma variable que el de la aplicación."""
     assert re.search(r"client_max_body_size\s+\$\{CE_MAX_MB_ARCHIVO\}m;", _texto(NGINX))
+
+
+def _bloque_nginx(texto: str, cabecera: str) -> str:
+    """Las directivas de un bloque de Nginx, desde su cabecera hasta su llave de cierre."""
+    bloque = re.search(
+        rf"^(?P<sangria> *){re.escape(cabecera)} \{{\n(?P<cuerpo>.*?)^(?P=sangria)\}}",
+        texto,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    assert bloque is not None, f"falta «{cabecera}» en el proxy"
+    return bloque["cuerpo"]
+
+
+def _rutas_nginx(servidor: str) -> dict[str, str]:
+    """Las rutas de un servidor, por su cabecera: «location / », «location @nombre»…"""
+    return {
+        ruta["cabecera"]: ruta["cuerpo"]
+        for ruta in re.finditer(
+            r"^    (?P<cabecera>location [^{\n]*?) \{\n(?P<cuerpo>.*?)^    \}",
+            servidor,
+            flags=re.MULTILINE | re.DOTALL,
+        )
+    }
+
+
+def _servidor_https(plantilla: str) -> str:
+    servidores = re.finditer(r"^server \{\n(?P<cuerpo>.*?)^\}", plantilla, flags=re.M | re.S)
+    (https,) = [s["cuerpo"] for s in servidores if re.search(r"listen\s+443 ssl;", s["cuerpo"])]
+    return https
+
+
+IMPORTACION = "location = /api/v1/datasets/import"
+NEGATIVA = "location @subida_demasiado_grande"
+RUTA_DE_LA_NEGATIVA = "/interno/subida-demasiado-grande"
+"""La ruta de la aplicación que escribe la negativa del proxy (app/proxy.py)."""
+
+
+def test_la_importacion_admite_un_archivo_del_tamano_maximo() -> None:
+    """RNF-REN-03: Nginx mide el cuerpo entero de la petición, formulario incluido.
+
+    Con CE_MAX_MB_ARCHIVO a secas, un archivo de exactamente 10 MB recibía un 413 del proxy:
+    el formulario le añade sus separadores y sus campos. Encontrado al preparar la medida de
+    rendimiento, con el despliegue de verdad.
+    """
+    importacion = _bloque_nginx(_texto(NGINX), IMPORTACION)
+    assert re.search(r"client_max_body_size\s+\$\{CE_MAX_KB_SUBIDA\}k;", importacion)
+
+
+def test_el_limite_del_proxy_suma_al_archivo_el_mismo_margen_que_la_aplicacion() -> None:
+    """Si el margen del proxy fuera menor que el de la aplicación, el proxy rechazaría envíos
+    que la aplicación admite; si fuera mayor, la negativa llegaría de la aplicación."""
+    arranque = _texto(ARRANQUE_DEL_PROXY)
+    calculo = re.search(
+        r"^CE_MAX_KB_SUBIDA=\$\(\(\$\{CE_MAX_MB_ARCHIVO:\?[^}]*\} \* 1024 \+ (\d+)\)\)$",
+        arranque,
+        flags=re.MULTILINE,
+    )
+    assert calculo is not None, "el arranque del proxy no calcula el límite de la subida"
+    assert int(calculo[1]) * 1024 == UPLOAD_FORM_ALLOWANCE
+    assert re.search(r"^export CE_MAX_KB_SUBIDA$", arranque, flags=re.MULTILINE)
+
+
+def test_el_arranque_del_proxy_esta_donde_lo_lee_nginx() -> None:
+    """La imagen de Nginx lee los .envsh de /docker-entrypoint.d antes de sustituir las
+    plantillas, y lo que exportan llega a la sustitución."""
+    proxy = _servicios(_texto(COMPOSE))["proxy"]
+    nombre = ARRANQUE_DEL_PROXY.name
+    assert re.search(
+        rf"^\s+- \./nginx/arranque/{re.escape(nombre)}:/docker-entrypoint\.d/{re.escape(nombre)}:ro$",
+        proxy,
+        flags=re.MULTILINE,
+    )
+    assert re.fullmatch(r"1\d-[a-z-]+\.envsh", nombre), "debe ejecutarse antes que 20-envsubst"
+
+
+def test_una_subida_demasiado_grande_la_explica_la_aplicacion() -> None:
+    """RNF-REN-04: el mensaje con el límite y el tamaño recibido, no la página de Nginx.
+
+    Nginx no sabe escribir ese mensaje con los textos de la aplicación ni con el formato de
+    error de la interfaz, así que le pide a la aplicación que responda por él: sin el cuerpo,
+    que ya ha rechazado, y con el tamaño que declaraba la petición.
+    """
+    rutas = _rutas_nginx(_servidor_https(_texto(NGINX)))
+    assert re.search(r"error_page\s+413\s+@subida_demasiado_grande;", rutas[IMPORTACION])
+    negativa = rutas[NEGATIVA]
+    assert re.search(rf"rewrite\s+\^\s+{re.escape(RUTA_DE_LA_NEGATIVA)}\?\s+break;", negativa), (
+        "la consulta original no debe pasar a la aplicación"
+    )
+    assert re.search(r"proxy_method\s+GET;", negativa)
+    assert re.search(r"proxy_pass_request_body\s+off;", negativa)
+    # Sin cuerpo, la aplicación se quedaría esperando los bytes que anuncian estas dos.
+    assert re.search(r'proxy_set_header\s+Content-Length\s+"";', negativa)
+    assert re.search(r'proxy_set_header\s+Transfer-Encoding\s+"";', negativa)
+    # El tamaño declarado, y solo ese: sin Content-Length, $content_length da lo que Nginx llegó
+    # a leer antes de cortar, y el mensaje diría que el envío ocupa menos de lo que ocupa.
+    assert re.search(
+        r"proxy_set_header\s+X-Original-Content-Length\s+\$http_content_length;", negativa
+    )
+    assert re.search(r"proxy_pass\s+http://app:8000;", negativa)
+
+
+def test_la_ruta_de_la_negativa_no_se_alcanza_desde_fuera() -> None:
+    """Solo la usa el proxy. Desde fuera no hay nada que ver en ella."""
+    rutas = _rutas_nginx(_servidor_https(_texto(NGINX)))
+    assert RUTA_DE_LA_NEGATIVA.startswith("/interno/")
+    assert re.search(r"return\s+404;", rutas["location ^~ /interno/"])
+
+
+CABECERAS_HACIA_LA_APLICACION = {
+    "Host": "$host",
+    "X-Real-IP": "$remote_addr",
+    "X-Forwarded-For": "$remote_addr",
+    "X-Forwarded-Proto": "https",
+    "X-Request-ID": "$request_id",
+}
+
+
+def test_toda_ruta_hacia_la_aplicacion_lleva_la_direccion_y_el_identificador() -> None:
+    """Nginx solo hereda las proxy_set_header del servidor en la ruta que no fija ninguna: la
+    que fija una pierde todas las demás, y la aplicación contaría las peticiones de todos con
+    la dirección del proxy (RF-API-05) sin identificador de correlación (RNF-FIA-04)."""
+    servidor = _servidor_https(_texto(NGINX))
+    rutas = _rutas_nginx(servidor)
+    propias_del_servidor = re.sub(
+        r"^    location [^{\n]*? \{\n.*?^    \}\n?", "", servidor, flags=re.MULTILINE | re.DOTALL
+    )
+
+    def cabeceras(texto: str) -> dict[str, str]:
+        return dict(re.findall(r"proxy_set_header\s+(\S+)\s+([^;]+);", texto))
+
+    del_servidor = cabeceras(propias_del_servidor)
+    hacia_la_aplicacion = {c: r for c, r in rutas.items() if "proxy_pass" in r}
+    assert set(hacia_la_aplicacion) >= {"location /", IMPORTACION, NEGATIVA}
+    for cabecera, ruta in hacia_la_aplicacion.items():
+        efectivas = cabeceras(ruta) or del_servidor
+        assert CABECERAS_HACIA_LA_APLICACION.items() <= efectivas.items(), cabecera
 
 
 def test_el_proxy_no_dice_su_version() -> None:
