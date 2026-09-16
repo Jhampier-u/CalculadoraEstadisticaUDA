@@ -321,6 +321,9 @@ def frequency_table(
             manuales no son positivos, dejan fuera el mínimo o piden más de
             :data:`MAX_CLASSES` clases; o si los intervalos no caben en doble
             precisión.
+
+    Referencia: Lind, Marchal y Wathen, cap. 2, para las frecuencias, la regla 2ᵏ y la
+    amplitud de clase; Freedman y Diaconis (1981), para la regla alternativa.
     """
     values = variable.valid_values()
     if not values:
