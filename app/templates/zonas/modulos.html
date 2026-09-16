@@ -1,6 +1,6 @@
 {# Zona C: barra de módulos, de selección exclusiva. Cambiar de módulo solo sustituye la zona D, que conserva lo elegido. #}
 <section class="zona zona--modulos" id="zona-modulos" aria-label="{{ t('modulo') }}">
-  <form class="modulos" hx-get="/fragmentos/variables" hx-trigger="change" hx-target="#variables-contenido" hx-include="#seleccion">
+  <form class="modulos" hx-get="/fragmentos/variables" hx-trigger="change" hx-target="#variables-contenido" hx-sync="#variables-contenido:replace" hx-include="#seleccion">
     <fieldset class="grupo">
       <legend class="grupo__leyenda">{{ t('modulo') }}</legend>
       <div class="modulos__opciones">

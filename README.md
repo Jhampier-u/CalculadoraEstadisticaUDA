@@ -721,6 +721,14 @@ python tasks.py rendimiento
 python tasks.py robustez
 ```
 
+## Prueba con usuarios
+
+El criterio de aceptación 7 exige que cinco personas de las tres clases de usuario completen el flujo
+básico —cargar 20 valores, obtener media, mediana y desviación típica y generar un histograma— en
+menos de tres minutos y sin ayuda (RNF-USA-01). La prueba la hacen personas reales, con el
+[guion del facilitador](informes/prueba-usuarios/guion.md), la [tarjeta de la tarea](informes/prueba-usuarios/tarjeta.md)
+y la [hoja de registro](informes/prueba-usuarios/hoja-de-registro.md).
+
 ## Estructura
 
 ```

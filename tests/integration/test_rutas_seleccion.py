@@ -147,6 +147,23 @@ def test_criterio_de_cierre_con_facultad_la_media_no_se_ofrece_y_su_consulta_exp
     assert resultado["motivo"] == rechazo.reason
 
 
+def test_una_marca_nueva_en_la_zona_d_sustituye_la_peticion_en_curso(
+    navegador: TestClient,
+) -> None:
+    """Visto en el piloto de la prueba con usuarios (criterio 7, RNF-USA-01): cada casilla pide
+    la zona D de nuevo y la pinta entera. Si llegaba otra marca antes de esa respuesta, la
+    respuesta de la primera la borraba: con tres marcas a 5 ms de distancia solo quedaba la
+    primera. Ahora toda petición de la zona D sustituye a la que esté en curso, que ya no pinta
+    nada, y la última lleva todo lo marcado."""
+    pagina = analizar(navegador.get("/").text)
+    assert por_id(pagina, "variables-contenido").get("hx-sync") == "this:replace"
+    assert por_id(pagina, "seleccion").get("hx-sync") == "#variables-contenido:replace"
+    (modulos,) = pagina.buscar(
+        lambda n: n.etiqueta == "form" and "modulos" in str(n.get("class")).split()
+    )
+    assert modulos.get("hx-sync") == "#variables-contenido:replace"
+
+
 def test_la_pantalla_lee_cada_columna_del_conjunto_una_sola_vez(
     navegador: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

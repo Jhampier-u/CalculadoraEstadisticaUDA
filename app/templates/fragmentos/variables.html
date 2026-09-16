@@ -3,7 +3,7 @@
 {% if seleccion is none %}
 <p class="variables__vacio">{{ vacio }}</p>
 {% else %}
-<form class="seleccion" id="seleccion" hx-get="/fragmentos/variables" hx-trigger="change" hx-target="#variables-contenido" hx-include="#zona-modulos input[name='modulo']:checked">
+<form class="seleccion" id="seleccion" hx-get="/fragmentos/variables" hx-trigger="change" hx-target="#variables-contenido" hx-sync="#variables-contenido:replace" hx-include="#zona-modulos input[name='modulo']:checked">
   {% for grupo in seleccion.groups %}
   <fieldset class="grupo seleccion__grupo">
     <legend class="grupo__leyenda">{{ leyendas[grupo.scale] }}</legend>
