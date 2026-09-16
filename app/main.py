@@ -26,10 +26,18 @@ from pymongo.errors import PyMongoError
 
 from app.api import API_PREFIX, analyses, catalog, charts, datasets, exports, health, sampling
 from app.api.examples import restore_example_nulls
+from app.capacity import (
+    BUSY_WAIT_SECONDS,
+    MIB,
+    MemoryBudget,
+    budget_for,
+    container_memory_limit,
+)
 from app.config import Settings
 from app.errors import register_exception_handlers
 from app.logging_config import configure_logging, exception_summary, get_logger
 from app.middleware import (
+    MemoryAdmissionMiddleware,
     PrivateCacheMiddleware,
     RateLimitMiddleware,
     RequestContextMiddleware,
@@ -121,6 +129,7 @@ def create_app(
     checks: Sequence[DependencyCheck] | None = None,
     clock: Callable[[], float] = time.monotonic,
     prepare_database: bool = True,
+    memory_budget: MemoryBudget | None = None,
 ) -> FastAPI:
     """Construye la aplicación.
 
@@ -134,6 +143,8 @@ def create_app(
             pruebas que no usan la base de datos lo desactivan para no esperar a una
             MongoDB que no existe; las rutas que la usan la preparan igualmente la
             primera vez.
+        memory_budget: la memoria para el trabajo pesado (RNF-REN-04). Por defecto, el
+            límite de memoria del contenedor menos lo que ocupan Chromium y la aplicación.
     """
     settings = settings or Settings()
     configure_logging(settings.log_level)
@@ -149,6 +160,7 @@ def create_app(
         app.state.health_checks = [DependencyCheck("motor_calculo", check_engine), *external]
         app.state.health_timeout = settings.mongo_timeout_ms / 1000 + HEALTH_TIMEOUT_SLACK_SECONDS
         app.state.database = Database(client, settings.mongo_database, tutorial_seed())
+        _logger.info("presupuesto_de_memoria", mb=app.state.memory_budget.total // MIB)
         try:
             if prepare_database:
                 await _prepare(app.state.database)
@@ -176,6 +188,9 @@ def create_app(
     app.state.settings = settings
     # Dibuja las imágenes de los gráficos (E-21). Abre su navegador con la primera imagen.
     app.state.chart_renderer = ChartRenderer()
+    app.state.memory_budget = memory_budget or MemoryBudget(
+        budget_for(container_memory_limit()), wait_seconds=BUSY_WAIT_SECONDS
+    )
     register_exception_handlers(app)
     # El último middleware añadido es el más externo: el identificador de
     # correlación envuelve también las respuestas de los dos límites, y una
@@ -183,6 +198,12 @@ def create_app(
     # El más interno: una sesión revocada se quita de la petición antes de llegar a ninguna
     # ruta, y la consulta a la base solo se hace cuando la petición ha pasado los límites (E-27).
     app.add_middleware(RevokedSessionMiddleware)
+    # Por dentro de los límites: una petición rechazada no llega a reservar memoria (RNF-REN-04).
+    app.add_middleware(
+        MemoryAdmissionMiddleware,
+        budget=app.state.memory_budget,
+        skip_paths=(f"{API_PREFIX}/datasets/import",),
+    )
     app.add_middleware(
         UploadSizeLimitMiddleware, path=f"{API_PREFIX}/datasets/import", max_mb=settings.max_file_mb
     )

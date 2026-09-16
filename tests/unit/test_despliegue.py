@@ -10,7 +10,7 @@ justamente lo que se rompe sin que nadie se entere:
   el anfitrión (RNF-POR-04);
 - solo el proxy publica puertos, y la base de datos ninguno (RF-COM-02, Tabla 25);
 - el proxy resuelve TLS 1.2 o superior y redirige HTTP (RF-COM-01), envía las cuatro
-  cabeceras de RF-COM-03 y limita el tamaño de la subida (RNF-REN-02);
+  cabeceras de RF-COM-03 y limita el tamaño de la subida (RNF-REN-03, RNF-REN-04);
 - toda la configuración viene de variables de entorno documentadas (RNF-POR-02), y los
   tres entornos de la Tabla 26 comparten la imagen.
 
@@ -129,6 +129,14 @@ def test_la_imagen_lleva_lo_que_necesita_para_dibujar_y_para_cifrar() -> None:
     assert "openssl" in final
 
 
+def test_la_imagen_limita_las_arenas_de_memoria_de_glibc() -> None:
+    """Medido con la Tabla 25: tras la carga, el proceso seguía ocupando 455 MB en reposo. Cada
+    hilo que reserva memoria abre en glibc su propia arena, que no devuelve al sistema lo que
+    libera, y la aplicación calcula en un grupo de hasta 40 hilos."""
+    final = _etapas(_texto(DOCKERFILE))[-1]
+    assert re.search(r"\bMALLOC_ARENA_MAX=2\b", final)
+
+
 def test_la_imagen_no_deja_las_listas_de_paquetes_dentro() -> None:
     assert "rm -rf /var/lib/apt/lists/*" in _texto(DOCKERFILE)
 
@@ -179,6 +187,14 @@ def test_cada_servicio_se_comprueba_y_se_reinicia_solo(servicio: str) -> None:
     bloque = _servicios(_texto(COMPOSE))[servicio]
     assert "healthcheck:" in bloque
     assert re.search(r"^\s+restart:\s*(unless-stopped|always)", bloque, flags=re.MULTILINE)
+
+
+def test_la_aplicacion_arranca_con_un_init_que_recoge_los_procesos_huerfanos() -> None:
+    """Visto en la medida de rendimiento: el proceso 1 del contenedor era uvicorn, que no recoge
+    a los hijos que no son suyos, y cada navegador de Kaleido que se cerraba dejaba cuatro procesos
+    de Chromium como zombis. Con ``init``, el proceso 1 es el init de Docker, que los recoge."""
+    app = _servicios(_texto(COMPOSE))["app"]
+    assert re.search(r"^\s+init:\s*true$", app, flags=re.MULTILINE)
 
 
 def test_la_base_de_datos_guarda_sus_datos_en_un_volumen() -> None:
@@ -292,7 +308,9 @@ def test_la_politica_de_contenido_no_deja_ejecutar_un_script_inyectado() -> None
 
 
 def test_el_proxy_limita_el_tamano_de_la_subida() -> None:
-    """RNF-REN-02. El límite sale de la misma variable que el de la aplicación."""
+    """RNF-REN-03 y RNF-REN-04. El límite sale de la misma variable que el de la aplicación.
+
+    Antes decía RNF-REN-02, que es el de filas y columnas: corregido al revisar el límite."""
     assert re.search(r"client_max_body_size\s+\$\{CE_MAX_MB_ARCHIVO\}m;", _texto(NGINX))
 
 
@@ -369,17 +387,44 @@ def test_el_arranque_del_proxy_esta_donde_lo_lee_nginx() -> None:
     assert re.fullmatch(r"1\d-[a-z-]+\.envsh", nombre), "debe ejecutarse antes que 20-envsubst"
 
 
-def test_una_subida_demasiado_grande_la_explica_la_aplicacion() -> None:
-    """RNF-REN-04: el mensaje con el límite y el tamaño recibido, no la página de Nginx.
+NEGATIVA_GENERAL = "location @envio_demasiado_grande"
+RUTA_DE_LA_NEGATIVA_GENERAL = "/interno/envio-demasiado-grande"
+"""La de cualquier otro envío que no cabe: un conjunto en JSON, un pegado en la rejilla."""
 
-    Nginx no sabe escribir ese mensaje con los textos de la aplicación ni con el formato de
+
+def _sin_rutas(servidor: str) -> str:
+    """Las directivas del servidor que no están dentro de ninguna ruta."""
+    return re.sub(
+        r"^    location [^{\n]*? \{\n.*?^    \}\n?", "", servidor, flags=re.MULTILINE | re.DOTALL
+    )
+
+
+def test_una_subida_demasiado_grande_la_explica_la_aplicacion() -> None:
+    """RNF-REN-04: el mensaje con el límite y el tamaño recibido, no la página de Nginx."""
+    rutas = _rutas_nginx(_servidor_https(_texto(NGINX)))
+    assert re.search(r"error_page\s+413\s+@subida_demasiado_grande;", rutas[IMPORTACION])
+
+
+def test_cualquier_envio_demasiado_grande_lo_explica_la_aplicacion() -> None:
+    """RNF-REN-04, medido: un conjunto de 100 000 × 50 decimales en JSON (24 MB) recibía la
+    página genérica de Nginx. El límite general sigue en el proxy; su negativa, no."""
+    assert re.search(
+        r"error_page\s+413\s+@envio_demasiado_grande;",
+        _sin_rutas(_servidor_https(_texto(NGINX))),
+    )
+
+
+@pytest.mark.parametrize(
+    ("cabecera", "ruta"),
+    [(NEGATIVA, RUTA_DE_LA_NEGATIVA), (NEGATIVA_GENERAL, RUTA_DE_LA_NEGATIVA_GENERAL)],
+)
+def test_la_negativa_se_pide_a_la_aplicacion_sin_el_cuerpo(cabecera: str, ruta: str) -> None:
+    """Nginx no sabe escribir ese mensaje con los textos de la aplicación ni con el formato de
     error de la interfaz, así que le pide a la aplicación que responda por él: sin el cuerpo,
     que ya ha rechazado, y con el tamaño que declaraba la petición.
     """
-    rutas = _rutas_nginx(_servidor_https(_texto(NGINX)))
-    assert re.search(r"error_page\s+413\s+@subida_demasiado_grande;", rutas[IMPORTACION])
-    negativa = rutas[NEGATIVA]
-    assert re.search(rf"rewrite\s+\^\s+{re.escape(RUTA_DE_LA_NEGATIVA)}\?\s+break;", negativa), (
+    negativa = _rutas_nginx(_servidor_https(_texto(NGINX)))[cabecera]
+    assert re.search(rf"rewrite\s+\^\s+{re.escape(ruta)}\?\s+break;", negativa), (
         "la consulta original no debe pasar a la aplicación"
     )
     assert re.search(r"proxy_method\s+GET;", negativa)
@@ -399,6 +444,7 @@ def test_la_ruta_de_la_negativa_no_se_alcanza_desde_fuera() -> None:
     """Solo la usa el proxy. Desde fuera no hay nada que ver en ella."""
     rutas = _rutas_nginx(_servidor_https(_texto(NGINX)))
     assert RUTA_DE_LA_NEGATIVA.startswith("/interno/")
+    assert RUTA_DE_LA_NEGATIVA_GENERAL.startswith("/interno/")
     assert re.search(r"return\s+404;", rutas["location ^~ /interno/"])
 
 
@@ -417,16 +463,13 @@ def test_toda_ruta_hacia_la_aplicacion_lleva_la_direccion_y_el_identificador() -
     la dirección del proxy (RF-API-05) sin identificador de correlación (RNF-FIA-04)."""
     servidor = _servidor_https(_texto(NGINX))
     rutas = _rutas_nginx(servidor)
-    propias_del_servidor = re.sub(
-        r"^    location [^{\n]*? \{\n.*?^    \}\n?", "", servidor, flags=re.MULTILINE | re.DOTALL
-    )
 
     def cabeceras(texto: str) -> dict[str, str]:
         return dict(re.findall(r"proxy_set_header\s+(\S+)\s+([^;]+);", texto))
 
-    del_servidor = cabeceras(propias_del_servidor)
+    del_servidor = cabeceras(_sin_rutas(servidor))
     hacia_la_aplicacion = {c: r for c, r in rutas.items() if "proxy_pass" in r}
-    assert set(hacia_la_aplicacion) >= {"location /", IMPORTACION, NEGATIVA}
+    assert set(hacia_la_aplicacion) >= {"location /", IMPORTACION, NEGATIVA, NEGATIVA_GENERAL}
     for cabecera, ruta in hacia_la_aplicacion.items():
         efectivas = cabeceras(ruta) or del_servidor
         assert CABECERAS_HACIA_LA_APLICACION.items() <= efectivas.items(), cabecera

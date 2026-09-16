@@ -25,9 +25,15 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.types import Message, Receive, Scope, Send
 
+from app.api import datasets as datasets_api
+from app.capacity import MemoryBudget, reserve_memory
 from app.config import Settings
 from app.main import create_app
-from app.middleware import UPLOAD_FORM_ALLOWANCE, UploadSizeLimitMiddleware
+from app.middleware import (
+    UPLOAD_FORM_ALLOWANCE,
+    MemoryAdmissionMiddleware,
+    UploadSizeLimitMiddleware,
+)
 from app.services.health import DependencyCheck
 
 ARCHIVOS = Path(__file__).with_name("archivos")
@@ -553,11 +559,222 @@ def test_sin_un_tamano_declarado_la_negativa_del_proxy_indica_el_limite(
     )
 
 
+NEGATIVA_GENERAL_DEL_PROXY = "/interno/envio-demasiado-grande"
+"""Donde el proxy pide el mensaje de cualquier otro envío que no cabe."""
+
+
+def test_la_negativa_general_del_proxy_indica_el_limite_y_el_tamano_recibido() -> None:
+    """Medido: un conjunto de 100 000 × 50 decimales en JSON (24 MB) recibía la página de Nginx.
+    No es un archivo: el mensaje habla del envío."""
+    with _cliente() as cliente:
+        respuesta = cliente.get(
+            NEGATIVA_GENERAL_DEL_PROXY,
+            headers={"X-Original-Content-Length": str(24 * MIB + MIB // 4)},
+        )
+    assert respuesta.status_code == 413
+    assert respuesta.json() == {
+        "codigo": "envio_demasiado_grande",
+        "mensaje": "El envío ocupa 24.25 MB y no puede superar 10 MB.",
+        "detalles": [],
+    }
+
+
+def test_sin_tamano_declarado_la_negativa_general_indica_el_limite() -> None:
+    with _cliente(CE_MAX_MB_ARCHIVO=3) as cliente:
+        respuesta = cliente.get(NEGATIVA_GENERAL_DEL_PROXY)
+    assert (respuesta.status_code, respuesta.json()["mensaje"]) == (
+        413,
+        "El envío supera el máximo de 3 MB.",
+    )
+
+
 def test_la_negativa_del_proxy_no_es_parte_de_la_interfaz_de_programacion() -> None:
     """La Tabla 14 no la contiene: no aparece en la especificación OpenAPI."""
     with _cliente() as cliente:
         rutas = cliente.get("/api/v1/openapi.json").json()["paths"]
     assert not [ruta for ruta in rutas if ruta.startswith("/interno")]
+
+
+# ─────────────────── la memoria de la importación (RNF-REN-04, medida de rendimiento) ───────────────────
+
+
+def _cliente_con(presupuesto: MemoryBudget) -> TestClient:
+    app = create_app(
+        settings=Settings.model_validate(AJUSTES),
+        checks=[DependencyCheck(name="mongodb", probe=_responde)],
+        prepare_database=False,
+        memory_budget=presupuesto,
+    )
+    return TestClient(app, base_url="https://testserver", raise_server_exceptions=False)
+
+
+def test_una_importacion_sin_memoria_libre_recibe_servidor_ocupado() -> None:
+    """Medido con 20 importaciones de 10 MB a la vez: la aplicación se quedaba sin memoria y el
+    núcleo la mataba. Ahora la que no consigue memoria a tiempo recibe una negativa explicada."""
+    presupuesto = MemoryBudget(64 * MIB, wait_seconds=0.05)
+    presupuesto.borrow(presupuesto.total)  # lo ocupan otras peticiones
+    with _cliente_con(presupuesto) as cliente:
+        respuesta = _importar(cliente, "anexo_b1.csv", _archivo("anexo_b1_utf8_coma.csv"))
+    assert respuesta.status_code == 503
+    assert respuesta.json() == {
+        "codigo": "servidor_ocupado",
+        "mensaje": (
+            "El servidor está atendiendo ahora otras operaciones con muchos datos y no ha podido "
+            "empezar la suya. Vuelva a intentarlo en unos segundos."
+        ),
+        "detalles": [],
+    }
+    assert respuesta.headers["retry-after"] == "30"
+
+
+def test_la_memoria_de_una_importacion_se_devuelve_al_responder() -> None:
+    presupuesto = MemoryBudget(64 * MIB, wait_seconds=1)
+    with _cliente_con(presupuesto) as cliente:
+        _vista(_importar(cliente, "anexo_b1.csv", _archivo("anexo_b1_utf8_coma.csv")))
+    assert presupuesto.available == presupuesto.total
+
+
+@pytest.mark.parametrize(("confirmar", "factor"), [(False, 15), (True, 40)])
+def test_la_importacion_reserva_segun_el_tamano_del_archivo(
+    monkeypatch: pytest.MonkeyPatch, confirmar: bool, factor: int
+) -> None:
+    """Calibrado con el despliegue: leer un archivo de 10 MB ocupa unos 125 MB, y confirmarlo,
+    que además tipifica y guarda todas sus columnas, unos 370 MB."""
+    reservas: list[int] = []
+
+    async def espia(cantidad: int) -> None:
+        reservas.append(cantidad)
+
+    monkeypatch.setattr(datasets_api, "reserve_memory", espia)
+    contenido = _archivo("anexo_b1_utf8_coma.csv")
+    campos = {"confirmar": "true"} if confirmar else {}
+    with _cliente() as cliente:
+        _importar(cliente, "anexo_b1.csv", contenido, **campos)
+    assert reservas == [factor * len(contenido)]
+
+
+def test_un_envio_grande_no_se_lee_sin_memoria_para_el() -> None:
+    """Un conjunto de 100 000 × 50 en JSON ocupa en memoria unas 45 veces lo que pesa: se espera
+    memoria antes de leerlo, no después."""
+    presupuesto = MemoryBudget(64 * MIB, wait_seconds=0.05)
+    presupuesto.borrow(presupuesto.total)
+    leido: list[bool] = []
+    enviados: list[Message] = []
+
+    async def receive() -> Message:
+        leido.append(True)
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(mensaje: Message) -> None:
+        enviados.append(mensaje)
+
+    async def aplicacion(scope: Scope, receive: Receive, send: Send) -> None:
+        raise AssertionError("la petición no debía llegar a la aplicación")
+
+    middleware = MemoryAdmissionMiddleware(
+        aplicacion, budget=presupuesto, skip_paths=("/api/v1/datasets/import",)
+    )
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/api/v1/datasets",
+        "headers": [(b"content-length", str(2 * MIB).encode())],
+    }
+    asyncio.run(middleware(scope, receive, send))
+    assert leido == []
+    inicio, cuerpo = enviados
+    assert inicio["status"] == 503
+    assert (b"retry-after", b"30") in inicio["headers"]
+    assert json.loads(cuerpo["body"])["codigo"] == "servidor_ocupado"
+
+
+@pytest.mark.parametrize(
+    ("metodo", "ruta", "tamano"),
+    [
+        ("POST", "/api/v1/datasets", 512 * 1024),  # pequeño
+        ("GET", "/api/v1/datasets/abc", 2 * MIB),  # sin cuerpo que leer
+        ("POST", "/api/v1/datasets/import", 2 * MIB),  # la importación reserva por su cuenta
+    ],
+)
+def test_lo_que_no_es_un_envio_grande_pasa_sin_reservar(
+    metodo: str, ruta: str, tamano: int
+) -> None:
+    presupuesto = MemoryBudget(64 * MIB, wait_seconds=0.05)
+    presupuesto.borrow(presupuesto.total)
+    llegadas: list[str] = []
+
+    async def receive() -> Message:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(mensaje: Message) -> None:
+        return None
+
+    async def aplicacion(scope: Scope, receive: Receive, send: Send) -> None:
+        llegadas.append(scope["path"])
+
+    middleware = MemoryAdmissionMiddleware(
+        aplicacion, budget=presupuesto, skip_paths=("/api/v1/datasets/import",)
+    )
+    scope = {
+        "type": "http",
+        "method": metodo,
+        "path": ruta,
+        "headers": [(b"content-length", str(tamano).encode())],
+    }
+    asyncio.run(middleware(scope, receive, send))
+    assert llegadas == [ruta]
+
+
+def test_las_rutas_de_la_pantalla_esperan_memoria_sin_limite() -> None:
+    """Las de la interfaz de programación reciben la negativa a los ``wait_seconds``; las de la
+    pantalla esperan su turno: sus fragmentos no saben enseñar un 503 en JSON, y quien está
+    delante prefiere esperar."""
+    presupuesto = MemoryBudget(64 * MIB, wait_seconds=0.02)
+    presupuesto.borrow(presupuesto.total)
+    llegadas: list[str] = []
+
+    async def receive() -> Message:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(mensaje: Message) -> None:
+        return None
+
+    async def aplicacion(scope: Scope, receive: Receive, send: Send) -> None:
+        await reserve_memory(10 * MIB)
+        llegadas.append(scope["path"])
+
+    async def probar() -> None:
+        middleware = MemoryAdmissionMiddleware(aplicacion, budget=presupuesto, skip_paths=())
+        scope = {"type": "http", "method": "POST", "path": "/fragmentos/tarjetas", "headers": []}
+        espera = asyncio.ensure_future(middleware(scope, receive, send))
+        await asyncio.sleep(0.1)
+        assert not espera.done(), "la ruta de la pantalla ha dejado de esperar"
+        presupuesto.give_back(presupuesto.total)
+        await espera
+
+    asyncio.run(probar())
+    assert llegadas == ["/fragmentos/tarjetas"]
+
+
+def test_lo_que_reserva_una_peticion_dentro_se_devuelve_al_terminar() -> None:
+    presupuesto = MemoryBudget(64 * MIB, wait_seconds=1)
+    durante: list[int] = []
+
+    async def receive() -> Message:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(mensaje: Message) -> None:
+        return None
+
+    async def aplicacion(scope: Scope, receive: Receive, send: Send) -> None:
+        await reserve_memory(10 * MIB)
+        durante.append(presupuesto.available)
+
+    middleware = MemoryAdmissionMiddleware(aplicacion, budget=presupuesto, skip_paths=())
+    scope = {"type": "http", "method": "POST", "path": "/fragmentos/tarjetas", "headers": []}
+    asyncio.run(middleware(scope, receive, send))
+    assert durante == [54 * MIB]
+    assert presupuesto.available == presupuesto.total
 
 
 # ─────────────────────────────── temporales ───────────────────────────────

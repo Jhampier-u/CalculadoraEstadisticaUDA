@@ -25,6 +25,7 @@ from bson import ObjectId
 from pymongo import AsyncMongoClient
 from pymongo.asynchronous.database import AsyncDatabase
 
+from app.capacity import MIB, MemoryBudget, ServerBusyError, dataset_memory, request_reservations
 from app.repositories.backup import BackupError, create_backup, restore_backup
 from app.repositories.catalog import load_catalog, seed_catalog
 from app.repositories.collections import (
@@ -246,6 +247,50 @@ async def test_cien_mil_filas_y_cincuenta_columnas_se_reparten_en_bloques(base: 
     assert guardado.document.block_count >= 2
     assert len(guardado.rows) == 100_000
     assert guardado.rows[0][0] == 0.5 and guardado.rows[-1][-1] == 99_999 * 50 + 49.5
+
+
+@pytest.mark.asyncio
+async def test_cargar_un_conjunto_grande_reserva_su_memoria(base: Db) -> None:
+    """RNF-REN-04, medido con 20 cálculos a la vez sobre 100 000 filas: cada carga ocupa
+    memoria, y se reserva antes de traer las filas. La devuelve la petición al terminar."""
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base)
+    columnas = [ColumnDocument(name=f"V{j}", scale="metrica", inferred=True) for j in range(4)]  # type: ignore[arg-type]
+    filas: list[list[CellValue]] = [[i, i + 1, i + 2, i + 3] for i in range(30_000)]
+    identificador = await repositorio.create(_conjunto(columnas=columnas, n_filas=30_000), filas)
+    presupuesto = MemoryBudget(512 * MIB, wait_seconds=1)
+    async with request_reservations(presupuesto):
+        guardado = await repositorio.get(str(identificador), PROPIETARIO, now=_ahora())
+        durante = presupuesto.available
+    assert guardado is not None
+    assert durante == presupuesto.total - dataset_memory(30_000, 4) < presupuesto.total
+    assert presupuesto.available == presupuesto.total
+
+
+@pytest.mark.asyncio
+async def test_cargar_un_conjunto_pequeno_no_reserva_nada(base: Db) -> None:
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base)
+    identificador = await repositorio.create(_conjunto(), FILAS_B1)
+    presupuesto = MemoryBudget(512 * MIB, wait_seconds=0.05)
+    presupuesto.borrow(presupuesto.total)
+    async with request_reservations(presupuesto):
+        guardado = await repositorio.get(str(identificador), PROPIETARIO, now=_ahora())
+    assert guardado is not None
+
+
+@pytest.mark.asyncio
+async def test_sin_memoria_libre_un_conjunto_grande_no_se_carga(base: Db) -> None:
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base)
+    columnas = [ColumnDocument(name=f"V{j}", scale="metrica", inferred=True) for j in range(4)]  # type: ignore[arg-type]
+    filas: list[list[CellValue]] = [[i, i, i, i] for i in range(30_000)]
+    await repositorio.create(_conjunto(columnas=columnas, n_filas=30_000), filas)
+    presupuesto = MemoryBudget(512 * MIB, wait_seconds=0.05)
+    presupuesto.borrow(presupuesto.total)
+    with pytest.raises(ServerBusyError):
+        async with request_reservations(presupuesto):
+            await repositorio.latest(PROPIETARIO, now=_ahora())
 
 
 def test_los_bloques_cubren_todas_las_filas_en_orden_y_caben_en_su_presupuesto() -> None:

@@ -39,6 +39,7 @@ from app.api.responses import (
     success_doc,
     validation_doc,
 )
+from app.capacity import import_memory, reserve_memory
 from app.repositories.datasets import DatasetRepository
 from app.schemas.common import RESOURCE_ID_PATTERN
 from app.schemas.datasets import (
@@ -203,6 +204,8 @@ async def import_dataset(
     owner: Owner,
 ) -> ImportPreview | JSONResponse:
     settings = settings_of(request)
+    # Antes de leerlo: leer un archivo ocupa en memoria varias veces su tamaño (RNF-REN-04).
+    await reserve_memory(import_memory(form.file.size or 0, confirm=form.confirm))
     # La lectura es trabajo de CPU y de disco: fuera del bucle de eventos.
     result = await run_in_threadpool(
         import_upload,

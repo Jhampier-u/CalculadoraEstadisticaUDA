@@ -212,15 +212,29 @@ def vulnerabilidades() -> int:
 
 
 def rendimiento() -> int:
-    """Mide un despliegue en marcha contra la Tabla 21, con 20 usuarios a la vez (RNF-REN-01)."""
+    """Mide un despliegue en marcha contra la Tabla 21: 20 usuarios en sesiones con pausas."""
     return _corre(
         [
             PY,
             str(RAIZ / "scripts" / "rendimiento.py"),
+            "--sesiones",
+            "10",
             "--limites",
             "--bloqueo",
             "--salida",
             str(RAIZ / "informes" / "rendimiento.json"),
+        ]
+    )
+
+
+def robustez() -> int:
+    """Peor caso sobre un despliegue en marcha: 20 usuarios a la vez en cada operación."""
+    return _corre(
+        [
+            PY,
+            str(RAIZ / "scripts" / "rendimiento.py"),
+            "--salida",
+            str(RAIZ / "informes" / "robustez.json"),
         ]
     )
 
@@ -269,6 +283,7 @@ TAREAS: dict[str, Callable[[], int]] = {
     "contrato": contrato,
     "vulnerabilidades": vulnerabilidades,
     "rendimiento": rendimiento,
+    "robustez": robustez,
     "limpiar": limpiar,
     "todo": todo,
 }

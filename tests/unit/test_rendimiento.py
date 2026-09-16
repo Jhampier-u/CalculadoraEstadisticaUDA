@@ -23,8 +23,10 @@ from rendimiento import (
     TABLE_21,
     Target,
     app_durations,
+    error_kind,
     percentile,
     proxy_durations,
+    robustness,
     survey_file,
     verdict,
 )
@@ -148,3 +150,53 @@ def test_estan_las_ocho_filas_de_la_tabla_21() -> None:
         (2000, 4000),
     ]
     assert len({o.key for o in TABLE_21}) == 8
+
+
+# ─────────────────────────────── la robustez en el peor caso ───────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("estado", "cuerpo", "esperado"),
+    [
+        (503, '{"codigo":"servidor_ocupado","mensaje":"…","detalles":[]}', "503 servidor_ocupado"),
+        (503, '{"codigo":"imagenes_no_disponibles","mensaje":"…"}', "503 imagenes_no_disponibles"),
+        (500, "Internal Server Error", "500 sin mensaje"),
+        (502, "<html><head><title>502 Bad Gateway</title></head></html>", "502 sin mensaje"),
+        (503, '{"mensaje": "sin código"}', "503 sin mensaje"),
+    ],
+)
+def test_cada_error_se_clasifica_por_su_codigo(estado: int, cuerpo: str, esperado: str) -> None:
+    assert error_kind(estado, cuerpo.encode()) == esperado
+
+
+def test_sin_respuesta_tambien_es_un_error() -> None:
+    assert error_kind(None, b"") == "sin respuesta"
+
+
+def test_resiste_si_no_muere_nada_y_todo_error_lleva_su_mensaje() -> None:
+    """La prueba de robustez del peor caso (decisión del 16 de septiembre de 2026): la
+    aplicación no se reinicia, no muere ningún proceso por memoria y lo que no puede atender lo
+    rechaza con una negativa explicada."""
+    errores = {"503 servidor_ocupado": 12, "503 imagenes_no_disponibles": 2}
+    assert robustness(errores, restarts=0, oom_kills=0) == "resiste"
+
+
+@pytest.mark.parametrize(
+    ("errores", "reinicios", "muertes", "esperado"),
+    [
+        ({}, 1, 0, "no resiste: 1 reinicios"),
+        ({}, 0, 3, "no resiste: 3 muertes por memoria"),
+        ({"500 sin mensaje": 4}, 0, 0, "no resiste: 4 errores sin mensaje"),
+        ({"sin respuesta": 2, "502 sin mensaje": 1}, 0, 0, "no resiste: 3 errores sin mensaje"),
+        (
+            {"500 sin mensaje": 1},
+            2,
+            1,
+            "no resiste: 2 reinicios, 1 muertes por memoria, 1 errores sin mensaje",
+        ),
+    ],
+)
+def test_no_resiste_si_algo_muere_o_falla_sin_explicarse(
+    errores: dict[str, int], reinicios: int, muertes: int, esperado: str
+) -> None:
+    assert robustness(errores, restarts=reinicios, oom_kills=muertes) == esperado

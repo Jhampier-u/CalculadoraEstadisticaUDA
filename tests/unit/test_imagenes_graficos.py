@@ -26,7 +26,7 @@ import zlib
 from collections.abc import Iterator
 from importlib.metadata import version
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import plotly
 import pytest
@@ -39,6 +39,7 @@ from app.services.chart_images import (
     IMAGE_WIDTH,
     PLOTLY_JS,
     PNG_DPI,
+    RENDERS_PER_BROWSER,
     ChartImageError,
     ChartRenderer,
     deterministic_svg,
@@ -212,6 +213,254 @@ def test_un_navegador_que_falla_no_se_reutiliza(monkeypatch: pytest.MonkeyPatch)
     assert imagen.startswith(b"\x89PNG")
     assert abiertos == [{"cerrado": True}, {"cerrado": True}]
     assert [r["event"] for r in registros] == ["imagen_no_dibujada", "dibujante_no_cerrado"]
+
+
+# ─────────────────────────────── bajo carga (medida de rendimiento) ───────────────────────────────
+
+
+class _Kaleido:
+    """Un Kaleido de una pestaña que hace lo que hace el de verdad al cerrarse: cancelar los
+    dibujos que tiene en curso. ``fallos`` dice cuántos de sus primeros dibujos fallan."""
+
+    abiertos: ClassVar[list[_Kaleido]]
+    fallos = 0
+
+    def __init__(self, **opciones: Any) -> None:
+        self.en_curso: list[asyncio.Task[bytes]] = []
+        self.dibujos = 0
+        self.pestana = asyncio.Lock()
+        type(self).abiertos.append(self)
+
+    async def open(self) -> None:
+        return None
+
+    async def calc_fig(self, figura: Any, opts: dict[str, Any]) -> bytes:
+        self.dibujos += 1
+        falla = len(type(self).abiertos) == 1 and self.dibujos <= type(self).fallos
+
+        async def dibujo() -> bytes:
+            async with self.pestana:  # una sola pestaña: los dibujos van de uno en uno
+                await asyncio.sleep(0.01)
+                if falla:
+                    raise TimeoutError("el dibujo no ha terminado a tiempo")
+                return _png_minimo()
+
+        tarea = asyncio.ensure_future(dibujo())
+        self.en_curso.append(tarea)
+        return await tarea
+
+    async def close(self) -> None:
+        for tarea in self.en_curso:
+            tarea.cancel()
+
+
+def test_un_dibujo_que_falla_no_arrastra_a_los_que_esperan_turno(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Medido con 20 exportaciones a la vez: un dibujo que agotaba su plazo cerraba el navegador,
+    y los que esperaban turno en él se cancelaban y respondían un 500 sin mensaje. Ahora esperan
+    turno fuera del navegador, y el siguiente abre otro."""
+
+    class UnFallo(_Kaleido):
+        abiertos: ClassVar[list[_Kaleido]] = []
+        fallos = 1
+
+    monkeypatch.setattr(chart_images, "Kaleido", UnFallo)
+
+    async def dibujar() -> list[bytes | BaseException]:
+        dibujante = ChartRenderer()
+        figura: dict[str, Any] = {"data": [], "layout": {}}
+        resultados = await asyncio.gather(
+            *(dibujante.render(figura, ImageFormat.PNG) for _ in range(4)),
+            return_exceptions=True,
+        )
+        await dibujante.close()
+        return resultados
+
+    with capture_logs():
+        primero, *demas = asyncio.run(dibujar())
+    assert isinstance(primero, ChartImageError)
+    assert all(isinstance(imagen, bytes) and imagen.startswith(b"\x89PNG") for imagen in demas)
+    assert len(UnFallo.abiertos) == 2
+
+
+def test_una_imagen_no_espera_turno_para_siempre(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Con el navegador ocupado más de lo que alguien espera una imagen, se responde que ahora no
+    se puede dibujar, con el mismo error explícito, en lugar de quedarse en la cola."""
+    liberar = asyncio.Event()
+
+    class Ocupado(_Kaleido):
+        abiertos: ClassVar[list[_Kaleido]] = []
+
+        async def calc_fig(self, figura: Any, opts: dict[str, Any]) -> bytes:
+            await liberar.wait()
+            return _png_minimo()
+
+    monkeypatch.setattr(chart_images, "Kaleido", Ocupado)
+
+    async def dibujar() -> tuple[bytes | BaseException, ...]:
+        dibujante = ChartRenderer(queue_seconds=0.05)
+        figura: dict[str, Any] = {"data": [], "layout": {}}
+        primera = asyncio.ensure_future(dibujante.render(figura, ImageFormat.PNG))
+        await asyncio.sleep(0)
+        segunda = await asyncio.gather(
+            dibujante.render(figura, ImageFormat.PNG), return_exceptions=True
+        )
+        liberar.set()
+        resultado = (await primera, *segunda)
+        await dibujante.close()
+        return resultado
+
+    with capture_logs() as registros:
+        primera, segunda = asyncio.run(dibujar())
+    assert isinstance(primera, bytes)
+    assert isinstance(segunda, ChartImageError)
+    assert [r["event"] for r in registros] == ["imagen_sin_turno"]
+
+
+def test_un_dibujo_cancelado_por_el_navegador_es_un_error_de_imagen(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Un navegador que se cierra cancela lo que dibuja. Esa cancelación no es de la petición:
+    se responde con el error explícito de imágenes, no con un 500 sin mensaje."""
+
+    class Cancelado(_Kaleido):
+        abiertos: ClassVar[list[_Kaleido]] = []
+
+        async def calc_fig(self, figura: Any, opts: dict[str, Any]) -> bytes:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(chart_images, "Kaleido", Cancelado)
+
+    async def dibujar() -> None:
+        dibujante = ChartRenderer()
+        try:
+            await dibujante.render({"data": [], "layout": {}}, ImageFormat.PNG)
+        finally:
+            await dibujante.close()
+
+    with capture_logs() as registros, pytest.raises(ChartImageError):
+        asyncio.run(dibujar())
+    assert [r["event"] for r in registros] == ["imagen_no_dibujada"]
+
+
+def test_si_se_cancela_la_peticion_la_cancelacion_sigue_su_curso(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Quien pidió la imagen se ha ido: eso no es un fallo del navegador, que sigue sirviendo."""
+    empezado = asyncio.Event()
+
+    class Lento(_Kaleido):
+        abiertos: ClassVar[list[_Kaleido]] = []
+
+        async def calc_fig(self, figura: Any, opts: dict[str, Any]) -> bytes:
+            empezado.set()
+            await asyncio.sleep(3600)
+            return _png_minimo()
+
+    monkeypatch.setattr(chart_images, "Kaleido", Lento)
+
+    async def dibujar() -> None:
+        dibujante = ChartRenderer()
+        tarea = asyncio.ensure_future(dibujante.render({"data": [], "layout": {}}, ImageFormat.PNG))
+        await empezado.wait()
+        tarea.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await tarea
+        assert dibujante._kaleido is not None, "el navegador se descartó por una cancelación ajena"
+        await dibujante.close()
+
+    with capture_logs() as registros:
+        asyncio.run(dibujar())
+    assert registros == []
+
+
+def test_el_navegador_se_renueva_cada_cierto_numero_de_dibujos(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Medido en el despliegue: Chromium no devuelve la memoria de cada imagen, unos 7 MB por
+    dibujo, y tras 30 PNG y 10 PDF la memoria del contenedor que no se puede recuperar había
+    pasado de 305 a 915 MB, de 1 GB. Con el uso de un día, el núcleo lo acababa matando. Cada
+    ``RENDERS_PER_BROWSER`` dibujos se cierra, con el turno tomado, y el siguiente abre otro."""
+
+    class Contado(_Kaleido):
+        abiertos: ClassVar[list[_Kaleido]] = []
+        cerrados = 0
+
+        async def close(self) -> None:
+            type(self).cerrados += 1
+
+    monkeypatch.setattr(chart_images, "Kaleido", Contado)
+    total = 2 * RENDERS_PER_BROWSER + 1
+
+    async def dibujar() -> None:
+        dibujante = ChartRenderer()
+        figura: dict[str, Any] = {"data": [], "layout": {}}
+        for _ in range(total):
+            await dibujante.render(figura, ImageFormat.PNG)
+        await dibujante.close()
+
+    asyncio.run(dibujar())
+    assert [abierto.dibujos for abierto in Contado.abiertos] == [
+        RENDERS_PER_BROWSER,
+        RENDERS_PER_BROWSER,
+        1,
+    ]
+    assert Contado.cerrados == 3
+
+
+def test_el_navegador_nuevo_se_abre_sin_esperar_a_la_siguiente_imagen(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Abrir un navegador cuesta más de un segundo. Si lo pagara la imagen que llega después de
+    renovarlo, una de cada ``RENDERS_PER_BROWSER`` tardaría eso de más: se abre al cerrar el
+    anterior, y la siguiente imagen lo encuentra abierto."""
+
+    class Contado(_Kaleido):
+        abiertos: ClassVar[list[_Kaleido]] = []
+
+    monkeypatch.setattr(chart_images, "Kaleido", Contado)
+
+    async def dibujar() -> int:
+        dibujante = ChartRenderer()
+        figura: dict[str, Any] = {"data": [], "layout": {}}
+        for _ in range(RENDERS_PER_BROWSER):
+            await dibujante.render(figura, ImageFormat.PNG)
+        await asyncio.sleep(0.01)
+        abiertos = len(Contado.abiertos)
+        await dibujante.close()
+        return abiertos
+
+    assert asyncio.run(dibujar()) == 2
+
+
+def test_cerrar_el_dibujante_espera_al_navegador_que_se_estaba_abriendo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Al apagar la aplicación no puede quedar un navegador a medio abrir y sin cerrar."""
+    cerrados: list[int] = []
+
+    class Lento(_Kaleido):
+        abiertos: ClassVar[list[_Kaleido]] = []
+
+        async def open(self) -> None:
+            await asyncio.sleep(0.05)
+
+        async def close(self) -> None:
+            cerrados.append(len(type(self).abiertos))
+
+    monkeypatch.setattr(chart_images, "Kaleido", Lento)
+
+    async def dibujar() -> None:
+        dibujante = ChartRenderer()
+        figura: dict[str, Any] = {"data": [], "layout": {}}
+        for _ in range(RENDERS_PER_BROWSER):
+            await dibujante.render(figura, ImageFormat.PNG)
+        await dibujante.close()
+
+    asyncio.run(dibujar())
+    assert len(Lento.abiertos) == 2
+    assert len(cerrados) == 2, "el navegador que se estaba abriendo se ha quedado abierto"
 
 
 # ─────────────────────────────── la prueba obligatoria del E-21 ───────────────────────────────

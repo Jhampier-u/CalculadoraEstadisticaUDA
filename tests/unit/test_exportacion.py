@@ -20,6 +20,7 @@ Escritas antes que la implementación.
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import io
 import re
@@ -29,15 +30,19 @@ import zlib
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from openpyxl import load_workbook
 from reportlab.pdfbase.ttfonts import TTFont
 
+from app.api import exports as exports_api
+from app.capacity import PDF_IMAGE_BYTES
 from app.resources import text
 from app.schemas.analyses import Analysis, AnalysisRequest, MeasureComputed
 from app.schemas.common import CalculationOptions
+from app.schemas.exports import ExportFormat
 from app.schemas.sampling import SampleSizeRequest
 from app.services.analyses import build_analysis, compute_variables
 from app.services.canvas import (
@@ -645,3 +650,50 @@ def test_el_muestreo_tiene_su_hoja_y_su_explicacion(puntaje: Analysis) -> None:
     escrito = _llano(texto(build_pdf(documento)))
     assert vista.title in escrito
     assert _llano(vista.explanation.substitution) in escrito
+
+
+# ─────────────────────────────── la memoria de un PDF (RNF-REN-04) ───────────────────────────────
+
+
+def test_un_pdf_reserva_la_memoria_de_sus_imagenes_antes_de_dibujarlas(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Medido con el despliegue: un PDF con cinco gráficos sube la memoria unos 115 MB, porque
+    cada imagen se descomprime al incrustarla. Con 20 a la vez, la memoria se agotaba y morían
+    los procesos de Chromium. La reserva va antes de pedir la primera imagen: una exportación
+    que espera memoria no retiene el turno del navegador."""
+    sucesos: list[str] = []
+
+    async def espia(cantidad: int) -> None:
+        sucesos.append(f"reserva {cantidad}")
+
+    class Dibujante:
+        async def render(self, especificacion: Any, formato: Any) -> bytes:
+            sucesos.append("dibujo")
+            return _png(len(sucesos))
+
+    monkeypatch.setattr(exports_api, "reserve_memory", espia)
+    tarjeta = _tarjeta_de_graficos(("histograma", "caja"))
+    assert all(figura.specification is not None for figura in tarjeta.figures)
+    documento = _documento((CardExport(view=tarjeta),))
+    peticion = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(chart_renderer=Dibujante()))
+    )
+    respuesta = asyncio.run(exports_api.export_response(peticion, ExportFormat.PDF, documento))  # type: ignore[arg-type]
+    assert bytes(respuesta.body).startswith(b"%PDF-")
+    assert sucesos == [f"reserva {2 * PDF_IMAGE_BYTES}", "dibujo", "dibujo"]
+
+
+def test_una_hoja_de_calculo_no_reserva_memoria_de_imagenes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reservas: list[int] = []
+
+    async def espia(cantidad: int) -> None:
+        reservas.append(cantidad)
+
+    monkeypatch.setattr(exports_api, "reserve_memory", espia)
+    documento = _documento((_tarjeta(_analisis(("Puntaje",), ("media",))),))
+    peticion = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(chart_renderer=None)))
+    asyncio.run(exports_api.export_response(peticion, ExportFormat.XLSX, documento))  # type: ignore[arg-type]
+    assert reservas == []

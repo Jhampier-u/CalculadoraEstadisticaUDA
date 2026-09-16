@@ -101,6 +101,9 @@ services:
     build: .
     image: ce-uda:0.1.0
     restart: unless-stopped
+    # El proceso 1 es el init de Docker y no uvicorn: recoge los procesos de Chromium que deja
+    # cada navegador de Kaleido al cerrarse, que si no se quedarían como zombis.
+    init: true
     depends_on:
       mongo:
         condition: service_healthy

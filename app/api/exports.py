@@ -28,6 +28,7 @@ from app.api.responses import (
     NOT_FOUND,
     validation_doc,
 )
+from app.capacity import PDF_IMAGE_BYTES, reserve_memory
 from app.errors import ApiError
 from app.repositories.analyses import AnalysisRepository
 from app.repositories.catalog import load_catalog
@@ -305,6 +306,14 @@ async def export_response(
     """
     renderer: ChartRenderer = request.app.state.chart_renderer
     if export_format is ExportFormat.PDF:
+        figures = sum(
+            figure.specification is not None
+            for card in document.cards
+            for figure in card.view.figures
+        )
+        # Cada imagen se descomprime al incrustarla en el PDF (RNF-REN-04). Se reserva antes
+        # de pedir la primera, para no esperar memoria con el turno del navegador tomado.
+        await reserve_memory(figures * PDF_IMAGE_BYTES)
         content = await run_in_threadpool(build_pdf, await _with_images(renderer, document))
     elif export_format is ExportFormat.XLSX:
         content = await run_in_threadpool(build_xlsx, document)

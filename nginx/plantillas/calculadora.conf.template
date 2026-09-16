@@ -86,9 +86,13 @@ server {
     add_header Referrer-Policy "same-origin" always;
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 
-    # RNF-REN-02: el mismo límite que aplica la aplicación, de la misma variable. Quien
-    # suba un archivo mayor recibe la negativa aquí, sin ocupar la aplicación con ello.
+    # El límite general de un envío, para todo lo que no es la importación de un archivo: un
+    # conjunto en JSON, un pegado en la rejilla. Quien envía más recibe la negativa aquí, sin
+    # ocupar la aplicación con ello (RNF-REN-04): un conjunto en JSON ocupa en memoria unas 45
+    # veces lo que pesa, y más que esto no cabría en la memoria de la Tabla 25. La negativa, con
+    # el límite y el tamaño recibido, la escribe la aplicación, como la de la importación.
     client_max_body_size ${CE_MAX_MB_ARCHIVO}m;
+    error_page           413 @envio_demasiado_grande;
 
     # Lo que la aplicación necesita saber de cada petición. Lo heredan las rutas que no fijan
     # ninguna cabecera propia; la que fija una pierde todas estas y tiene que repetirlas.
@@ -143,7 +147,23 @@ server {
         proxy_pass              http://app:8000;
     }
 
-    # La ruta anterior es solo para el proxy.
+    # La misma negativa para cualquier otro envío que pase del límite general: no es un archivo.
+    location @envio_demasiado_grande {
+        rewrite                 ^ /interno/envio-demasiado-grande? break;
+        proxy_method            GET;
+        proxy_pass_request_body off;
+        proxy_set_header        Content-Length            "";
+        proxy_set_header        Transfer-Encoding         "";
+        proxy_set_header        X-Original-Content-Length $http_content_length;
+        proxy_set_header        Host                      $host;
+        proxy_set_header        X-Real-IP                 $remote_addr;
+        proxy_set_header        X-Forwarded-For           $remote_addr;
+        proxy_set_header        X-Forwarded-Proto         https;
+        proxy_set_header        X-Request-ID              $request_id;
+        proxy_pass              http://app:8000;
+    }
+
+    # Las dos rutas anteriores son solo para el proxy.
     location ^~ /interno/ {
         return 404;
     }

@@ -20,11 +20,13 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from app.api.dependencies import settings_of
-from app.middleware import upload_too_large
+from app.middleware import body_too_large, upload_too_large
 
-__all__ = ["DECLARED_LENGTH_HEADER", "REJECTED_UPLOAD_PATH", "router"]
+__all__ = ["DECLARED_LENGTH_HEADER", "REJECTED_BODY_PATH", "REJECTED_UPLOAD_PATH", "router"]
 
 REJECTED_UPLOAD_PATH: Final = "/interno/subida-demasiado-grande"
+REJECTED_BODY_PATH: Final = "/interno/envio-demasiado-grande"
+"""La de cualquier otro envío que no cabe por el límite general: un conjunto en JSON, un pegado."""
 DECLARED_LENGTH_HEADER: Final = "X-Original-Content-Length"
 
 _SIZE = re.compile(r"[0-9]{1,18}")
@@ -33,8 +35,16 @@ _SIZE = re.compile(r"[0-9]{1,18}")
 router = APIRouter(include_in_schema=False)
 
 
+def _declared(request: Request) -> int | None:
+    declared = request.headers.get(DECLARED_LENGTH_HEADER, "")
+    return int(declared) if _SIZE.fullmatch(declared) else None
+
+
 @router.get(REJECTED_UPLOAD_PATH)
 async def rejected_upload(request: Request) -> JSONResponse:
-    declared = request.headers.get(DECLARED_LENGTH_HEADER, "")
-    size = int(declared) if _SIZE.fullmatch(declared) else None
-    return upload_too_large(settings_of(request).max_file_mb, size)
+    return upload_too_large(settings_of(request).max_file_mb, _declared(request))
+
+
+@router.get(REJECTED_BODY_PATH)
+async def rejected_body(request: Request) -> JSONResponse:
+    return body_too_large(settings_of(request).max_file_mb, _declared(request))

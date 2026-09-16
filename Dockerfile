@@ -44,8 +44,12 @@ RUN apt-get update \
 COPY scripts/chromium-sin-red /etc/chromium.d/calculadora
 
 # Kaleido arranca Chromium con scripts/chromium, que le quita la red entera (E-27).
+# MALLOC_ARENA_MAX: cada hilo que reserva memoria abría en glibc su propia arena, que no devuelve
+# al sistema lo que libera; con el grupo de hilos del cálculo, el proceso seguía ocupando 455 MB
+# en reposo tras la medida de rendimiento, memoria que en la Tabla 25 le falta a Chromium.
 ENV PATH="/opt/entorno/bin:${PATH}" \
     BROWSER_PATH=/aplicacion/scripts/chromium \
+    MALLOC_ARENA_MAX=2 \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 

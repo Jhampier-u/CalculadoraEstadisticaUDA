@@ -19,6 +19,7 @@ from fastapi.responses import JSONResponse
 from pymongo.errors import ConnectionFailure
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.capacity import BUSY_WAIT_SECONDS, ServerBusyError
 from app.logging_config import exception_summary, get_logger
 from app.resources import text, texts
 from app.schemas.errors import ErrorBody, ErrorDetail
@@ -27,6 +28,7 @@ __all__ = [
     "ApiError",
     "error_response",
     "register_exception_handlers",
+    "server_busy_response",
     "validation_message",
 ]
 
@@ -200,6 +202,22 @@ async def _database_unavailable_handler(request: Request, exc: Exception) -> JSO
     )
 
 
+def server_busy_response() -> JSONResponse:
+    """La negativa de quien no ha conseguido memoria a tiempo para empezar (RNF-REN-04)."""
+    _logger.warning("servidor_ocupado", espera_s=BUSY_WAIT_SECONDS)
+    return error_response(
+        503,
+        "servidor_ocupado",
+        text("errores", "servidor_ocupado"),
+        headers={"Retry-After": "30"},
+    )
+
+
+async def _server_busy_handler(request: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, ServerBusyError)
+    return server_busy_response()
+
+
 async def _unhandled_handler(request: Request, exc: Exception) -> JSONResponse:
     request_id = str(getattr(request.state, "request_id", "desconocido"))
     # Se registra el tipo y dónde ocurrió, no el mensaje: el mensaje de una
@@ -218,4 +236,5 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(ApiError, _api_error_handler)
     app.add_exception_handler(StarletteHTTPException, _http_handler)
     app.add_exception_handler(ConnectionFailure, _database_unavailable_handler)
+    app.add_exception_handler(ServerBusyError, _server_busy_handler)
     app.add_exception_handler(Exception, _unhandled_handler)

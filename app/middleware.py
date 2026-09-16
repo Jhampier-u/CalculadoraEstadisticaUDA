@@ -12,7 +12,7 @@ import re
 import time
 import uuid
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Final
 
 import structlog
@@ -22,7 +22,14 @@ from starlette.requests import cookie_parser
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.errors import error_response
+from app.capacity import (
+    LARGE_BODY,
+    MemoryBudget,
+    ServerBusyError,
+    body_memory,
+    request_reservations,
+)
+from app.errors import error_response, server_busy_response
 from app.logging_config import exception_summary, get_logger
 from app.repositories.users import session_generation
 from app.resources import text
@@ -31,11 +38,13 @@ from app.sessions import ACCOUNT_COOKIE, ADMIN_COOKIE, SessionClaim, account_cla
 
 __all__ = [
     "UPLOAD_FORM_ALLOWANCE",
+    "MemoryAdmissionMiddleware",
     "PrivateCacheMiddleware",
     "RateLimitMiddleware",
     "RequestContextMiddleware",
     "RevokedSessionMiddleware",
     "UploadSizeLimitMiddleware",
+    "body_too_large",
     "upload_too_large",
 ]
 
@@ -363,3 +372,64 @@ def upload_too_large(max_mb: int, declared: int | None) -> JSONResponse:
             "errores", "envio_demasiado_grande", recibido=megabytes(declared), limite=max_mb
         )
     return error_response(413, "archivo_demasiado_grande", message)
+
+
+def body_too_large(max_mb: int, declared: int | None) -> JSONResponse:
+    """La negativa de RNF-REN-04 a cualquier otro envío que no cabe: no es un archivo.
+
+    La escribe la ruta que responde por el proxy (:mod:`app.proxy`) cuando rechaza, por su límite
+    general, un conjunto en JSON o un pegado en la rejilla.
+    """
+    if declared is None:
+        message = text("errores", "cuerpo_demasiado_grande_sin_tamano", limite=max_mb)
+    else:
+        message = text(
+            "errores", "cuerpo_demasiado_grande", recibido=megabytes(declared), limite=max_mb
+        )
+    return error_response(413, "envio_demasiado_grande", message)
+
+
+class MemoryAdmissionMiddleware:
+    """Memoria para el trabajo pesado antes de empezarlo (RNF-REN-04, :mod:`app.capacity`).
+
+    Abre las reservas de cada petición, que se devuelven cuando termina de responder, y hace
+    esperar memoria a un envío grande antes de leerlo: un conjunto en JSON ocupa en memoria unas
+    45 veces lo que pesa. Quien no la consigue a tiempo recibe la negativa explicada sin que se
+    haya leído nada.
+
+    Las rutas de ``skip_paths`` no reservan por su envío: lo hacen ellas, que saben más. La
+    importación sabe si solo se lee el archivo o si además se confirma.
+
+    Solo las rutas de la interfaz de programación reciben la negativa al agotar la espera. Las de
+    la pantalla esperan lo que haga falta: sus fragmentos no saben enseñar un 503 en JSON, y
+    quien está delante prefiere esperar a leer un error. Lo que espera aún no ha cargado nada.
+    """
+
+    _API: Final = "/api/"
+
+    _WITH_BODY = frozenset({"POST", "PUT", "PATCH"})
+
+    def __init__(self, app: ASGIApp, *, budget: MemoryBudget, skip_paths: Sequence[str]) -> None:
+        self.app = app
+        self.budget = budget
+        self.skip_paths = frozenset(skip_paths)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        patient = not scope["path"].startswith(self._API)
+        async with request_reservations(self.budget, patient=patient) as reservations:
+            declared = Headers(scope=scope).get("content-length", "")
+            if (
+                scope["method"] in self._WITH_BODY
+                and scope["path"] not in self.skip_paths
+                and declared.isdigit()
+                and int(declared) >= LARGE_BODY
+            ):
+                try:
+                    await reservations.reserve(body_memory(int(declared)))
+                except ServerBusyError:
+                    await server_busy_response()(scope, receive, send)
+                    return
+            await self.app(scope, receive, send)

@@ -16,9 +16,12 @@ archivo_demasiado_grande = "El archivo ocupa {recibido} MB y el máximo admitido
 formato_no_admitido = "Solo se pueden importar archivos CSV, TSV y XLSX."
 envio_demasiado_grande = "El envío ocupa {recibido} MB y el archivo no puede superar {limite} MB."
 envio_demasiado_grande_sin_tamano = "El envío supera el máximo de {limite} MB que puede ocupar el archivo."
+cuerpo_demasiado_grande = "El envío ocupa {recibido} MB y no puede superar {limite} MB."
+cuerpo_demasiado_grande_sin_tamano = "El envío supera el máximo de {limite} MB."
 importacion = "No se ha podido importar el archivo: revise los problemas indicados en «detalles»."
 base_de_datos_no_disponible = "La base de datos no está disponible en este momento. Vuelva a intentarlo en unos segundos."
 imagenes_no_disponibles = "No se han podido dibujar las imágenes del gráfico en este momento. Vuelva a intentarlo en unos segundos, o pida el gráfico sin «representaciones»."
+servidor_ocupado = "El servidor está atendiendo ahora otras operaciones con muchos datos y no ha podido empezar la suya. Vuelva a intentarlo en unos segundos."
 medida_fallida = "No se ha podido calcular esta medida. Si persiste, comuníquelo indicando el identificador {identificador}."
 
 # Mensajes de cada problema de validación, por su tipo: los de pydantic con su

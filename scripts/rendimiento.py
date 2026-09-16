@@ -5,19 +5,32 @@ la Tabla 21 se cumplen con 20 usuarios concurrentes sobre el dimensionamiento de
 Se ejecuta contra un despliegue levantado con ``docker compose``, que ya fija los recursos de
 la Tabla 25, desde la misma máquina::
 
-    python tasks.py rendimiento
-    python scripts/rendimiento.py --base https://127.0.0.1 --usuarios 20 --rondas 5
+    python tasks.py rendimiento     # criterio 6: sesiones con pausas
+    python tasks.py robustez        # peor caso
+    python scripts/rendimiento.py --base https://127.0.0.1:8443 --sesiones 10
 
-**Cómo se mide.** Cada operación de la Tabla 21 la ejecutan a la vez todos los usuarios, cada
-uno con su propia sesión y sus propios datos, varias rondas seguidas y sin pausas: el peor caso
-de esa operación, no una mezcla que la diluya. Antes de medir, un usuario la ejecuta una vez
-para que el navegador que dibuja las imágenes ya esté abierto.
+**Dos modelos de carga.** La ERS no dice qué hacen los 20 usuarios concurrentes; lo decidió el
+usuario el 16 de septiembre de 2026:
+
+- *Sesiones con pausas* (``--sesiones``), el que juzga el criterio 6. Los 20 usuarios trabajan a
+  la vez, cada uno con su propia sesión y sus propios datos: recorren en bucle las ocho
+  operaciones de la Tabla 21, empezando cada uno por una distinta, con una pausa al azar de 5 a
+  15 s entre una y otra.
+- *Peor caso*, la prueba de robustez. Cada operación la lanzan a la vez todos los usuarios,
+  varias rondas seguidas y sin pausas. No se le piden los tiempos de la Tabla 21, sino que la
+  aplicación no muera, no agote la memoria y rechace con una negativa explicada lo que no puede
+  atender.
+
+Antes de medir, un usuario ejecuta cada operación una vez, para que el navegador que dibuja las
+imágenes ya esté abierto.
 
 **Qué tiempo cuenta.** El apartado 4.4 dice que los tiempos «se miden en el servidor, desde la
-recepción de la petición hasta el envío de la respuesta». Son los que anota la aplicación en su
-línea de acceso (``peticion``, ``duration_ms``), y se atribuyen a cada petición por su
-identificador de correlación, que el cliente lee de la cabecera ``X-Request-ID`` de la respuesta.
-Se anotan también los del proxy, que suman el TLS y la recepción del cuerpo, y los del cliente.
+recepción de la petición hasta el envío de la respuesta». Es el que anota el proxy
+(``$request_time``), que recibe la petición: el de la aplicación empieza cuando su bucle de
+eventos la lee, y con el cálculo acaparando el proceso esa espera no la ve (medido: 13 ms en la
+aplicación y 711 ms en el proxy para el mismo cálculo). Cada tiempo se atribuye a su petición
+por el identificador de correlación, que el cliente lee de la cabecera ``X-Request-ID``. Se
+anotan también el de la aplicación y el del cliente.
 
 **Memoria (RNF-REN-05).** El pico del proceso de la aplicación (``VmHWM``, que se pone a cero
 antes de cada operación) y el del contenedor, muestreado, más las muertes por falta de memoria
@@ -51,6 +64,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
@@ -63,8 +77,10 @@ __all__ = [
     "TABLE_21",
     "Target",
     "app_durations",
+    "error_kind",
     "percentile",
     "proxy_durations",
+    "robustness",
     "survey_file",
     "verdict",
 ]
@@ -117,6 +133,38 @@ def verdict(target: Target, p95_ms: float, max_ms: float) -> str:
     if max_ms > target.max_ms:
         failures.append("supera el máximo")
     return " y ".join(failures) if failures else "cumple"
+
+
+def error_kind(status: int | None, body: bytes) -> str:
+    """Cómo se clasifica un error: su estado y su código de la interfaz, si lo explica."""
+    if status is None:
+        return "sin respuesta"
+    try:
+        code = json.loads(body).get("codigo")
+    except (ValueError, AttributeError):
+        code = None
+    return f"{status} {code}" if isinstance(code, str) and code else f"{status} sin mensaje"
+
+
+def robustness(errors: Mapping[str, int], *, restarts: int, oom_kills: int) -> str:
+    """El veredicto del peor caso: nada muere y todo lo que no se atiende se explica.
+
+    Es la prueba de robustez que decidió el usuario el 16 de septiembre de 2026, junto al modelo
+    de sesiones con pausas para los objetivos de la Tabla 21.
+    """
+    failures = []
+    if restarts:
+        failures.append(f"{restarts} reinicios")
+    if oom_kills:
+        failures.append(f"{oom_kills} muertes por memoria")
+    unexplained = sum(
+        count
+        for kind, count in errors.items()
+        if kind == "sin respuesta" or kind.endswith(" sin mensaje")
+    )
+    if unexplained:
+        failures.append(f"{unexplained} errores sin mensaje")
+    return "no resiste: " + ", ".join(failures) if failures else "resiste"
 
 
 # ─────────────────────────────── los registros ───────────────────────────────
@@ -244,6 +292,11 @@ class RateLimitedError(RuntimeError):
 
 class OperationError(RuntimeError):
     """Una operación no ha dado la respuesta que se esperaba de ella."""
+
+    def __init__(self, message: str, *, status: int, body: bytes = b"") -> None:
+        super().__init__(message)
+        self.status = status
+        self.body = body
 
 
 @dataclass(slots=True)
@@ -375,7 +428,9 @@ SAMPLE_SIZE: Final = {
 
 def _expect(reply: Reply, *statuses: int) -> Reply:
     if reply.status not in statuses:
-        raise OperationError(f"{reply.status}: {reply.body[:300]!r}")
+        raise OperationError(
+            f"{reply.status}: {reply.body[:300]!r}", status=reply.status, body=reply.body
+        )
     return reply
 
 
@@ -446,7 +501,7 @@ def _png(user: User) -> Reply:
     }
     reply = _expect(user.post_json("/api/v1/charts", body), 200)
     if not reply.json().get("png"):
-        raise OperationError("el gráfico no trae la imagen PNG")
+        raise OperationError("el gráfico no trae la imagen PNG", status=reply.status)
     return reply
 
 
@@ -454,7 +509,7 @@ def _import(user: User) -> Reply:
     body, content_type = user.data["import"]
     reply = _expect(user.request("POST", "/api/v1/datasets/import", body, content_type), 200)
     if reply.json().get("nFilas", 0) < 1:
-        raise OperationError("la vista previa no trae filas")
+        raise OperationError("la vista previa no trae filas", status=reply.status)
     return reply
 
 
@@ -472,7 +527,7 @@ def _pdf(user: User) -> Reply:
     }
     reply = _expect(user.post_json("/api/v1/exports/pdf", body), 200)
     if not reply.body.startswith(b"%PDF-"):
-        raise OperationError("la exportación no es un PDF")
+        raise OperationError("la exportación no es un PDF", status=reply.status)
     return reply
 
 
@@ -483,7 +538,7 @@ def _sample_size(user: User) -> Reply:
 def _screen(user: User) -> Reply:
     reply = _expect(user.request("GET", "/"), 200)
     if not reply.content_type.startswith("text/html"):
-        raise OperationError("la pantalla no es HTML")
+        raise OperationError("la pantalla no es HTML", status=reply.status)
     return reply
 
 
@@ -555,16 +610,25 @@ class MemoryWatch:
     _reader: threading.Thread | None = None
     _before: tuple[int, int] = (0, 0)
     _anon: int = 0
+    _stop_file: str = field(default_factory=lambda: f"/tmp/ce-rendimiento-{uuid.uuid4().hex}")
+    _pid: str = "1"
 
     def __enter__(self) -> MemoryWatch:
+        # El proceso de la aplicación. No es el 1: ese es el init que recoge los procesos
+        # huérfanos de Chromium, y su línea de órdenes también dice «uvicorn».
+        found = _docker("exec", self.container, "sh", "-c", "pgrep -x uvicorn || true").split()
+        self._pid = found[0] if found else "1"
         # «5» pone a cero el pico de memoria residente del proceso (proc(5), clear_refs).
-        _docker("exec", self.container, "sh", "-c", "echo 5 > /proc/1/clear_refs")
+        _docker("exec", self.container, "sh", "-c", f"echo 5 > /proc/{self._pid}/clear_refs")
         self._before = (self._oom_kills(), self._restarts())
         self._snapshot()
-        # El bucle termina solo cuando nadie lee su salida, y como mucho en dos horas.
+        # El bucle no termina porque se cierre el cliente: Docker mantiene su salida abierta y
+        # seguiría leyendo la memoria, y gastando CPU, durante la medida siguiente. Termina
+        # cuando aparece su archivo de parada, y como mucho en dos horas.
         loop = (
-            f"i=0; while [ $i -lt 36000 ] && {{ {_MEMORY_READING}; }}; "
-            f"do sleep {self.interval}; i=$((i+1)); done"
+            f"i=0; while [ ! -e {self._stop_file} ] && [ $i -lt 36000 ] && "
+            f"{{ {_MEMORY_READING}; }}; do sleep {self.interval}; i=$((i+1)); done; "
+            f"rm -f {self._stop_file}"
         )
         self._sampler = subprocess.Popen(
             ["docker", "exec", self.container, "sh", "-c", loop],
@@ -596,10 +660,14 @@ class MemoryWatch:
 
     def __exit__(self, *_: object) -> None:
         assert self._sampler is not None and self._reader is not None
-        self._sampler.terminate()
         with contextlib.suppress(RuntimeError):  # si el contenedor se ha reiniciado
             self._snapshot()
-        self._sampler.wait(timeout=30)
+            _docker("exec", self.container, "touch", self._stop_file)
+        try:
+            self._sampler.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            self._sampler.terminate()
+            self._sampler.wait(timeout=30)
         self._reader.join(timeout=30)
         self.restarts = self._restarts() - self._before[1]
         if self.restarts:
@@ -609,7 +677,7 @@ class MemoryWatch:
             self.oom_kills = self._oom_kills()
             return
         self.oom_kills = self._oom_kills() - self._before[0]
-        status = _docker("exec", self.container, "cat", "/proc/1/status")
+        status = _docker("exec", self.container, "cat", f"/proc/{self._pid}/status")
         peak = re.search(r"^VmHWM:\s+(\d+) kB", status, flags=re.MULTILINE)
         if peak:
             self.process_peak_mb = int(peak[1]) / 1024
@@ -636,6 +704,7 @@ class Sample:
     request_id: str
     client_ms: float
     error: str = ""
+    kind: str = ""
 
 
 @dataclass(slots=True)
@@ -650,6 +719,9 @@ class Outcome:
     unlogged: int
     memory: dict[str, float]
     verdict: str
+    error_kinds: dict[str, int] = field(default_factory=dict)
+    robustness: str = ""
+    app_ms: dict[str, float] = field(default_factory=dict)
     target: dict[str, Any] = field(default_factory=dict)
 
 
@@ -666,8 +738,11 @@ def _summary(values: Sequence[float]) -> dict[str, float]:
 def _sample(operation: Callable[[User], Reply], user: User) -> Sample:
     try:
         reply = operation(user)
-    except (OperationError, OSError, http.client.HTTPException) as failure:
-        return Sample("", math.nan, f"{type(failure).__name__}: {failure}")
+    except OperationError as failure:
+        kind = error_kind(failure.status, failure.body)
+        return Sample("", math.nan, f"{type(failure).__name__}: {failure}", kind)
+    except (OSError, http.client.HTTPException) as failure:
+        return Sample("", math.nan, f"{type(failure).__name__}: {failure}", error_kind(None, b""))
     return Sample(reply.request_id, reply.seconds * 1000)
 
 
@@ -756,10 +831,18 @@ def _outcome(
     by_proxy: Mapping[str, float],
 ) -> Outcome:
     good = [s for s in samples if not s.error]
-    server = [by_app[s.request_id] for s in good if s.request_id in by_app]
+    # El tiempo del servidor es el del proxy: desde que recibe la petición hasta que envía la
+    # respuesta (apartado 4.4). El de la aplicación empieza cuando su bucle de eventos lee la
+    # petición, y con el cálculo acaparando el proceso esa espera no la ve: medido, 13 ms en
+    # la aplicación y 711 ms en el proxy para el mismo cálculo del tamaño de muestra.
+    server = [by_proxy[s.request_id] for s in good if s.request_id in by_proxy]
     target = next(t for t in TABLE_21 if t.key == key)
     summary = _summary(server)
     errors = [s.error for s in samples if s.error]
+    kinds: dict[str, int] = {}
+    for sample in samples:
+        if sample.kind:
+            kinds[sample.kind] = kinds.get(sample.kind, 0) + 1
     judged = verdict(target, summary["p95"], summary["max"]) if summary else "sin medidas"
     if errors:
         judged = f"{judged}, con {len(errors)} errores"
@@ -769,9 +852,12 @@ def _outcome(
         samples=len(samples),
         errors=errors[:5],
         server_ms=summary,
-        proxy_ms=_summary([by_proxy[s.request_id] for s in good if s.request_id in by_proxy]),
+        proxy_ms=summary,
         client_ms=_summary([s.client_ms for s in good]),
         unlogged=len(good) - len(server),
+        error_kinds=kinds,
+        robustness=robustness(kinds, restarts=memory.restarts, oom_kills=memory.oom_kills),
+        app_ms=_summary([by_app[s.request_id] for s in good if s.request_id in by_app]),
         memory={
             "process_peak_mb": round(memory.process_peak_mb, 1),
             "unreclaimable_peak_mb": round(memory.unreclaimable_peak_mb, 1),
@@ -901,20 +987,21 @@ def limits(user: User) -> list[dict[str, Any]]:
 def markdown_table(outcomes: Sequence[Outcome]) -> str:
     lines = [
         "| Operación | Volumen | Medidas | Servidor p95 / máx. (ms) | Objetivo p95 / máx. (ms) | "
-        "Proxy p95 (ms) | Cliente p95 (ms) | Pico proceso / contenedor sin caché / con caché "
-        "(MB) | Veredicto |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---|",
+        "Aplicación p95 (ms) | Cliente p95 (ms) | Pico proceso / contenedor sin caché / con caché "
+        "(MB) | Errores | Veredicto | Robustez |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---|---|---|",
     ]
     for o in outcomes:
         t = o.target
         m = o.memory
+        errors = ", ".join(f"{kind}: {count}" for kind, count in o.error_kinds.items()) or "-"
         lines.append(
             f"| {t['operation']} | {t['volume']} | {o.samples} | "
             f"{o.server_ms.get('p95', '-')} / {o.server_ms.get('max', '-')} | "
-            f"{t['p95_ms']:.0f} / {t['max_ms']:.0f} | {o.proxy_ms.get('p95', '-')} | "
+            f"{t['p95_ms']:.0f} / {t['max_ms']:.0f} | {o.app_ms.get('p95', '-')} | "
             f"{o.client_ms.get('p95', '-')} | "
             f"{m['process_peak_mb']:.0f} / {m['unreclaimable_peak_mb']:.0f} / "
-            f"{m['container_peak_mb']:.0f} | {o.verdict} |"
+            f"{m['container_peak_mb']:.0f} | {errors} | {o.verdict} | {o.robustness} |"
         )
     return "\n".join(lines)
 
@@ -995,7 +1082,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 key, measured, options.rondas, app=options.aplicacion, proxy=options.proxy
             )
             print(
-                f"  servidor {outcome.server_ms} · {outcome.memory} → {outcome.verdict}", flush=True
+                f"  servidor {outcome.server_ms} · {outcome.memory} · {outcome.error_kinds} → "
+                f"{outcome.verdict} · {outcome.robustness}",
+                flush=True,
             )
             outcomes.append(outcome)
             report["tabla_21"].append(asdict(outcome))
@@ -1023,7 +1112,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(markdown_table(outcomes))
     if options.salida is not None:
         print(f"\nResultados en {options.salida}")
-    return 0 if all(o.verdict == "cumple" for o in outcomes) else 1
+    if options.sesiones:
+        return 0 if all(o.verdict == "cumple" for o in outcomes) else 1
+    # El peor caso es la prueba de robustez: cuenta que nada muera ni falle sin explicarse.
+    return 0 if all(o.robustness == "resiste" for o in outcomes) else 1
 
 
 if __name__ == "__main__":

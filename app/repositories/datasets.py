@@ -37,6 +37,7 @@ from bson import ObjectId
 from pymongo import ASCENDING, DESCENDING
 from pymongo.asynchronous.database import AsyncDatabase
 
+from app.capacity import dataset_memory, reserve_memory
 from app.repositories.collections import ANALYSES, DATASETS
 from app.repositories.documents import (
     ColumnDocument,
@@ -215,8 +216,13 @@ class DatasetRepository:
         return datasets
 
     async def _with_rows(self, oid: ObjectId, found: Mapping[str, Any]) -> StoredDataset | None:
-        """Los metadatos leídos con las filas de su generación, si están enteras."""
+        """Los metadatos leídos con las filas de su generación, si están enteras.
+
+        Antes de traer las filas se reserva la memoria que van a ocupar (RNF-REN-04): medido con
+        20 cálculos a la vez sobre 100 000 filas, las cargas simultáneas eran las que la agotaban.
+        """
         document = DatasetDocument.from_mongo(found)
+        await reserve_memory(dataset_memory(document.row_count, len(document.columns)))
         rows: list[tuple[CellValue, ...]] = []
         blocks = 0
         cursor = self._datasets.find(
