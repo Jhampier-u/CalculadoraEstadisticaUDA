@@ -1,0 +1,20 @@
+{# El orden de las categorías de una columna declarada ordinal en la vista previa (RF-TIP-03). Es un formulario propio, fuera del de la vista previa: mover una categoría no vuelve a enviar el archivo. #}
+<form class="orden importacion__orden" id="importacion-orden-{{ orden.position }}" hx-post="/fragmentos/rejilla/importacion/orden" hx-target="this" hx-swap="outerHTML" aria-labelledby="importacion-orden-{{ orden.position }}-titulo">
+  <h4 class="importacion__orden-titulo" id="importacion-orden-{{ orden.position }}-titulo">{{ t('rejilla_orden_titulo', columna=orden.column) }}</h4>
+  <p class="panel__texto">{{ t('importacion_orden_ayuda') }}</p>
+  <input type="hidden" name="orden" value="{{ orden.value }}">
+  <input type="hidden" name="posicion" value="{{ orden.position }}">
+  <input type="hidden" name="columna" value="{{ orden.column }}">
+  <ol class="orden__lista">
+    {% for item in orden.items %}
+    <li class="orden__elemento">
+      <input type="hidden" name="categoria" value="{{ item.category }}">
+      <span class="orden__nombre">{{ item.category }}</span>
+      <span class="orden__botones">
+        <button class="boton boton--icono" type="button" hx-post="/fragmentos/rejilla/importacion/orden" hx-include="closest form" hx-params="posicion, columna, categoria, mover, desplazamiento"{% if item.up is not none %} hx-vals="{{ item.up }}"{% endif %} hx-target="closest form" hx-swap="outerHTML" aria-label="{{ t('rejilla_subir', categoria=item.category) }}"{% if item.up is none %} disabled{% endif %}{% if orden.focus == (loop.index0, 'subir') %} autofocus{% endif %}>↑</button>
+        <button class="boton boton--icono" type="button" hx-post="/fragmentos/rejilla/importacion/orden" hx-include="closest form" hx-params="posicion, columna, categoria, mover, desplazamiento"{% if item.down is not none %} hx-vals="{{ item.down }}"{% endif %} hx-target="closest form" hx-swap="outerHTML" aria-label="{{ t('rejilla_bajar', categoria=item.category) }}"{% if item.down is none %} disabled{% endif %}{% if orden.focus == (loop.index0, 'bajar') %} autofocus{% endif %}>↓</button>
+      </span>
+    </li>
+    {% endfor %}
+  </ol>
+</form>

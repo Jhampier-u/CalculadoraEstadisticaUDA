@@ -8,6 +8,12 @@
     {% endif %}
     {% if rejilla_disponible %}
     <div class="datos__acciones">
+      <div class="importar">
+        {% include "fragmentos/importacion_archivo.html" %}
+        <label class="boton importar__boton" for="importacion-archivo">{{ t('importacion_importar') }}</label>
+        <p class="importar__formatos" id="importacion-formatos">{{ importacion_formatos }}</p>
+        <p class="progreso" id="importacion-progreso"><span class="progreso__barra"></span>{{ t('importacion_leyendo') }}</p>
+      </div>
       <details class="menu">
         <summary class="menu__boton">{{ t('rejilla_ejemplos') }}</summary>
         <ul class="menu__lista">

@@ -23,6 +23,12 @@ celdas con datos, cargar un ejemplo sobre datos y vaciar la rejilla piden confir
 explícita. La primera respuesta es un panel que dice qué se pierde, y solo su botón confirma.
 Si no hay datos que perder, la acción se aplica directamente.
 
+**Importar un archivo** (CU-02). «Importar archivo» envía el archivo a ``/importacion``, que
+responde la vista previa en el panel. Cada corrección vuelve a enviar el archivo con el formulario:
+el servidor lo lee y lo borra en la misma petición (RNF-SEG-03). La vista previa y el conjunto que
+se crea son los de ``POST /api/v1/datasets/import``, con el mismo servicio. Importar sustituye el
+conjunto de la rejilla, y la vista previa lo avisa antes: su botón «Importar» es la confirmación.
+
 **Respuestas.** Una celda cambia con sustituciones fuera de banda (``hx-swap-oob``) de las
 celdas y cabeceras que cambian. Si cambia la forma de la rejilla, o tras pegar, insertar o
 eliminar, vuelve la rejilla entera. Los mensajes van a una región de estado que nunca se
@@ -35,13 +41,14 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Annotated, Any, Final, Literal
 
-from fastapi import APIRouter, Form, Query, Request, Response
+from fastapi import APIRouter, Form, Query, Request, Response, UploadFile
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pymongo.errors import ConnectionFailure
 from starlette.concurrency import run_in_threadpool
 
 from app.api.dependencies import Owner, account_owner, database_of, now, request_id_of, settings_of
+from app.capacity import import_memory, reserve_memory
 from app.config import Settings
 from app.errors import ApiError
 from app.logging_config import exception_summary, get_logger
@@ -50,16 +57,34 @@ from app.repositories.datasets import DatasetRepository, StoredDataset
 from app.repositories.documents import DatasetDocument
 from app.resources import text
 from app.schemas.common import MeasurementScale
-from app.schemas.datasets import DataOrigin, VariableUpdate, VariableUpdateResult
+from app.schemas.datasets import (
+    DataOrigin,
+    DecimalSeparator,
+    Delimiter,
+    ImportPreview,
+    TextEncoding,
+    VariableUpdate,
+    VariableUpdateResult,
+)
 from app.services import grid as edits
-from app.services.datasets import expiry
+from app.services import import_view
+from app.services.datasets import expiry, new_dataset_document, typed_from_import
 from app.services.grid import EXAMPLES, GridContent, GridLimits
 from app.services.grid_view import CellView, ColumnView, GridView, grid_view
+from app.services.importing import ImportLimits, ImportOptions, ImportResult, import_upload
 from app.sessions import SESSION_COOKIE, cookie_options, is_valid_token, owner_id
 from core.catalog import measure_info
+from core.models import Scale
 from core.scales import TypedVariable
 
-__all__ = ["DATA_CHANGED", "ScreenGrid", "existing_owner", "router", "work_screen_grid"]
+__all__ = [
+    "DATA_CHANGED",
+    "IMPORT_PATH",
+    "ScreenGrid",
+    "existing_owner",
+    "router",
+    "work_screen_grid",
+]
 
 _logger = get_logger(__name__)
 
@@ -73,6 +98,13 @@ DATA_CHANGED: Final = "datos-cambiados"
 
 Lo escucha la zona D, que vuelve a pintar las variables con lo que tenga elegido.
 """
+
+IMPORT_PATH: Final = "/fragmentos/rejilla/importacion"
+"""Donde la zona B envía el archivo que se importa. Tiene el límite de la subida (Tabla 24)."""
+
+_DELIMITERS: Final = tuple(d.value for d in Delimiter if d is not Delimiter.AUTO)
+_ENCODINGS: Final = tuple(e.value for e in TextEncoding if e is not TextEncoding.AUTO)
+_SEPARATORS: Final = tuple(s.value for s in DecimalSeparator if s is not DecimalSeparator.AUTO)
 
 _VERSION_PATTERN: Final = r"^([0-9a-f]{24}([0-9a-f]{24})?)?$"
 _SHOWN_VALUES: Final = 8
@@ -154,6 +186,34 @@ class ClearForm(GridState):
 
 class IdentifierForm(GridState):
     column: int = Field(alias="columna", ge=1)
+
+
+class ImportForm(GridState):
+    """El archivo y, desde la vista previa, sus correcciones (CU-02, 7a)."""
+
+    file: UploadFile = Field(alias="archivo")
+    delimiter: Delimiter = Field(default=Delimiter.AUTO, alias="delimitador")
+    encoding: TextEncoding = Field(default=TextEncoding.AUTO, alias="codificacion")
+    header: bool = Field(default=True, alias="encabezado")
+    decimal_separator: DecimalSeparator = Field(
+        default=DecimalSeparator.AUTO, alias="separadorDecimal"
+    )
+    sheet: str = Field(default="", alias="hoja")
+    confirm: bool = Field(default=False, alias="confirmar")
+    columns: list[str] = Field(default_factory=list, alias="columna")
+    scales: list[MeasurementScale] = Field(default_factory=list, alias="escala")
+    inferred: list[MeasurementScale] = Field(default_factory=list, alias="inferida")
+    orders: list[str] = Field(default_factory=list, alias="orden")
+
+
+class ImportOrderForm(_Form):
+    """El orden de una ordinal de la vista previa, con la categoría que se mueve."""
+
+    position: int = Field(alias="posicion", ge=1)
+    column: str = Field(alias="columna")
+    categories: list[str] = Field(default_factory=list, alias="categoria")
+    move: int = Field(alias="mover", ge=0)
+    offset: int = Field(alias="desplazamiento", ge=-1, le=1)
 
 
 # ─────────────────────────────── la rejilla guardada ───────────────────────────────
@@ -368,6 +428,7 @@ def _base(message: _Message) -> dict[str, Any]:
         "mensaje": message.text,
         "mensaje_error": message.error,
         "con_mensaje": True,
+        "reiniciar_archivo": False,
     }
 
 
@@ -380,14 +441,16 @@ def _full(
     session: Response | None = None,
     status: int = 200,
     retarget: bool = False,
+    reset_upload: bool = False,
 ) -> HTMLResponse:
-    """La rejilla entera, con su mensaje y sin panel."""
+    """La rejilla entera, con su mensaje y sin panel. Tras importar, también el archivo vacío."""
     view = grid_view(GridContent.of(stored), page=page)
     context = {
         **_base(message),
         **_grid_context(stored, view),
         "completa": True,
         "vaciar_panel": True,
+        "reiniciar_archivo": reset_upload,
     }
     headers = {"HX-Retarget": "#rejilla", "HX-Reswap": "outerHTML"} if retarget else None
     return _respond(request, context, session=session, status=status, headers=headers)
@@ -572,6 +635,7 @@ async def work_screen_grid(request: Request) -> ScreenGrid:
     context = {
         "rejilla_disponible": True,
         "ejemplos": _examples(),
+        "importacion_formatos": import_view.limits_text(settings.max_file_mb, settings.max_rows),
         **_grid_context(stored, view),
     }
     return ScreenGrid(context, session, settings, stored=stored, typed=typed)
@@ -611,9 +675,19 @@ async def close_panel(
     request: Request,
     columna: Annotated[int | None, Query(ge=1)] = None,
     pagina: Annotated[int, Query(ge=1)] = 1,
+    importacion: Annotated[bool, Query()] = False,
 ) -> HTMLResponse:
-    """Cierra el panel. Si pedía el orden de una columna, vuelve a pintar su cabecera tal como está."""
-    context = {**_base(_Message()), "con_mensaje": False, "panel_principal": True}
+    """Cierra el panel. Si pedía el orden de una columna, vuelve a pintar su cabecera tal como está.
+
+    Si era la vista previa de una importación, también el archivo, vacío: cancelar no crea nada
+    (CU-02, 7b), y elegir otra vez el mismo archivo vuelve a pedir su vista previa.
+    """
+    context = {
+        **_base(_Message()),
+        "con_mensaje": False,
+        "panel_principal": True,
+        "reiniciar_archivo": importacion,
+    }
     owner = existing_owner(request)
     if columna is not None and owner is not None:
         try:
@@ -973,6 +1047,193 @@ async def clear_grid(
         )
 
     return await _edit(request, owner, form, action)
+
+
+# ─────────────────────────────── importar un archivo (CU-02) ───────────────────────────────
+
+
+def _import_response(
+    request: Request,
+    context: dict[str, Any],
+    *,
+    session: Response | None = None,
+    status: int = 200,
+    retarget: bool = False,
+) -> HTMLResponse:
+    headers = {"HX-Retarget": "#rejilla-panel", "HX-Reswap": "outerHTML"} if retarget else None
+    response = templates.TemplateResponse(
+        request,
+        "fragmentos/importacion.html",
+        {
+            "fallo": None,
+            "vista": None,
+            "nueva": False,
+            "reiniciar_archivo": False,
+            "escalas": _scales(),
+            "delimitadores": _DELIMITERS,
+            "codificaciones": _ENCODINGS,
+            "separadores": _SEPARATORS,
+            **context,
+        },
+        status_code=status,
+        headers=headers,
+    )
+    # Una respuesta devuelta tal cual no recoge la cookie de sesión que fija la dependencia.
+    if session is not None and status < 400:
+        for cookie in session.headers.getlist("set-cookie"):
+            response.headers.append("set-cookie", cookie)
+    return response
+
+
+def _import_failed(request: Request, filename: str, error: ApiError) -> HTMLResponse:
+    """El archivo no se ha podido leer: lo que dice la importación, en el panel (CU-02, E1 a E3)."""
+    messages = tuple(detail.message for detail in error.details) or (error.message,)
+    failure = import_view.ImportFailure(filename=filename, messages=messages)
+    return _import_response(
+        request,
+        {"fallo": failure, "reiniciar_archivo": True},
+        status=error.status_code,
+        retarget=True,
+    )
+
+
+def _uninterpretable_text(preview: ImportPreview) -> str:
+    """Los valores no interpretables de cada columna, para decirlos también al importar (RF-IMP-09)."""
+    columns = [
+        t("importacion_no_interpretable_columna", columna=column.name, n=column.uninterpretable_n)
+        for column in preview.columns
+        if column.uninterpretable_n
+    ]
+    return t("importacion_no_interpretables", lista=", ".join(columns)) if columns else ""
+
+
+async def _confirm_import(
+    request: Request,
+    response: Response,
+    grid: _Grid,
+    result: ImportResult,
+    options: ImportOptions,
+    filename: str,
+) -> HTMLResponse:
+    """Crea el conjunto importado y lo carga en la rejilla, en lugar del que hubiera (CU-02, 8).
+
+    Con algo pendiente de decidir, no crea nada: vuelve la vista previa con lo que falta.
+    """
+    preview = result.preview
+    unordered = next(
+        (
+            declaration.column
+            for declaration in options.scales
+            if declaration.scale is Scale.ORDINAL and declaration.categories is None
+        ),
+        None,
+    )
+    if preview.pending or unordered is not None:
+        notice = (
+            t("importacion_pendiente")
+            if preview.pending
+            else t("importacion_orden_pendiente", columna=unordered)
+        )
+        view = import_view.import_view(
+            preview, filename=filename, replaces_data=grid.content.has_data(), notice=notice
+        )
+        return _import_response(request, {"vista": view}, status=422, retarget=True)
+    typed, rows = await run_in_threadpool(typed_from_import, result)
+    moment = now()
+    document = new_dataset_document(
+        name=preview.name,
+        origin=preview.format,
+        owner=grid.owner,
+        typed=typed,
+        row_count=len(rows),
+        now=moment,
+        settings=settings_of(request),
+    )
+    _mark_changed(request)
+    dataset_id = await grid.repository.create(document, rows)
+    # El anterior se elimina después de crear el nuevo: si algo falla antes, no se pierde nada.
+    await _delete(request, grid)
+    stored = await grid.repository.get(str(dataset_id), grid.owner, now=moment)
+    parts = [
+        t(
+            "importacion_hecha",
+            nombre=preview.name,
+            filas=preview.row_count,
+            variables=len(preview.columns),
+        ),
+        _uninterpretable_text(preview),
+    ]
+    message = _Message(" ".join(part for part in parts if part))
+    return _full(request, stored, page=1, message=message, session=response, reset_upload=True)
+
+
+@router.post("/importacion", response_class=HTMLResponse)
+async def import_file(
+    request: Request,
+    response: Response,
+    form: Annotated[ImportForm, Form(media_type="multipart/form-data")],
+    owner: Owner,
+) -> HTMLResponse:
+    """Importa un archivo desde la zona B: su vista previa, sus correcciones y su confirmación.
+
+    CU-02 y RF-IMP-01 a RF-IMP-09, con el mismo servicio que ``POST /api/v1/datasets/import``.
+    """
+    settings = settings_of(request)
+    filename = form.file.filename or ""
+    options = ImportOptions(
+        delimiter=form.delimiter,
+        encoding=form.encoding,
+        header=form.header,
+        decimal_separator=form.decimal_separator,
+        sheet=form.sheet or None,
+        scales=import_view.declarations(form.columns, form.scales, form.inferred, form.orders),
+    )
+    # Antes de leerlo: leer un archivo ocupa en memoria varias veces su tamaño (RNF-REN-04).
+    await reserve_memory(import_memory(form.file.size or 0, confirm=form.confirm))
+    try:
+        # La lectura es trabajo de CPU y de disco: fuera del bucle de eventos.
+        result = await run_in_threadpool(
+            import_upload,
+            form.file.file,
+            filename=form.file.filename,
+            size=form.file.size,
+            name=None,
+            options=options,
+            limits=ImportLimits.from_settings(settings),
+        )
+    except ApiError as error:
+        return _import_failed(request, filename, error)
+
+    if form.confirm:
+
+        async def confirm(grid: _Grid) -> HTMLResponse:
+            return await _confirm_import(request, response, grid, result, options, filename)
+
+        return await _edit(request, owner, form, confirm)
+
+    try:
+        grid = await _open(request, owner)
+    except ConnectionFailure as error:
+        return _unavailable(request, error)
+    view = import_view.import_view(
+        result.preview, filename=filename, replaces_data=grid.content.has_data()
+    )
+    # Recién elegido el archivo, el foco va a la vista previa; al corregirla, se queda en el control.
+    return _import_response(request, {"vista": view, "nueva": not form.columns}, session=response)
+
+
+@router.post("/importacion/orden", response_class=HTMLResponse)
+async def move_import_category(
+    request: Request, form: Annotated[ImportOrderForm, Form()]
+) -> HTMLResponse:
+    """Mueve una categoría en el orden de una ordinal de la vista previa (RF-TIP-03).
+
+    No lee el archivo ni guarda nada: el orden viaja con el formulario hasta que se importa.
+    """
+    order = edits.move_category(form.categories, form.move, form.offset)
+    focus = import_view.moved_focus(form.categories, order, form.move, form.offset)
+    view = import_view.order_view(form.position, form.column, order, focus=focus)
+    return templates.TemplateResponse(request, "fragmentos/importacion_orden.html", {"orden": view})
 
 
 @router.post("/identificador", response_class=HTMLResponse)

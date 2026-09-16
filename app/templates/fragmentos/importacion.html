@@ -1,0 +1,155 @@
+{# Vista previa de un archivo que se importa desde la zona B (CU-02; RF-IMP-02 a RF-IMP-09): lo leído, lo que se corrige antes de confirmar y el botón que lo importa. Cada corrección vuelve a enviar el archivo, que el servidor no guarda (RNF-SEG-03). #}
+<div class="rejilla__panel" id="rejilla-panel">
+  {% if fallo is not none %}
+  <section class="panel importacion" aria-labelledby="importacion-titulo">
+    <h3 class="panel__titulo" id="importacion-titulo" tabindex="-1" autofocus>{{ t('importacion_no_se_pudo_leer', archivo=fallo.filename) }}</h3>
+    <div class="importacion__avisos" role="alert">
+      {% for mensaje in fallo.messages %}
+      <p class="aviso-estado aviso-estado--error">{{ mensaje }}</p>
+      {% endfor %}
+    </div>
+    <div class="panel__acciones">
+      <button class="boton" type="button" hx-get="/fragmentos/rejilla/panel?importacion=true" hx-params="none" hx-target="#rejilla-panel" hx-swap="outerHTML">{{ t('importacion_cerrar') }}</button>
+    </div>
+  </section>
+  {% else %}
+  <section class="panel importacion" aria-labelledby="importacion-titulo">
+    <h3 class="panel__titulo" id="importacion-titulo" tabindex="-1"{% if nueva %} autofocus{% endif %}>{{ t('importacion_titulo', archivo=vista.filename) }}</h3>
+    {% if vista.notice is not none %}
+    <p class="aviso-estado aviso-estado--error" id="importacion-pendiente" role="alert" tabindex="-1" autofocus>{{ vista.notice }}</p>
+    {% endif %}
+    {% if vista.columns %}
+    <p class="panel__texto">{{ t('importacion_resumen', filas=vista.row_count, variables=vista.columns | length, mostradas=vista.shown) }}</p>
+    {% endif %}
+    <form class="importacion__formulario" id="importacion" hx-post="/fragmentos/rejilla/importacion" hx-encoding="multipart/form-data" hx-trigger="change, submit" hx-include="#importacion-archivo, #rejilla-estado, #importacion-ordenes input[name='orden']" hx-target="#rejilla-panel" hx-swap="outerHTML" hx-indicator="#importacion-progreso">
+      <fieldset class="importacion__lectura">
+        <legend class="importacion__leyenda">{{ t('importacion_lectura') }}</legend>
+        <p class="importacion__ayuda">{{ t('importacion_lectura_ayuda') }}</p>
+        <div class="importacion__campos">
+          {% if vista.sheet_choice %}
+          <div class="importacion__campo">
+            <label for="importacion-hoja">{{ t('importacion_hoja') }}</label>
+            <select class="importacion__desplegable" id="importacion-hoja" name="hoja"{% if vista.sheet_pending is not none %} aria-invalid="true" aria-describedby="importacion-hoja-aviso"{% endif %}>
+              {% if vista.sheet_pending is not none %}
+              <option value="" selected>{{ t('importacion_hoja_elija') }}</option>
+              {% endif %}
+              {% for hoja in vista.sheets %}
+              <option value="{{ hoja }}"{% if hoja == vista.sheet %} selected{% endif %}>{{ hoja }}</option>
+              {% endfor %}
+            </select>
+            {% if vista.sheet_pending is not none %}
+            <p class="aviso-estado aviso-estado--error" id="importacion-hoja-aviso">{{ vista.sheet_pending }}</p>
+            {% endif %}
+          </div>
+          {% endif %}
+          {% if vista.delimiter is not none %}
+          <div class="importacion__campo">
+            <label for="importacion-delimitador">{{ t('importacion_delimitador') }}</label>
+            <select class="importacion__desplegable" id="importacion-delimitador" name="delimitador">
+              {% for valor in delimitadores %}
+              <option value="{{ valor }}"{% if valor == vista.delimiter %} selected{% endif %}>{{ t('importacion_delimitador_' ~ valor) }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          {% endif %}
+          {% if vista.encoding is not none %}
+          <div class="importacion__campo">
+            <label for="importacion-codificacion">{{ t('importacion_codificacion') }}</label>
+            <select class="importacion__desplegable" id="importacion-codificacion" name="codificacion">
+              {% for valor in codificaciones %}
+              <option value="{{ valor }}"{% if valor == vista.encoding %} selected{% endif %}>{{ t('importacion_codificacion_' ~ valor) }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          {% endif %}
+          {% if vista.decimal_separator is not none %}
+          <div class="importacion__campo">
+            <label for="importacion-separador">{{ t('importacion_separador') }}</label>
+            <select class="importacion__desplegable" id="importacion-separador" name="separadorDecimal"{% if vista.decimal_pending %} aria-invalid="true" aria-describedby="importacion-separador-aviso"{% endif %}>
+              {% if vista.decimal_pending %}
+              <option value="auto" selected>{{ t('importacion_separador_elija') }}</option>
+              {% endif %}
+              {% for valor in separadores %}
+              <option value="{{ valor }}"{% if valor == vista.decimal_separator %} selected{% endif %}>{{ t('importacion_separador_' ~ valor) }}</option>
+              {% endfor %}
+            </select>
+            {% if vista.decimal_pending %}
+            <div class="importacion__avisos" id="importacion-separador-aviso">
+              {% for aviso in vista.decimal_pending %}
+              <p class="aviso-estado aviso-estado--error">{{ aviso }}</p>
+              {% endfor %}
+            </div>
+            {% endif %}
+          </div>
+          {% endif %}
+          <fieldset class="importacion__campo importacion__encabezado">
+            <legend>{{ t('importacion_encabezado') }}</legend>
+            <label class="importacion__opcion"><input id="importacion-encabezado-si" type="radio" name="encabezado" value="true"{% if vista.header %} checked{% endif %}> {{ t('importacion_si') }}</label>
+            <label class="importacion__opcion"><input id="importacion-encabezado-no" type="radio" name="encabezado" value="false"{% if not vista.header %} checked{% endif %}> {{ t('importacion_no') }}</label>
+          </fieldset>
+        </div>
+      </fieldset>
+      {% if vista.columns %}
+      <div class="tabla-marco importacion__marco" tabindex="0" role="region" aria-labelledby="importacion-tabla-titulo">
+        <table class="importacion__tabla">
+          <caption class="visualmente-oculto" id="importacion-tabla-titulo">{{ t('importacion_tabla') }}</caption>
+          <thead>
+            <tr>
+              <td class="importacion__esquina"></td>
+              {% for columna in vista.columns %}
+              <th class="importacion__columna" scope="col">
+                <span class="importacion__nombre">{{ columna.name }}</span>
+                <input type="hidden" name="columna" value="{{ columna.name }}">
+                <input type="hidden" name="inferida" value="{{ columna.inferred_scale }}">
+                <select class="importacion__escala" id="importacion-escala-{{ columna.position }}" name="escala" aria-label="{{ t('rejilla_escala_de', columna=columna.name) }}">
+                  {% for valor, etiqueta in escalas %}
+                  <option value="{{ valor }}"{% if valor == columna.scale %} selected{% endif %}>{{ etiqueta }}</option>
+                  {% endfor %}
+                </select>
+                <span class="importacion__marcas">
+                  {% if not columna.declared %}
+                  <span class="rejilla__marca">{{ t('rejilla_inferida') }}</span>
+                  {% endif %}
+                  {% if columna.identifier %}
+                  <span class="rejilla__marca">{{ t('rejilla_identificador') }}</span>
+                  {% endif %}
+                </span>
+                <span class="importacion__recuentos">{{ t('importacion_recuentos', ausentes=columna.missing_n, no_interpretables=columna.uninterpretable_n) }}</span>
+              </th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for fila in vista.rows %}
+            <tr>
+              <th class="importacion__fila" scope="row">{{ loop.index }}</th>
+              {% for celda in fila %}
+              <td>{{ celda }}</td>
+              {% endfor %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </form>
+    <div class="importacion__ordenes" id="importacion-ordenes">
+      {% for columna in vista.columns %}
+      {% if columna.order is not none %}
+      {% with orden = columna.order %}{% include "fragmentos/importacion_orden.html" %}{% endwith %}
+      {% endif %}
+      {% endfor %}
+    </div>
+    {% if vista.replaces_data %}
+    <p class="aviso-estado aviso-estado--error">{{ t('importacion_sustituye') }}</p>
+    {% endif %}
+    <div class="panel__acciones">
+      <button class="boton boton--principal" type="button" hx-post="/fragmentos/rejilla/importacion" hx-encoding="multipart/form-data" hx-include="#importacion, #importacion-archivo, #rejilla-estado, #importacion-ordenes input[name='orden']" hx-vals='{"confirmar": "true"}' hx-target="#rejilla" hx-swap="outerHTML" hx-indicator="#importacion-progreso">{{ t('importacion_confirmar') }}</button>
+      <button class="boton" type="button" hx-get="/fragmentos/rejilla/panel?importacion=true" hx-params="none" hx-target="#rejilla-panel" hx-swap="outerHTML">{{ t('rejilla_cancelar') }}</button>
+    </div>
+  </section>
+  {% endif %}
+</div>
+{% if reiniciar_archivo %}
+{% with oob = true %}{% include "fragmentos/importacion_archivo.html" %}{% endwith %}
+{% endif %}

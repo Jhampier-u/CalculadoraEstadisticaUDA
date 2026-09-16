@@ -704,6 +704,141 @@ select {
   gap: var(--espacio-1);
 }
 
+/* Importar un archivo (CU-02): el botón abre el selector de archivos del sistema. */
+.importar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-1) var(--espacio-3);
+}
+
+/* El campo de archivo está oculto a la vista, no al teclado: su foco se ve en el botón. */
+.importar__archivo:focus-visible + .importar__boton {
+  outline: 3px solid var(--color-foco);
+  outline-offset: 2px;
+}
+
+.importar__formatos {
+  color: var(--color-tinta-suave);
+  font-size: var(--texto-xs);
+}
+
+/* La vista previa informa, no avisa de un peligro: su marco es el del acento, no el del aviso. */
+.panel.importacion {
+  border-color: var(--color-acento);
+}
+
+.importacion__formulario,
+.importacion__lectura,
+.importacion__ordenes {
+  display: grid;
+  gap: var(--espacio-3);
+}
+
+.importacion__leyenda {
+  font-weight: 600;
+}
+
+.importacion__ayuda,
+.importacion__recuentos {
+  color: var(--color-tinta-suave);
+  font-size: var(--texto-xs);
+}
+
+.importacion__campos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--espacio-3) var(--espacio-5);
+}
+
+.importacion__campo {
+  display: grid;
+  justify-items: start;
+  gap: var(--espacio-1);
+  font-size: var(--texto-s);
+}
+
+/* Las dos opciones del encabezado, en una fila: la leyenda del grupo va encima. */
+.importacion__campo.importacion__encabezado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--espacio-4);
+}
+
+.importacion__opcion {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espacio-1);
+  min-height: var(--alto-control);
+}
+
+.importacion__avisos {
+  display: grid;
+  justify-items: start;
+  gap: var(--espacio-1);
+}
+
+.importacion__desplegable,
+.importacion__escala {
+  min-height: 2rem;
+  padding-inline: var(--espacio-2);
+  color: var(--color-tinta);
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde-control);
+  border-radius: var(--radio-control);
+  font: inherit;
+}
+
+.importacion__tabla {
+  border-collapse: collapse;
+  font-size: var(--texto-s);
+}
+
+.importacion__tabla th,
+.importacion__tabla td {
+  padding: var(--espacio-1) var(--espacio-3);
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--color-borde);
+}
+
+.importacion__tabla thead th {
+  background: var(--color-superficie-alterna);
+}
+
+.importacion__columna > * {
+  display: block;
+}
+
+.importacion__nombre {
+  font-weight: 700;
+}
+
+.importacion__escala {
+  margin-top: var(--espacio-1);
+}
+
+.importacion__fila {
+  color: var(--color-tinta-suave);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.importacion__orden-titulo {
+  margin: 0;
+  font-size: var(--texto-m);
+  font-weight: 600;
+}
+
+/* Dentro del marco que se desplaza, el contorno de foco va hacia dentro: hacia fuera lo recortaría. */
+.importacion__marco:focus-visible,
+.importacion__escala:focus-visible {
+  outline-offset: -3px;
+}
+
 .rejilla {
   display: grid;
   gap: var(--espacio-2);

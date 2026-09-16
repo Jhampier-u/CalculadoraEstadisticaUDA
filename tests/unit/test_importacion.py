@@ -522,3 +522,17 @@ def test_una_escala_declarada_en_una_columna_pendiente_espera_al_separador() -> 
     columna = _columna(resultado, "Puntaje ponderado")
     assert [p.column for p in resultado.preview.pending] == ["Puntaje ponderado"]
     assert (columna.scale, columna.uninterpretable_n) == (MeasurementScale.NOMINAL, 0)
+
+
+def test_el_orden_que_completa_la_pantalla_anade_al_final_las_categorias_que_no_nombra() -> None:
+    """Al cambiar la lectura del archivo pueden aparecer categorías que el orden no nombraba:
+    la pantalla las añade al final para que el usuario las coloque, en lugar de perderlas."""
+    orden = ("Baja", "Media", "Alta")
+    completado = _importar(
+        B8_CSV, ScaleDeclaration("Satisfacción", Scale.ORDINAL, orden, complete=True)
+    )
+    columna = _columna(completado, "Satisfacción")
+    assert columna.categories == ["Baja", "Media", "Alta", "Muy alta", "Muy baja"]
+    assert columna.uninterpretable_n == 0
+    estricto = _importar(B8_CSV, ScaleDeclaration("Satisfacción", Scale.ORDINAL, orden))
+    assert _columna(estricto, "Satisfacción").uninterpretable_n == 3

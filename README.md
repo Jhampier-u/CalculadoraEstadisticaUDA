@@ -69,7 +69,7 @@ implementados validan la petición y responden 501 con el cuerpo de error común
 | Método y ruta | Operación | Previsto en |
 |---|---|---|
 | `POST /api/v1/datasets` | Crear un conjunto de datos tabulares | ✅ E-15 |
-| `POST /api/v1/datasets/import` | Importar CSV, TSV o XLSX: vista previa y confirmación | ✅ E-13 la vista previa; ✅ E-15 la confirmación |
+| `POST /api/v1/datasets/import` | Importar CSV, TSV o XLSX: vista previa y confirmación | ✅ E-13 la vista previa; ✅ E-15 la confirmación; ✅ E-28 las escalas declaradas y la pantalla |
 | `GET /api/v1/datasets/{id}` | Consultar un conjunto y el resumen de sus variables | ✅ E-15 |
 | `PATCH /api/v1/datasets/{id}/variables/{nombre}` | Cambiar la escala o los metadatos de una variable | ✅ E-15 |
 | `DELETE /api/v1/datasets/{id}` | Eliminar un conjunto y sus análisis | ✅ E-15 |
@@ -475,10 +475,18 @@ no las implementa: pedirlas se rechaza como medida inexistente.
 
 ## Importación de archivos
 
-`POST /api/v1/datasets/import` lee un archivo CSV, TSV o XLSX y devuelve una vista previa: las 20
-primeras filas, la escala inferida de cada columna y sus valores ausentes y no interpretables.
-No crea nada. Crear el conjunto exige volver a enviarlo con `confirmar`: entonces responde 201
-con el conjunto creado y su dirección en la cabecera `Location`.
+En la pantalla, «Importar archivo» (zona de datos) abre el selector de archivos y enseña la vista
+previa en el panel de la rejilla: las 20 primeras filas, la escala de cada columna y sus valores
+ausentes y no interpretables. Desde ella se corrigen el delimitador, la codificación, el
+encabezado, el separador decimal, la hoja de un libro y la escala de cada variable (con el orden
+de las ordinales); cada corrección vuelve a leer el archivo, que el servidor no guarda. «Importar»
+crea el conjunto y lo carga en la rejilla, en lugar del que hubiera: la vista previa lo avisa
+antes. Es el mismo servicio que la interfaz de programación (CU-02).
+
+`POST /api/v1/datasets/import` hace lo mismo sin pantalla: devuelve la vista previa y no crea nada.
+Crear el conjunto exige volver a enviarlo con `confirmar`: entonces responde 201 con el conjunto
+creado y su dirección en la cabecera `Location`. Las escalas corregidas viajan en `escalas`, en
+JSON: `[{"nombre": "Satisfacción", "escala": "ordinal", "categorias": ["Baja", "Media", "Alta"]}]`.
 
 | Punto | Cómo se resuelve |
 |---|---|
@@ -486,7 +494,7 @@ con el conjunto creado y su dirección en la cabecera `Location`.
 | Delimitador | Coma, punto y coma o tabulador: gana el que da a más filas la misma anchura |
 | Separador decimal | Se decide con la columna completa, nunca valor a valor. Si sigue siendo ambiguo («1,550»), la vista previa pide confirmación en lugar de decidir |
 | Celdas vacías | Son valores ausentes, nunca ceros. Una fila en blanco entre datos es un caso con todos sus valores ausentes (el caso 5 del Anexo B.8) |
-| Escalas | Reglas de RF-TIP-02: métrica si todos los valores son números; la ordinal nunca se infiere |
+| Escalas | Reglas de RF-TIP-02: métrica si todos los valores son números; la ordinal nunca se infiere. Lo que se crea tiene la escala de la vista previa: la inferida al leer el archivo o la declarada |
 | Límites | `CE_MAX_MB_ARCHIVO`, `CE_MAX_FILAS` y `CE_MAX_COLUMNAS`. Un envío que no cabe no se llega a recibir, y el rechazo indica el límite y el tamaño o las filas del archivo |
 | Seguridad | El archivo se procesa en un directorio temporal propio y se borra en la misma petición. De un XLSX solo se leen los valores guardados: ninguna fórmula se evalúa y ninguna macro se carga |
 

@@ -30,6 +30,9 @@
   </tbody>
 </table>
 {% endif %}
+{% if reiniciar_archivo %}
+{% with oob = true %}{% include "fragmentos/importacion_archivo.html" %}{% endwith %}
+{% endif %}
 {% if vaciar_panel %}
 <div class="rejilla__panel" id="rejilla-panel" hx-swap-oob="true"></div>
 {% endif %}

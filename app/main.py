@@ -48,6 +48,7 @@ from app.middleware import (
 )
 from app.pages import STATIC_DIR
 from app.pages import router as pages_router
+from app.pages.grid import IMPORT_PATH
 from app.proxy import router as proxy_router
 from app.repositories.database import Database, create_client, ping
 from app.services.chart_images import ChartRenderer
@@ -205,11 +206,13 @@ def create_app(
     app.add_middleware(
         MemoryAdmissionMiddleware,
         budget=app.state.memory_budget,
-        skip_paths=(f"{API_PREFIX}/datasets/import",),
+        skip_paths=(f"{API_PREFIX}/datasets/import", IMPORT_PATH),
     )
+    # La misma subida entra por la interfaz de programación y por la zona B (Tabla 24).
     app.add_middleware(
         UploadSizeLimitMiddleware, path=f"{API_PREFIX}/datasets/import", max_mb=settings.max_file_mb
     )
+    app.add_middleware(UploadSizeLimitMiddleware, path=IMPORT_PATH, max_mb=settings.max_file_mb)
     app.add_middleware(RateLimitMiddleware, limit=settings.requests_per_minute, clock=clock)
     # Por fuera de los dos límites, para que sus negativas tampoco se guarden (E-27).
     app.add_middleware(PrivateCacheMiddleware)

@@ -107,6 +107,7 @@ __all__ = [
     "parse_number",
     "read_delimited",
     "read_workbook",
+    "thousands",
 ]
 
 _logger = get_logger(__name__)
@@ -179,6 +180,10 @@ class ScaleDeclaration:
     column: str
     scale: Scale
     categories: tuple[str, ...] | None = None
+    complete: bool = False
+    """Si las categorías de la columna que el orden no nombra se añaden al final, en el orden en
+    que aparecen. Lo pide la pantalla, para que ninguna se pierda al cambiar la lectura del
+    archivo; en la interfaz de programación, lo que el orden no nombra no es interpretable."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -259,7 +264,8 @@ def _import_error(
     return ApiError(422, "importacion", text("errores", "importacion"), [detail])
 
 
-def _thousands(number: int) -> str:
+def thousands(number: int) -> str:
+    """Un número entero con espacios duros entre los miles: «100 000» no se parte."""
     return f"{number:,}".replace(",", "\u00a0")  # espacio duro: 100 000 no se parte
 
 
@@ -582,8 +588,8 @@ def _table(records: Iterable[list[RawCell]], *, header: bool, limits: ImportLimi
             text(
                 "importacion",
                 "demasiadas_filas",
-                recibido=_thousands(row_count),
-                limite=_thousands(limits.max_rows),
+                recibido=thousands(row_count),
+                limite=thousands(limits.max_rows),
             ),
         )
     return RawTable(
@@ -851,8 +857,11 @@ def _declared_column(column: TypedColumn, declaration: ScaleDeclaration) -> Type
         ApiError: 422 si la escala no se puede declarar sobre la columna tal como está.
     """
     categories = declaration.categories
-    if declaration.scale is Scale.ORDINAL and categories is None:
-        categories = _categories_in_order(column.values)
+    if declaration.scale is Scale.ORDINAL and (categories is None or declaration.complete):
+        declared = categories or ()
+        known = set(declared)
+        present = _categories_in_order(column.values)
+        categories = (*declared, *(category for category in present if category not in known))
         if not categories:
             raise _declaration_error(declaration, text("validacion", "ordinal_sin_datos"))
     inferred = Typing(scale=column.inference.scale, identifier=column.inference.identifier)

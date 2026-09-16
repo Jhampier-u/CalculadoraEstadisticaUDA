@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 
 from app.middleware import UPLOAD_FORM_ALLOWANCE
+from app.pages.grid import IMPORT_PATH
 
 RAIZ = Path(__file__).resolve().parents[2]
 DOCKERFILE = RAIZ / "Dockerfile"
@@ -344,20 +345,25 @@ def _servidor_https(plantilla: str) -> str:
 
 
 IMPORTACION = "location = /api/v1/datasets/import"
+IMPORTACION_EN_PANTALLA = f"location = {IMPORT_PATH}"
+"""La misma subida desde la zona B (CU-02): el mismo límite y la misma negativa."""
+IMPORTACIONES = [IMPORTACION, IMPORTACION_EN_PANTALLA]
 NEGATIVA = "location @subida_demasiado_grande"
 RUTA_DE_LA_NEGATIVA = "/interno/subida-demasiado-grande"
 """La ruta de la aplicación que escribe la negativa del proxy (app/proxy.py)."""
 
 
-def test_la_importacion_admite_un_archivo_del_tamano_maximo() -> None:
+@pytest.mark.parametrize("importacion", IMPORTACIONES)
+def test_la_importacion_admite_un_archivo_del_tamano_maximo(importacion: str) -> None:
     """RNF-REN-03: Nginx mide el cuerpo entero de la petición, formulario incluido.
 
     Con CE_MAX_MB_ARCHIVO a secas, un archivo de exactamente 10 MB recibía un 413 del proxy:
     el formulario le añade sus separadores y sus campos. Encontrado al preparar la medida de
     rendimiento, con el despliegue de verdad.
     """
-    importacion = _bloque_nginx(_texto(NGINX), IMPORTACION)
-    assert re.search(r"client_max_body_size\s+\$\{CE_MAX_KB_SUBIDA\}k;", importacion)
+    bloque = _bloque_nginx(_texto(NGINX), importacion)
+    assert re.search(r"client_max_body_size\s+\$\{CE_MAX_KB_SUBIDA\}k;", bloque)
+    assert re.search(r"proxy_pass\s+http://app:8000;", bloque)
 
 
 def test_el_limite_del_proxy_suma_al_archivo_el_mismo_margen_que_la_aplicacion() -> None:
@@ -399,10 +405,11 @@ def _sin_rutas(servidor: str) -> str:
     )
 
 
-def test_una_subida_demasiado_grande_la_explica_la_aplicacion() -> None:
+@pytest.mark.parametrize("importacion", IMPORTACIONES)
+def test_una_subida_demasiado_grande_la_explica_la_aplicacion(importacion: str) -> None:
     """RNF-REN-04: el mensaje con el límite y el tamaño recibido, no la página de Nginx."""
     rutas = _rutas_nginx(_servidor_https(_texto(NGINX)))
-    assert re.search(r"error_page\s+413\s+@subida_demasiado_grande;", rutas[IMPORTACION])
+    assert re.search(r"error_page\s+413\s+@subida_demasiado_grande;", rutas[importacion])
 
 
 def test_cualquier_envio_demasiado_grande_lo_explica_la_aplicacion() -> None:

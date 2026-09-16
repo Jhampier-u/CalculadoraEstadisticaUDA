@@ -38,7 +38,8 @@ TOUR: Final[tuple[TourStep, ...]] = (
         title="1. Cargue sus datos",
         text=(
             "Esta es la rejilla: se escribe en ella como en una hoja de cálculo y admite pegar "
-            "un bloque copiado de otra. Para el recorrido hemos cargado el ejemplo del Anexo B.1 "
+            "un bloque copiado de otra. Con «Importar archivo» se carga un CSV, TSV o XLSX, "
+            "después de revisar su vista previa. Para el recorrido hemos cargado el ejemplo del Anexo B.1 "
             "de la especificación: 24 estudiantes con su puntaje y su facultad. Con «Cargar un "
             "ejemplo» puede volver a él cuando quiera."
         ),

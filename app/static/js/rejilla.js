@@ -24,7 +24,7 @@
     pegado: "/fragmentos/rejilla/pegado",
   };
   const PREFIJO = "/fragmentos/rejilla";
-  const RESPUESTAS_CON_HTML = [409, 422, 503];
+  const RESPUESTAS_CON_HTML = [409, 413, 415, 422, 503];
 
   let activo = null;
   let resguardo = null;
