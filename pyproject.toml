@@ -1,0 +1,193 @@
+# Calculadora Estadística UDA
+# Las versiones se fijan de forma exacta (RES-08 de la ERS). Cambiar cualquiera
+# de las dependencias numéricas obliga a reejecutar la batería de validación
+# completa del apartado 7.3, porque puede alterar el último dígito significativo.
+
+[build-system]
+requires = ["hatchling==1.28.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ce-uda"
+version = "0.1.0"
+description = "Calculadora Estadística UDA — motor de cálculo determinista y aplicación web"
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [{ name = "Universidad del Azuay" }]
+keywords = ["estadistica", "descriptiva", "muestreo", "uda"]
+classifiers = [
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering :: Mathematics",
+  "Private :: Do Not Upload",
+]
+
+# Dependencias del núcleo de cálculo, y solo esas.
+# Instalar el proyecto sin extras deja `core` plenamente utilizable (PR-6, RES-07).
+dependencies = [
+  "numpy==2.4.6",
+  "scipy==1.17.1",
+]
+
+[project.optional-dependencies]
+# Capa web. El paquete `core` nunca importa nada de aquí; hay una prueba que lo verifica.
+app = [
+  "fastapi==0.141.1",
+  "uvicorn[standard]==0.52.4",
+  "jinja2==3.1.6",
+  "python-multipart==0.0.32",
+  "pydantic==2.13.5",
+  "pydantic-settings==2.15.0",
+  "pymongo==4.18.1",
+  "structlog==26.1.0",
+  "plotly==7.0.0",
+  "kaleido==1.4.0",
+  # Las fórmulas del panel de explicación, de LaTeX a MathML en el servidor (E-22).
+  "latex2mathml==3.81.1",
+  "openpyxl==3.1.5",
+  "reportlab==5.0.1",
+]
+
+[dependency-groups]
+dev = [
+  "pytest==9.1.1",
+  "pytest-cov==7.1.0",
+  "pytest-asyncio==1.4.0",
+  "hypothesis==6.168.0",
+  "httpx2==2.12.0",
+  "ruff==0.16.7",
+  "mypy==2.3.1",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["core", "app"]
+
+# ─────────────────────────── formato y análisis estático ───────────────────────────
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["core", "app", "tests"]
+
+[tool.ruff.lint]
+select = [
+  "E", "W",    # pycodestyle
+  "F",         # pyflakes
+  "I",         # isort
+  "N",         # pep8-naming
+  "UP",        # pyupgrade
+  "B",         # flake8-bugbear
+  "C4",        # comprehensions
+  "SIM",       # simplify
+  "PTH",       # usar pathlib
+  "RUF",
+]
+ignore = [
+  "E501",      # la longitud la controla el formateador
+]
+# Los textos de cara al usuario usan notación matemática: el signo menos y el
+# de multiplicación tipográficos, igual que la ERS («n − 1», «1.5 × RIC»), y las
+# letras griegas habituales en estadística. No son homóglifos accidentales, así
+# que se declaran permitidos en lugar de apagar la regla.
+allowed-confusables = ["−", "×", "σ", "μ", "α"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["core", "app"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.ruff.format]
+quote-style = "double"
+docstring-code-format = true
+
+# ─────────────────────────── tipos ───────────────────────────
+
+[tool.mypy]
+python_version = "3.12"
+files = ["core", "app", "tests"]
+# Los scripts de operación no son un paquete, pero sus pruebas los importan (E-27): así se
+# comprueban sus tipos al comprobar las pruebas.
+mypy_path = "scripts"
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+no_implicit_optional = true
+show_error_codes = true
+# Sin el complemento de pydantic, mypy no sabe que los modelos con alias se
+# construyen por el nombre del campo ni que la configuración se lee del entorno.
+plugins = ["pydantic.mypy"]
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+# El núcleo de cálculo se comprueba en modo estricto: es la parte cuyo fallo
+# no admite corrección cosmética posterior.
+[[tool.mypy.overrides]]
+module = "core.*"
+strict = true
+disallow_any_explicit = false
+
+# SciPy no publica anotaciones de tipos. Hoy solo lo importan las pruebas, como
+# referencia independiente: el cálculo de z (tests/unit/test_sampling.py) y la
+# batería de validación numérica (tests/validation).
+[[tool.mypy.overrides]]
+module = ["scipy", "scipy.*"]
+ignore_missing_imports = true
+
+# openpyxl tampoco publica anotaciones. Lo usan la importación de XLSX
+# (app/services/importing.py) y la exportación (app/services/export_xlsx.py), que no dejan
+# salir ningún objeto suyo. Tampoco reportlab, que escribe el PDF (app/services/export_pdf.py).
+[[tool.mypy.overrides]]
+module = ["openpyxl", "openpyxl.*", "reportlab", "reportlab.*"]
+ignore_missing_imports = true
+
+# Plotly tampoco publica anotaciones. Lo importan las pruebas, para validar cada figura
+# con el propio Plotly (tests/unit/test_graficos.py): la aplicación escribe la
+# especificación como datos. Kaleido, que dibuja sus imágenes (E-21), tampoco las publica;
+# solo lo usa app/services/chart_images.py, que no deja salir ningún objeto suyo.
+[[tool.mypy.overrides]]
+module = ["plotly", "plotly.*", "kaleido"]
+ignore_missing_imports = true
+
+# ─────────────────────────── pruebas ───────────────────────────
+
+[tool.pytest.ini_options]
+minversion = "9.0"
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --strict-config"
+# Pruebas asíncronas (repositorios de MongoDB): cada prueba con su propio bucle de eventos.
+asyncio_mode = "strict"
+asyncio_default_fixture_loop_scope = "function"
+asyncio_default_test_loop_scope = "function"
+markers = [
+  "validation: contraste numérico contra referencias externas (NIST StRD, SciPy, Anexo B)",
+  "integration: requiere servicios externos: un MongoDB efímero en Docker (tests/conftest.py)",
+  "slow: tarda más de unos segundos",
+]
+filterwarnings = [
+  "error",
+  # starlette 1.6.0 importa en su cliente de pruebas un alias que anyio 4.15 declara
+  # obsoleto. El aviso nace en el código de Starlette, no en el del proyecto; se
+  # ignora solo ese mensaje y solo desde ese módulo. Quitarlo al actualizar Starlette.
+  "ignore:The anyio.abc.BlockingPortal alias is deprecated:DeprecationWarning:starlette.testclient",
+  # Los avisos de openpyxl sobre lo que no admite de un libro (estilos, extensiones,
+  # dibujos) se ignoran también en producción: la configuración del registro los
+  # filtra porque alguno lleva datos de una celda (tests/unit/test_registro.py).
+  "ignore::UserWarning:openpyxl",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["core", "app"]
+omit = ["*/__init__.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_lines = [
+  "pragma: no cover",
+  "if TYPE_CHECKING:",
+  "raise NotImplementedError",
+]

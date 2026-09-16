@@ -1,0 +1,38 @@
+{# Respuesta de las rutas de la rejilla: el contenido principal y, fuera de banda, lo demás que cambia. #}
+{% if completa %}
+{% include "fragmentos/rejilla.html" %}
+{% endif %}
+{% if panel is not none or orden is not none or panel_principal %}
+{% include "fragmentos/rejilla_panel.html" %}
+{% endif %}
+{% if estado %}
+{% with oob = true %}{% include "fragmentos/rejilla_estado.html" %}{% endwith %}
+{% endif %}
+{% if celdas or cabeceras or titulo %}
+{# Las celdas y cabeceras viajan dentro de una tabla, para que el navegador las lea como tales. #}
+<table class="rejilla__fuera-de-banda" hidden>
+  {% if titulo %}
+  {% with oob = true %}{% include "fragmentos/rejilla_titulo.html" %}{% endwith %}
+  {% endif %}
+  <thead>
+    <tr>
+      {% for columna in cabeceras %}
+      {% with oob = true %}{% include "fragmentos/rejilla_cabecera.html" %}{% endwith %}
+      {% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      {% for celda in celdas %}
+      {% with oob = true %}{% include "fragmentos/rejilla_celda.html" %}{% endwith %}
+      {% endfor %}
+    </tr>
+  </tbody>
+</table>
+{% endif %}
+{% if vaciar_panel %}
+<div class="rejilla__panel" id="rejilla-panel" hx-swap-oob="true"></div>
+{% endif %}
+{% if con_mensaje %}
+<p id="rejilla-mensaje" hx-swap-oob="innerHTML">{% if mensaje %}<span class="aviso-estado{% if mensaje_error %} aviso-estado--error{% endif %}">{{ mensaje }}</span>{% endif %}</p>
+{% endif %}

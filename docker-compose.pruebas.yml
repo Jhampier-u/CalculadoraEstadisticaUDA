@@ -1,0 +1,37 @@
+# Entorno de pruebas (E-26, Tabla 26): «base de datos efímera que se recrea en cada
+# ejecución. Semillas fijas. Sin acceso a la red externa».
+#
+#   docker compose -f docker-compose.yml -f docker-compose.pruebas.yml up -d
+#
+# La imagen es la misma que en producción. Lo que cambia:
+#
+#   - la base de datos vive en memoria, así que cada arranque empieza vacío y nada de lo
+#     que se escriba sobrevive a la parada;
+#   - ninguna red sale al exterior, ni siquiera la del proxy: nada de lo que se ejecute
+#     aquí puede hablar con un servidor de correo ni con ningún servicio de fuera;
+#   - el proxy no se levanta, porque no hay nada que publicar.
+#
+# La batería de validación y las pruebas de integración del repositorio no se ejecutan
+# dentro de esta imagen: no lleva el marco de pruebas, que es una herramienta de desarrollo
+# y RNF-POR-03 la deja fuera. Se ejecutan desde la máquina de desarrollo, que levanta su
+# propio MongoDB efímero (tests/conftest.py).
+
+services:
+  proxy:
+    profiles: ["sin-usar"]
+
+  app:
+    environment:
+      CE_ENTORNO: pruebas
+      CE_URL_BASE: http://app:8000
+      CE_REGISTRO_ACTIVO: "false"
+      CE_SMTP_URL: ""
+
+  mongo:
+    volumes:
+      - type: tmpfs
+        target: /data/db
+
+networks:
+  borde:
+    internal: true

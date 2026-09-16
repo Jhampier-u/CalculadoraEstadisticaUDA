@@ -1,0 +1,39 @@
+# entornos
+.venv/
+venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# herramientas
+.pytest_cache/
+.hypothesis/
+.ruff_cache/
+.mypy_cache/
+.cobertura/
+.coverage
+.coverage.*
+htmlcov/
+
+# configuración local: nunca se versiona (RNF-BDD-05, RNF-POR-02)
+.env
+*.env
+!.env.example
+
+# datos de usuario: no deben acabar nunca en el repositorio (RNF-PRI-01)
+/datos/
+*.xlsx
+*.csv
+!tests/**/*.csv
+!tests/**/*.xlsx
+
+# sistema y editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

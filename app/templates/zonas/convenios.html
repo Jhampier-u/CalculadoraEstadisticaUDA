@@ -1,0 +1,55 @@
+{# Zona E: panel de convenios, colapsado, con el convenio vigente siempre a la vista (RF-IUS-03). Un convenio nuevo y válido pasa a ser el vigente y lanza «convenios-cambiados» (E-19, E-20). #}
+<section class="zona zona--convenios" id="zona-convenios" aria-labelledby="convenios-titulo">
+  <h2 class="zona__titulo" id="convenios-titulo">{{ t('convenios') }}</h2>
+  <p class="convenio">
+    <span class="visualmente-oculto">{{ t('convenio_vigente') }}: </span>
+    <span class="convenio__resumen" id="convenio-resumen" aria-live="polite">{% include "fragmentos/convenio_resumen.html" %}</span>
+  </p>
+  {% include "fragmentos/convenio_vigente.html" %}
+  <details class="desplegable">
+    <summary class="desplegable__resumen">{{ t('ajustar_convenios') }}</summary>
+    <form class="convenios" id="convenios-formulario" hx-get="/fragmentos/convenio" hx-trigger="change" hx-target="#convenio-resumen">
+      {% for grupo in convenios %}
+      <fieldset class="grupo">
+        <legend class="grupo__leyenda">{{ grupo.legend }}</legend>
+        <div class="grupo__opciones">
+          {% for opcion in grupo.choices %}
+          <div class="opcion">
+            <input class="opcion__control" type="radio" id="{{ grupo.name }}-{{ opcion.value }}" name="{{ grupo.name }}" value="{{ opcion.value }}"{% if opcion.checked %} checked{% endif %}>
+            <label class="opcion__etiqueta" for="{{ grupo.name }}-{{ opcion.value }}">{{ opcion.label }}</label>
+          </div>
+          {% endfor %}
+        </div>
+      </fieldset>
+      {% if grupo.name == 'reglaIntervalos' %}
+      {# Solo se ve con la regla manual elegida (Tabla 17): lo que la fija, como en «intervalos» de la interfaz. #}
+      <fieldset class="grupo intervalos-manuales" id="intervalos-manuales" aria-describedby="intervalos-manuales-ayuda">
+        <legend class="grupo__leyenda">{{ t('intervalos_manuales') }}</legend>
+        <p class="grupo__ayuda" id="intervalos-manuales-ayuda">{{ t('intervalos_manuales_ayuda') }}</p>
+        <div class="campo">
+          <label class="campo__etiqueta" for="numeroClases">{{ t('intervalos_numero_clases') }}</label>
+          <input class="campo__control" id="numeroClases" name="numeroClases" inputmode="numeric" autocomplete="off">
+        </div>
+        <div class="campo">
+          <label class="campo__etiqueta" for="amplitud">{{ t('intervalos_amplitud') }}</label>
+          <input class="campo__control" id="amplitud" name="amplitud" inputmode="decimal" autocomplete="off">
+        </div>
+        <div class="campo">
+          <label class="campo__etiqueta" for="limiteInferior">{{ t('intervalos_limite_inferior') }}</label>
+          <input class="campo__control" id="limiteInferior" name="limiteInferior" inputmode="decimal" autocomplete="off">
+        </div>
+        <p class="campo__aviso" id="convenio-aviso" role="status"></p>
+      </fieldset>
+      {% endif %}
+      {% endfor %}
+      <div class="campo">
+        <label class="grupo__leyenda" for="decimales">{{ t('decimales') }}</label>
+        <select class="campo__control" id="decimales" name="decimales">
+          {% for opcion in decimales %}
+          <option value="{{ opcion.value }}"{% if opcion.checked %} selected{% endif %}>{{ opcion.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </form>
+  </details>
+</section>

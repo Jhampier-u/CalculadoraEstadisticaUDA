@@ -1,0 +1,28 @@
+{# El glosario (E-24, RF-TUT-03): página propia, consultable y buscable, que se abre sin perder el trabajo en curso porque la cabecera la abre en otra pestaña (RF-TUT-06). #}
+{% extends "base.html" %}
+{% block cuerpo %}
+<a class="salto" href="#glosario-lista">{{ t('glosario_saltar') }}</a>
+<header class="cabecera" id="zona-cabecera" aria-label="{{ t('titulo') }}">
+  <div class="cabecera__marca">
+    <img class="cabecera__icono" src="/static/img/icono.svg" alt="" width="32" height="32">
+    <div class="cabecera__nombre">
+      <h1 class="cabecera__titulo">{{ t('glosario_titulo') }}</h1>
+      <p class="cabecera__institucion">{{ t('institucion') }}</p>
+    </div>
+  </div>
+  <p class="cabecera__sesion"><a class="enlace-boton" href="/">{{ t('glosario_volver') }}</a></p>
+</header>
+<main class="glosario">
+  <form class="glosario__busqueda" role="search" hx-get="/glosario" hx-target="#glosario-lista" hx-swap="innerHTML" hx-trigger="input changed delay:300ms from:find input, submit">
+    <div class="campo">
+      <label class="campo__etiqueta" for="buscar">{{ t('glosario_buscar') }}</label>
+      <input class="campo__control" id="buscar" name="buscar" type="search" value="{{ buscado }}" autocomplete="off" aria-describedby="glosario-ayuda">
+    </div>
+    <p class="campo__ayuda" id="glosario-ayuda">{{ t('glosario_buscar_ayuda') }}</p>
+    <button class="boton" type="submit">{{ t('glosario_buscar') }}</button>
+  </form>
+  <div class="glosario__lista" id="glosario-lista">
+    {% include "fragmentos/glosario_lista.html" %}
+  </div>
+</main>
+{% endblock %}

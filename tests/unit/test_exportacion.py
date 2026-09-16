@@ -1,0 +1,647 @@
+"""Exportación a PDF, XLSX, PNG y SVG (E-23, RF-OUT-01 a RF-OUT-07, RF-EXP-07, RF-IMP-11).
+
+Una exportación no vuelve a calcular nada: imprime lo que la pantalla muestra. De ahí que lo
+que se comprueba aquí sea, sobre todo, que lo escrito en el documento es exactamente lo que
+lleva la tarjeta del lienzo (RF-OUT-05), y que el documento dice de dónde sale (RF-OUT-04).
+
+- **El PDF** abre con una portada con la fecha y la hora, resume los datos de origen y los
+  convenios aplicados, y sigue con las tablas de resultados y los gráficos (RF-OUT-01). Las
+  explicaciones solo van si se piden (RF-EXP-07). Lo genera reportlab, en el propio proceso:
+  no hay ofimática en el servidor, y ninguna prueba deja que se lance un proceso externo.
+- **El XLSX** lleva una hoja para los datos, otra para los estadísticos, una por cada tabla de
+  frecuencias y otra para los metadatos (RF-OUT-02). Ningún texto que empiece por ``=``, ``+``,
+  ``-`` o ``@`` se escribe como fórmula (RF-IMP-11), y el texto llega intacto: neutralizarlo no
+  puede cambiar lo que se exporta.
+- **Las imágenes** salen de la misma especificación de figura que la pantalla (E-21) y declaran
+  dentro su procedencia (RF-OUT-04).
+
+Escritas antes que la implementación.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import io
+import re
+import struct
+import subprocess
+import zlib
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from openpyxl import load_workbook
+from reportlab.pdfbase.ttfonts import TTFont
+
+from app.resources import text
+from app.schemas.analyses import Analysis, AnalysisRequest, MeasureComputed
+from app.schemas.common import CalculationOptions
+from app.schemas.sampling import SampleSizeRequest
+from app.services.analyses import build_analysis, compute_variables
+from app.services.canvas import (
+    CardView,
+    FigureSettings,
+    Recipe,
+    build_card,
+    build_chart_card,
+    card_from_analysis,
+)
+from app.services.chart_images import png_with_text, svg_with_metadata
+from app.services.conventions import Conventions
+from app.services.export_pdf import PDF_FONTS, build_pdf
+from app.services.export_xlsx import build_xlsx
+from app.services.exports import (
+    CardExport,
+    ExportDocument,
+    SamplingView,
+    SourceView,
+    export_identifier,
+    sampling_view,
+)
+from app.services.sampling import sampling_result
+from core.catalog import measure_info
+from core.models import CalcOptions
+from core.scales import TypedVariable, type_variable
+from core.version import ENGINE_VERSION
+from pdf_texto import caracteres_sin_glifo, fuentes, imagenes, texto
+
+B1_PUNTAJE = (62, 71, 68, 85, 74, 79, 91, 68, 32, 77, 83, 68, 90, 72, 64, 88, 76, 81, 70, 95, 59, 73, 86, 67)  # fmt: skip
+B1_FACULTAD = (
+    "Administración", "Medicina", "Filosofía", "Administración", "Ciencia y Tecnología",
+    "Diseño", "Administración", "Filosofía", "Medicina", "Administración", "Filosofía",
+    "Ciencia y Tecnología", "Administración", "Diseño", "Filosofía", "Administración",
+    "Ciencia y Tecnología", "Medicina", "Administración", "Filosofía", "Ciencia y Tecnología",
+    "Administración", "Filosofía", "Ciencia y Tecnología",
+)  # fmt: skip
+
+CONJUNTO = "6650a1b2c3d4e5f6a7b8c9d0"
+GENERADO = datetime(2026, 9, 15, 19, 30, tzinfo=UTC)
+MEDIDAS = ("media", "mediana", "moda", "varianza", "desv_tipica", "minimo", "maximo", "rango", "q1", "q2", "q3", "tabla_frecuencias")  # fmt: skip
+
+TIPIFICADAS: Mapping[str, TypedVariable] = {
+    "Puntaje": type_variable("Puntaje", tuple(float(v) for v in B1_PUNTAJE)),
+    "Facultad": type_variable("Facultad", B1_FACULTAD),
+}
+
+
+# ─────────────────────────────── el material ───────────────────────────────
+
+
+def _analisis(variables: tuple[str, ...], medidas: tuple[str, ...]) -> Analysis:
+    peticion = AnalysisRequest.model_validate(
+        {"conjuntoId": CONJUNTO, "variables": list(variables), "medidas": list(medidas)}
+    )
+    calculadas = compute_variables(peticion, TIPIFICADAS, request_id="prueba")
+    return build_analysis(
+        peticion, calculadas, analysis_id="6650a1b2c3d4e5f6a7b8ca01", created_at=GENERADO
+    )
+
+
+def _png(tono: int = 255) -> bytes:
+    """Un PNG de 2 × 2 píxeles, suficiente para que el PDF lo incruste.
+
+    ``tono`` cambia su contenido: el generador de PDF incrusta una sola vez dos imágenes
+    iguales, así que dos figuras distintas necesitan dos imágenes distintas.
+    """
+
+    def bloque(clase: bytes, datos: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(datos))
+            + clase
+            + datos
+            + struct.pack(">I", zlib.crc32(clase + datos))
+        )
+
+    cabecera = struct.pack(">IIBBBBB", 2, 2, 8, 2, 0, 0, 0)
+    fila = bytes([0, tono, 0, 0, tono, 0, 0])
+    pixeles = zlib.compress(fila + fila)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + bloque(b"IHDR", cabecera)
+        + bloque(b"IDAT", pixeles)
+        + bloque(b"IEND", b"")
+    )
+
+
+def _origen(filas: tuple[tuple[Any, ...], ...] = ()) -> SourceView:
+    return SourceView(
+        name="Anexo B.1",
+        origin=text("exportacion", "origen_manual"),
+        row_count=len(filas) or len(B1_PUNTAJE),
+        variables=(
+            ("Puntaje", text("pantalla", "escala_metrica")),
+            ("Facultad", text("pantalla", "escala_nominal")),
+        ),
+        columns=("Puntaje", "Facultad"),
+        rows=filas or tuple((p, f) for p, f in zip(B1_PUNTAJE, B1_FACULTAD, strict=True)),
+    )
+
+
+def _tarjeta(
+    analisis: Analysis, imagenes_figuras: Mapping[tuple[str, str], bytes] = {}
+) -> CardExport:
+    return CardExport(
+        view=card_from_analysis(analisis, number=1, labels={}),
+        analysis=analisis,
+        images=imagenes_figuras,
+    )
+
+
+def _documento(
+    tarjetas: tuple[CardExport, ...] = (),
+    *,
+    explicaciones: bool = False,
+    origenes: tuple[SourceView, ...] | None = None,
+) -> ExportDocument:
+    return ExportDocument(
+        generated_at=GENERADO,
+        cards=tarjetas,
+        sources=_origen_por_defecto() if origenes is None else origenes,
+        convention=CalcOptions().describe(),
+        decimals=CalcOptions().decimals,
+        explanations=explicaciones,
+    )
+
+
+def _origen_por_defecto() -> tuple[SourceView, ...]:
+    return (_origen(),)
+
+
+@pytest.fixture(scope="module")
+def puntaje() -> Analysis:
+    return _analisis(("Puntaje",), MEDIDAS)
+
+
+@pytest.fixture(scope="module")
+def documento(puntaje: Analysis) -> ExportDocument:
+    return _documento((_tarjeta(puntaje),))
+
+
+@pytest.fixture(scope="module")
+def pdf(documento: ExportDocument) -> bytes:
+    return build_pdf(documento)
+
+
+@pytest.fixture(scope="module")
+def libro(documento: ExportDocument) -> Any:
+    return load_workbook(io.BytesIO(build_xlsx(documento)))
+
+
+def _llano(escrito: str) -> str:
+    """El texto de un PDF con los espacios normalizados: reportlab parte los párrafos en
+    renglones, y un valor puede quedar al final de uno."""
+    return re.sub(r"\s+", " ", escrito)
+
+
+def _mostrado(tarjeta: CardView) -> list[str]:
+    """Todo lo que la tarjeta muestra como valor, en el orden en que lo muestra."""
+    valores: list[str] = []
+    for bloque in tarjeta.blocks:
+        valores += [fila.value for fila in bloque.measures if fila.value is not None]
+        for tabla in bloque.tables:
+            for fila in tabla.rows:
+                valores += [
+                    fila.label,
+                    *([fila.midpoint] if fila.midpoint is not None else []),
+                    str(fila.absolute),
+                    fila.relative,
+                    str(fila.cumulative_absolute),
+                    fila.cumulative_relative,
+                ]
+    return valores
+
+
+# ─────────────────────────────── lo común a toda exportación ───────────────────────────────
+
+
+def test_toda_exportacion_lleva_fecha_version_e_identificador(documento: ExportDocument) -> None:
+    """RF-OUT-04."""
+    filas = dict(documento.metadata)
+    assert filas[text("exportacion", "metadato_generado")] == documento.generated_on
+    assert filas[text("exportacion", "metadato_motor")] == ENGINE_VERSION
+    assert filas[text("exportacion", "metadato_analisis")] == "6650a1b2c3d4e5f6a7b8ca01"
+    assert filas[text("exportacion", "metadato_identificador")] == documento.identifier
+
+
+def test_el_identificador_se_deriva_del_contenido(puntaje: Analysis) -> None:
+    """Como el del análisis (RF-API-04): la misma exportación se nombra siempre igual."""
+    uno = _documento((_tarjeta(puntaje),))
+    otro = _documento((_tarjeta(puntaje),))
+    con_explicaciones = _documento((_tarjeta(puntaje),), explicaciones=True)
+    assert uno.identifier == otro.identifier
+    assert uno.identifier != con_explicaciones.identifier
+    assert re.fullmatch(r"[0-9a-f]{16}", uno.identifier)
+
+
+def test_el_identificador_no_depende_de_la_hora_de_generacion(puntaje: Analysis) -> None:
+    tarde = ExportDocument(
+        generated_at=datetime(2027, 1, 1, tzinfo=UTC),
+        cards=(_tarjeta(puntaje),),
+        sources=_origen_por_defecto(),
+        convention=CalcOptions().describe(),
+        decimals=3,
+        explanations=False,
+    )
+    assert tarde.identifier == _documento((_tarjeta(puntaje),)).identifier
+    assert export_identifier(tarde) == tarde.identifier
+
+
+# ─────────────────────────────── el PDF ───────────────────────────────
+
+
+def test_el_pdf_abre_con_una_portada_con_la_fecha_y_la_hora(
+    pdf: bytes, documento: ExportDocument
+) -> None:
+    """RF-OUT-01, RF-OUT-04."""
+    assert pdf.startswith(b"%PDF-")
+    portada = texto(pdf)
+    assert text("exportacion", "titulo") in portada
+    assert documento.generated_on in portada
+    assert ENGINE_VERSION in portada
+
+
+def test_la_portada_resume_los_datos_de_origen(pdf: bytes) -> None:
+    """RF-OUT-01: de dónde salen las cifras, sin volcar el conjunto entero."""
+    portada = texto(pdf)
+    assert "Anexo B.1" in portada
+    assert text("exportacion", "origen_manual") in portada
+    for variable, escala in _origen().variables:
+        assert variable in portada
+        assert escala in portada
+    assert str(len(B1_PUNTAJE)) in portada
+
+
+def test_la_portada_dice_los_convenios_aplicados(pdf: bytes) -> None:
+    """RF-OUT-01, RF-CAL-05: el mismo resumen que muestra la zona E."""
+    assert CalcOptions().describe() in texto(pdf)
+
+
+def test_el_pdf_lleva_las_tablas_de_resultados_con_las_cifras_de_la_pantalla(
+    pdf: bytes, documento: ExportDocument
+) -> None:
+    """RF-OUT-01, RF-OUT-05: valor a valor, lo que muestra la tarjeta."""
+    escrito = texto(pdf)
+    (tarjeta,) = documento.cards
+    for bloque in tarjeta.view.blocks:
+        for fila in bloque.measures:
+            assert fila.label in escrito, fila.label
+            assert fila.value is not None and fila.value in escrito, fila.label
+    assert [valor for valor in _mostrado(tarjeta.view) if valor not in escrito] == []
+
+
+def test_las_explicaciones_solo_van_en_el_pdf_si_se_piden(puntaje: Analysis) -> None:
+    """RF-EXP-07."""
+    primero = puntaje.variables[0].results[0]
+    assert isinstance(primero, MeasureComputed)
+    sustitucion = _llano(primero.explanation.substitution)
+    sin = _llano(texto(build_pdf(_documento((_tarjeta(puntaje),)))))
+    con = _llano(texto(build_pdf(_documento((_tarjeta(puntaje),), explicaciones=True))))
+    assert sustitucion not in sin
+    assert sustitucion in con
+    assert text("exportacion", "explicacion_titulo") in con
+
+
+def test_el_pdf_lleva_cada_grafico_como_imagen(puntaje: Analysis) -> None:
+    """RF-OUT-01: los gráficos van dentro del documento, no solo sus datos."""
+    vista = _tarjeta_de_graficos(("histograma", "caja"))
+    con_imagenes = CardExport(
+        view=vista,
+        images={("Puntaje", "histograma"): _png(), ("Puntaje", "caja"): _png(tono=64)},
+    )
+    assert len(vista.figures) == 2
+    assert len(imagenes(build_pdf(_documento((con_imagenes,))))) == 2
+    assert imagenes(build_pdf(_documento((CardExport(view=vista),)))) == []
+    assert imagenes(build_pdf(_documento((_tarjeta(puntaje),)))) == []
+
+
+def test_ningun_caracter_del_pdf_se_queda_sin_glifo(pdf: bytes, puntaje: Analysis) -> None:
+    """Un carácter que la fuente no sabe dibujar sale como un hueco: no puede haber ninguno."""
+    cobertura = {
+        nombre: frozenset(chr(c) for c in TTFont(nombre, str(ruta)).face.charToGlyph)
+        for nombre, ruta in PDF_FONTS.items()
+    }
+    con_explicaciones = build_pdf(_documento((_tarjeta(puntaje),), explicaciones=True))
+    for documento in (pdf, con_explicaciones):
+        assert caracteres_sin_glifo(documento, cobertura) <= {" "}
+    assert set(PDF_FONTS) <= fuentes(pdf)
+
+
+def test_generar_el_pdf_no_lanza_ningun_proceso_externo(
+    documento: ExportDocument, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """«La generación de PDF no debe requerir ofimática instalada en el servidor»."""
+
+    def prohibido(*argumentos: object, **opciones: object) -> None:
+        raise AssertionError("la exportación no puede lanzar un proceso")
+
+    monkeypatch.setattr(subprocess, "run", prohibido)
+    monkeypatch.setattr(subprocess, "Popen", prohibido)
+    monkeypatch.setattr(subprocess, "check_output", prohibido)
+    assert build_pdf(documento).startswith(b"%PDF-")
+
+
+def test_el_mismo_documento_da_el_mismo_pdf(documento: ExportDocument) -> None:
+    """RF-API-04: lo único que cambia entre dos exportaciones es lo que se le diga."""
+    assert build_pdf(documento) == build_pdf(documento)
+
+
+# ─────────────────────────────── el XLSX ───────────────────────────────
+
+
+def test_el_libro_tiene_las_hojas_que_pide_la_especificacion(libro: Any) -> None:
+    """RF-OUT-02: datos, estadísticos, una por tabla de frecuencias y metadatos."""
+    hojas = libro.sheetnames
+    assert hojas[0] == text("exportacion", "hoja_datos")
+    assert text("exportacion", "hoja_estadisticos") in hojas
+    assert hojas[-1] == text("exportacion", "hoja_metadatos")
+    frecuencias = [h for h in hojas if h.startswith(text("exportacion", "hoja_frecuencias"))]
+    assert len(frecuencias) == 1
+
+
+def test_la_hoja_de_datos_lleva_el_conjunto_de_origen(libro: Any) -> None:
+    hoja = libro[text("exportacion", "hoja_datos")]
+    filas = list(hoja.iter_rows(values_only=True))
+    assert filas[0] == ("Puntaje", "Facultad")
+    assert filas[1] == (B1_PUNTAJE[0], B1_FACULTAD[0])
+    assert len(filas) == len(B1_PUNTAJE) + 1
+
+
+def test_la_hoja_de_estadisticos_lleva_el_valor_presentado_y_el_exacto(
+    libro: Any, documento: ExportDocument
+) -> None:
+    """RF-OUT-05 con RF-CAL-11: se exporta lo que se ve, y al lado el valor sin redondear."""
+    hoja = libro[text("exportacion", "hoja_estadisticos")]
+    filas = list(hoja.iter_rows(values_only=True))
+    cabecera = filas[0]
+    assert cabecera == (
+        text("exportacion", "columna_variable"),
+        text("exportacion", "columna_medida"),
+        text("exportacion", "columna_valor"),
+        text("exportacion", "columna_valor_exacto"),
+    )
+    (tarjeta,) = documento.cards
+    esperadas = [
+        (bloque.name, fila.label, fila.value)
+        for bloque in tarjeta.view.blocks
+        for fila in bloque.measures
+        if fila.value is not None
+    ]
+    assert [fila[:3] for fila in filas[1:]] == esperadas
+    (media,) = [fila for fila in filas[1:] if fila[1] == measure_info("media").label]
+    assert media[2] == "74.125"
+    assert media[3] == pytest.approx(74.125)
+
+
+def test_la_hoja_de_frecuencias_reproduce_la_tabla_de_la_pantalla(
+    libro: Any, documento: ExportDocument
+) -> None:
+    """RF-OUT-05: las mismas clases, las mismas frecuencias y los mismos textos."""
+    (tarjeta,) = documento.cards
+    (tabla,) = tarjeta.view.blocks[0].tables
+    hoja = next(
+        h for h in libro.sheetnames if h.startswith(text("exportacion", "hoja_frecuencias"))
+    )
+    filas = list(libro[hoja].iter_rows(values_only=True))
+    assert len(filas) == len(tabla.rows) + 2  # cabecera y total
+    for escrita, mostrada in zip(filas[1:-1], tabla.rows, strict=True):
+        assert escrita == (
+            mostrada.label,
+            mostrada.midpoint,
+            mostrada.absolute,
+            mostrada.relative,
+            mostrada.cumulative_absolute,
+            mostrada.cumulative_relative,
+        )
+    assert filas[-1][2] == tabla.total_absolute
+    assert filas[-1][3] == tabla.total_relative
+
+
+def test_la_hoja_de_metadatos_dice_de_donde_sale_el_libro(
+    libro: Any, documento: ExportDocument
+) -> None:
+    """RF-OUT-04."""
+    hoja = libro[text("exportacion", "hoja_metadatos")]
+    escritas = {fila[0]: fila[1] for fila in hoja.iter_rows(values_only=True)}
+    for clave, valor in documento.metadata:
+        assert escritas[clave] == valor
+
+
+@pytest.mark.parametrize(
+    "peligroso", ["=1+1", "+34", "-SUM(A1)", "@SUM(A1)", '=HYPERLINK("http://x")']
+)
+def test_un_texto_que_empieza_por_un_signo_no_se_escribe_como_formula(peligroso: str) -> None:
+    """RF-IMP-11 (OWASP): ni fórmula, ni texto alterado."""
+    filas = tuple((valor, 1.0) for valor in (peligroso,))
+    origen = SourceView(
+        name="Conjunto",
+        origin=text("exportacion", "origen_manual"),
+        row_count=1,
+        variables=((peligroso, text("pantalla", "escala_nominal")),),
+        columns=(peligroso, "Otra"),
+        rows=filas,
+    )
+    libro = load_workbook(io.BytesIO(build_xlsx(_documento(origenes=(origen,)))))
+    hoja = libro[text("exportacion", "hoja_datos")]
+    for celda in (hoja["A1"], hoja["A2"]):
+        assert celda.value == peligroso
+        assert celda.data_type == "s"
+        assert celda.quotePrefix is True
+
+
+def test_los_numeros_del_conjunto_siguen_siendo_numeros(libro: Any) -> None:
+    """Neutralizar los textos no puede convertir el conjunto en un libro de textos."""
+    hoja = libro[text("exportacion", "hoja_datos")]
+    assert hoja["A2"].data_type == "n"
+    assert hoja["B2"].data_type == "s"
+    assert hoja["B2"].quotePrefix in (None, False)
+
+
+def test_el_mismo_documento_da_el_mismo_libro(documento: ExportDocument) -> None:
+    assert build_xlsx(documento) == build_xlsx(documento)
+
+
+# ─────────────────────────────── las imágenes ───────────────────────────────
+
+
+def test_el_png_declara_dentro_su_procedencia(documento: ExportDocument) -> None:
+    """RF-OUT-04: la imagen también dice cuándo, con qué motor y de qué análisis sale."""
+    marcado = png_with_text(_png(), documento.metadata)
+    assert marcado.startswith(b"\x89PNG\r\n\x1a\n")
+    assert marcado.count(b"tEXt") == len(documento.metadata)
+    for clave, valor in documento.metadata:
+        assert clave.encode("latin-1") in marcado
+        assert valor.encode("latin-1") in marcado
+    # Los bloques de la imagen siguen ahí y en su orden.
+    assert marcado.index(b"IHDR") < marcado.index(b"tEXt") < marcado.index(b"IDAT")
+
+
+def test_el_svg_declara_dentro_su_procedencia(documento: ExportDocument) -> None:
+    marcado = svg_with_metadata(
+        b'<svg xmlns="http://www.w3.org/2000/svg"><g/></svg>', documento.metadata
+    )
+    escrito = marcado.decode("utf-8")
+    assert escrito.startswith("<svg")
+    assert "<metadata>" in escrito and "</metadata>" in escrito
+    for clave, valor in documento.metadata:
+        assert clave in escrito and valor in escrito
+    assert escrito.rstrip().endswith("</svg>")
+
+
+def test_una_figura_sin_svg_reconocible_no_se_toca() -> None:
+    assert svg_with_metadata(b"", (("a", "b"),)) == b""
+
+
+# ─────────────────────────────── el portapapeles ───────────────────────────────
+
+
+def test_copiar_una_tabla_ofrece_texto_y_tabla(raiz_repositorio: Path) -> None:
+    """RF-OUT-06: pegable en una hoja de cálculo (tabuladores) y en un procesador (tabla)."""
+    codigo = (raiz_repositorio / "app" / "static" / "js" / "portapapeles.js").read_text(
+        encoding="utf-8"
+    )
+    assert "text/plain" in codigo and "text/html" in codigo
+    assert "\\t" in codigo
+    assert "navigator.clipboard" in codigo
+    assert "instanceof Element" in codigo
+    # Nada se calcula en el navegador: solo se lee lo que ya está en la tabla.
+    assert not re.search(r"\b(parseFloat|Number|Math\.)", codigo)
+
+
+# ─────────────────────────────── las tarjetas de gráficos ───────────────────────────────
+
+
+def _tarjeta_de_graficos(
+    graficos: tuple[str, ...] = ("histograma",), ajustes: tuple[FigureSettings, ...] = ()
+) -> CardView:
+    receta = Recipe(
+        number=1,
+        module="graficos",
+        variables=("Puntaje",),
+        measures=(),
+        charts=graficos,
+        figures=ajustes,
+    )
+    return build_chart_card(
+        receta,
+        TIPIFICADAS,
+        dataset_id=CONJUNTO,
+        conventions=Conventions(options=CalculationOptions()),
+        labels={},
+        convention=CalcOptions().describe(),
+    )
+
+
+def test_una_tarjeta_de_graficos_se_exporta_con_su_tabla_de_datos() -> None:
+    """La tarjeta de gráficos no tiene análisis registrado: lo suyo son sus figuras (E-21)."""
+    tarjeta = _tarjeta_de_graficos()
+    (figura,) = tarjeta.figures
+    documento = _documento((CardExport(view=tarjeta),))
+    escrito = _llano(texto(build_pdf(documento)))
+    assert figura.error is None
+    assert figura.title in escrito
+    assert figura.table is not None
+    for fila in figura.table.rows:
+        assert fila.label in escrito
+
+
+def test_los_ajustes_de_una_figura_viajan_a_la_exportacion() -> None:
+    """RF-OUT-05: si la pantalla muestra un título propio, el documento lleva ese."""
+    ajustes = FigureSettings(variable="Puntaje", chart="histograma", title="Mi histograma")
+    tarjeta = _tarjeta_de_graficos(("histograma",), (ajustes,))
+    documento = _documento((CardExport(view=tarjeta),))
+    assert "Mi histograma" in _llano(texto(build_pdf(documento)))
+
+
+# ─────────────────────────────── lo que no sale como se esperaba ───────────────────────────────
+
+
+def test_un_grafico_que_no_se_ha_podido_dibujar_dice_por_que_en_el_documento() -> None:
+    """RF-GRA-02 en el documento: la figura no está, pero su motivo sí (CU-06 E1)."""
+    tarjeta = _tarjeta_de_graficos(("histograma",))
+    (figura,) = tarjeta.figures
+    fallida = dataclasses.replace(
+        figura, specification=None, table=None, explanation=None, error="La escala no lo admite."
+    )
+    vista = dataclasses.replace(tarjeta, figures=(fallida,))
+    escrito = _llano(texto(build_pdf(_documento((CardExport(view=vista),)))))
+    assert "La escala no lo admite." in escrito
+
+
+def test_una_tarjeta_sin_datos_o_fallida_lo_dice_en_el_documento() -> None:
+    """RNF-FIA-03: lo que no se ha podido calcular no desaparece en silencio."""
+    vacia = build_card(
+        Recipe(number=1, module="descriptivos", variables=("Puntaje",), measures=("media",)),
+        None,
+        labels={},
+        convention=CalcOptions().describe(),
+        without_data=True,
+        failure="No se ha podido calcular.",
+    )
+    escrito = _llano(texto(build_pdf(_documento((CardExport(view=vacia),)))))
+    assert "No se ha podido calcular." in escrito
+    assert text("pantalla", "tarjeta_sin_datos") in escrito
+
+
+def test_una_exportacion_sin_nada_lo_dice(documento: ExportDocument) -> None:
+    vacio = dataclasses.replace(documento, cards=(), sources=())
+    assert text("exportacion", "sin_resultados") in _llano(texto(build_pdf(vacio)))
+
+
+def test_una_medida_no_calculable_no_da_fila_de_estadistico_pero_sale_en_el_pdf() -> None:
+    """RF-CAL-12: la fila dice por qué, y la hoja de estadísticos solo lleva valores."""
+    analisis = _analisis(("Facultad",), ("media", "moda"))
+    tarjeta = _tarjeta(analisis)
+    (fila,) = [f for f in tarjeta.view.blocks[0].measures if f.value is None]
+    assert fila.reason is not None
+    libro = load_workbook(io.BytesIO(build_xlsx(_documento((tarjeta,)))))
+    hoja = libro[text("exportacion", "hoja_estadisticos")]
+    medidas = [f[1] for f in hoja.iter_rows(values_only=True)][1:]
+    assert fila.label not in medidas
+    assert fila.reason in _llano(texto(build_pdf(_documento((tarjeta,)))))
+
+
+# ─────────────────────────────── el muestreo ───────────────────────────────
+
+
+def _muestra(peticion: dict[str, Any]) -> SamplingView:
+    return sampling_view(sampling_result(SampleSizeRequest.model_validate(peticion)), decimals=3)
+
+
+def test_el_margen_de_error_se_exporta_con_su_caso_y_su_tamano() -> None:
+    """Caso M-5 de la Tabla 19."""
+    vista = _muestra(
+        {
+            "calculo": "margen_error",
+            "parametro": "proporcion",
+            "nivelConfianza": 0.95,
+            "tamanoMuestra": 384,
+        }
+    )
+    filas = dict(vista.rows)
+    assert vista.title == text("exportacion", "muestra_titulo_margen", caso="M-5")
+    assert filas[text("exportacion", "muestra_tamano")] == "384"
+    assert filas[text("exportacion", "muestra_parametro")] == text("exportacion", "muestra_proporcion")  # fmt: skip
+
+
+def test_el_muestreo_tiene_su_hoja_y_su_explicacion(puntaje: Analysis) -> None:
+    """CU-07 en el libro y en el PDF."""
+    vista = _muestra(
+        {
+            "calculo": "tamano_muestra",
+            "parametro": "proporcion",
+            "nivelConfianza": 0.95,
+            "margenError": 0.05,
+        }
+    )
+    documento = dataclasses.replace(
+        _documento((_tarjeta(puntaje),), explicaciones=True), samplings=(vista,)
+    )
+    libro = load_workbook(io.BytesIO(build_xlsx(documento)))
+    assert vista.title in libro.sheetnames
+    escritas = [fila[:2] for fila in libro[vista.title].iter_rows(values_only=True)]
+    assert escritas[1:] == list(vista.rows)
+    escrito = _llano(texto(build_pdf(documento)))
+    assert vista.title in escrito
+    assert _llano(vista.explanation.substitution) in escrito

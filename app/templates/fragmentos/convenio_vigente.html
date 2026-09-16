@@ -1,0 +1,6 @@
+{# El convenio vigente con el que calcula el lienzo (E-20). Solo cambia con un convenio válido (E-19), así que es siempre el del resumen permanente. Cada campo se asocia además al formulario de exportación (E-23), que está en otra zona: así lo que se exporta se calcula con el convenio que se está viendo. #}
+<div class="convenio__vigente" id="convenio-vigente" hidden{% if oob is defined and oob %} hx-swap-oob="true"{% endif %}>
+  {% for nombre, valor in vigente.items() %}
+  <input type="hidden" name="{{ nombre }}" value="{{ valor }}" form="zona-exportacion">
+  {% endfor %}
+</div>

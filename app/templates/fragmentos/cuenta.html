@@ -1,0 +1,28 @@
+{# Zona A: la sesión o la cuenta (Tabla 13, E-25). Sin registro se usa todo igual (PR-4, RF-SES-01); con cuenta, el trabajo se conserva (RF-SES-05). #}
+<div class="cuenta" id="cuenta">
+  {% if mensaje is defined and mensaje %}
+  <p class="cuenta__mensaje" role="status">{{ mensaje }}</p>
+  {% endif %}
+  {% if cuenta %}
+  <p class="cuenta__correo"><span class="visualmente-oculto">{{ t('cuenta_sesion_de') }}: </span>{{ cuenta.email }}</p>
+  <a class="enlace-boton" href="/cuenta">{{ t('cuenta_mi_cuenta') }}</a>
+  <button class="boton boton--discreto" type="button" hx-post="/fragmentos/cuenta/salir" hx-target="#cuenta" hx-swap="outerHTML">{{ t('cuenta_salir') }}</button>
+  {% else %}
+  <p class="cuenta__sesion"><span class="visualmente-oculto">{{ t('sesion') }}: </span>{{ t('sesion_anonima') }}</p>
+  {% if registro_activo %}
+  <details class="menu cuenta__entrar">
+    <summary class="menu__boton">{{ t('cuenta_entrar') }}</summary>
+    <form class="cuenta__formulario" hx-post="/fragmentos/cuenta/entrar" hx-target="#cuenta" hx-swap="outerHTML">
+      <p class="campo__ayuda" id="cuenta-ayuda">{{ t('cuenta_entrar_ayuda') }}</p>
+      <div class="campo">
+        <label class="campo__etiqueta" for="correo">{{ t('cuenta_correo') }}</label>
+        <input class="campo__control" id="correo" name="correo" type="email" autocomplete="email" maxlength="254" aria-describedby="cuenta-ayuda" required>
+      </div>
+      <button class="boton" type="submit">{{ t('cuenta_enviar_enlace') }}</button>
+    </form>
+  </details>
+  {% else %}
+  <p class="cuenta__sin-registro">{{ t('cuenta_sin_registro') }}</p>
+  {% endif %}
+  {% endif %}
+</div>

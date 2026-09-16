@@ -1,0 +1,867 @@
+"""Importación de archivos CSV, TSV y XLSX (RF-IMP-01 a RF-IMP-10, CU-02, E-13).
+
+Cada decisión que suele salir mal al importar se toma aquí de forma explícita:
+
+**Formato.** Por la extensión: .csv, .tsv o .xlsx. Un .xlsm, que puede traer macros,
+no se admite (RF-IMP-01, RF-IMP-10).
+
+**Codificación** (RF-IMP-03). La marca de orden de bytes identifica UTF-8 con BOM. Si
+no la hay y el archivo se decodifica como UTF-8, es UTF-8. Si no se decodifica pero
+contiene secuencias multibyte válidas, sigue siendo UTF-8 con algún byte dañado: leerlo
+como Windows-1252 estropearía en silencio todas sus tildes. Si no las contiene, es
+Windows-1252. Lo que no se puede decodificar no descarta el archivo: la celda queda
+ilegible y se cuenta (RF-IMP-09).
+
+**Delimitador** (RF-IMP-02). Se prueban el punto y coma, la coma y el tabulador sobre
+las primeras filas, respetando las comillas, y gana el que da a más filas la misma
+anchura, y a igualdad, más columnas. El usuario puede corregirlo.
+
+**Separador decimal** (RF-IMP-05). Se decide con las columnas completas, nunca valor a
+valor. «74,5» solo puede ser un decimal, porque un separador de miles va siempre
+seguido de tres cifras, pero «1,550» puede ser 1550 o 1.55. Si ningún valor de ninguna
+columna lo resuelve, o si el archivo usa las dos convenciones, no se decide: la vista
+previa pide confirmación.
+
+**Celdas.** Se recortan los espacios; una celda vacía es un valor ausente, nunca un
+cero (RF-DAT-06). Una fila en blanco entre filas con datos es un caso con todos sus
+valores ausentes, porque así queda una celda vacía en un archivo de una columna (el
+caso 5 del Anexo B.8); las del principio y el final del archivo no son casos. La escala
+de cada columna se infiere con las reglas de RF-TIP-02 (``core.inference``).
+
+**Límites** (RF-IMP-08, RNF-REN-04). Un envío que no puede caber ni siquiera se recibe
+(``app.middleware.UploadSizeLimitMiddleware``), y el tamaño exacto del archivo se
+comprueba antes de copiarlo. Las filas se cuentan todas, pero a partir del límite ya no
+se guardan, así que el mensaje da el total sin agotar la memoria. Un libro que se
+descomprimiría a más de veinte veces el tamaño máximo se rechaza antes de abrirlo.
+
+**Seguridad** (RNF-SEG-03, RF-IMP-10). El archivo se copia a un directorio temporal
+propio de la petición y se borra en cuanto termina, haya ido bien o mal. De un XLSX
+solo se leen los valores guardados: ninguna fórmula se evalúa, ningún vínculo externo
+se sigue y ninguna macro se carga. El XML se analiza con el expat de Python, que limita
+la expansión de entidades.
+"""
+
+from __future__ import annotations
+
+import codecs
+import csv
+import io
+import math
+import re
+import shutil
+import tempfile
+import zipfile
+from collections import Counter
+from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta
+from enum import Enum
+from pathlib import Path
+from typing import BinaryIO, Final
+
+import openpyxl
+
+from app.config import Settings
+from app.errors import ApiError
+from app.logging_config import get_logger
+from app.resources import text
+from app.schemas.common import API_SCALE
+from app.schemas.datasets import (
+    DataOrigin,
+    DecimalSeparator,
+    Delimiter,
+    ImportFormat,
+    ImportPreview,
+    PendingDecision,
+    PreviewColumn,
+    TextEncoding,
+)
+from app.schemas.errors import ErrorDetail
+from core.inference import ScaleInference, infer_scale
+
+__all__ = [
+    "MIB",
+    "PREVIEW_ROWS",
+    "TEMPORARY_PREFIX",
+    "UNREADABLE",
+    "DecimalDecision",
+    "ImportLimits",
+    "ImportOptions",
+    "ImportResult",
+    "RawCell",
+    "RawTable",
+    "TypedColumn",
+    "Unreadable",
+    "check_confirmable",
+    "decide_decimal_separator",
+    "decode_text",
+    "detect_delimiter",
+    "file_format",
+    "file_too_large",
+    "import_file",
+    "import_upload",
+    "megabytes",
+    "parse_number",
+    "read_delimited",
+    "read_workbook",
+]
+
+_logger = get_logger(__name__)
+
+MIB: Final = 1024 * 1024
+PREVIEW_ROWS: Final = 20
+"""Filas de la vista previa (RF-IMP-07)."""
+
+TEMPORARY_PREFIX: Final = "ce-uda-importacion-"
+"""Prefijo del directorio temporal de cada importación."""
+
+SAMPLE_CHARS: Final = 64 * 1024
+SAMPLE_RECORDS: Final = 50
+"""Muestra con la que se detecta el delimitador."""
+
+XLSX_MAX_EXPANSION: Final = 20
+"""Un libro no puede descomprimirse a más de este múltiplo del tamaño máximo de archivo.
+
+Una hoja de cálculo real se comprime unas diez veces; el doble de margen deja pasar
+cualquier libro legítimo y detiene una bomba de descompresión antes de abrirla.
+"""
+
+
+class Unreadable:
+    """Una celda que no se ha podido leer: bytes que no decodifican o un error de hoja de cálculo."""
+
+    _instance: Unreadable | None = None
+
+    def __new__(cls) -> Unreadable:
+        if cls._instance is None:
+            cls._instance = super().__new__(cls)
+        return cls._instance
+
+    def __repr__(self) -> str:
+        return "UNREADABLE"
+
+
+UNREADABLE: Final = Unreadable()
+
+RawCell = str | int | float | Unreadable | None
+"""Una celda tal como sale del archivo: texto, número de hoja de cálculo, ilegible o vacía."""
+
+
+@dataclass(frozen=True, slots=True)
+class ImportLimits:
+    """Límites de importación, de la configuración (RF-IMP-08, RNF-REN-02)."""
+
+    max_bytes: int
+    max_rows: int
+    max_columns: int
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> ImportLimits:
+        return cls(
+            max_bytes=settings.max_file_mb * MIB,
+            max_rows=settings.max_rows,
+            max_columns=settings.max_columns,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ImportOptions:
+    """Cómo leer el archivo. Lo automático se detecta; lo demás lo ha corregido el usuario."""
+
+    delimiter: Delimiter = Delimiter.AUTO
+    encoding: TextEncoding = TextEncoding.AUTO
+    header: bool = True
+    decimal_separator: DecimalSeparator = DecimalSeparator.AUTO
+    sheet: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RawTable:
+    """Las columnas de un archivo, con sus celdas sin interpretar."""
+
+    names: list[str]
+    columns: list[list[RawCell]]
+    row_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class TypedColumn:
+    """Una columna interpretada: números si es métrica, textos si no."""
+
+    name: str
+    values: list[int | float | str | None]
+    inference: ScaleInference
+    missing_n: int
+    uninterpretable_n: int
+
+
+@dataclass(frozen=True, slots=True)
+class ImportResult:
+    """La vista previa y todas las columnas leídas, para crear el conjunto al confirmar."""
+
+    preview: ImportPreview
+    columns: tuple[TypedColumn, ...]
+
+
+# ─────────────────────────────── errores ───────────────────────────────
+
+
+def megabytes(size: int) -> str:
+    """Tamaño en MB con dos decimales, hacia arriba: un archivo que no cabe nunca parece caber."""
+    return f"{math.ceil(size * 100 / MIB) / 100:.2f}"
+
+
+def file_too_large(size: int, max_bytes: int) -> ApiError:
+    """Rechazo por tamaño, con el límite y el tamaño recibido (RF-IMP-08)."""
+    return ApiError(
+        413,
+        "archivo_demasiado_grande",
+        text(
+            "errores", "archivo_demasiado_grande", recibido=megabytes(size), limite=max_bytes // MIB
+        ),
+    )
+
+
+def _import_error(
+    kind: str,
+    message: str,
+    *,
+    row: int | None = None,
+    column: str | None = None,
+    location: Sequence[str] = ("body", "archivo"),
+) -> ApiError:
+    detail = ErrorDetail(
+        location=list(location), row=row, column=column, type=kind, message=message
+    )
+    return ApiError(422, "importacion", text("errores", "importacion"), [detail])
+
+
+def _thousands(number: int) -> str:
+    return f"{number:,}".replace(",", "\u00a0")  # espacio duro: 100 000 no se parte
+
+
+# ─────────────────────────────── formato y codificación ───────────────────────────────
+
+_EXTENSIONS: Final[dict[str, ImportFormat]] = {
+    ".csv": DataOrigin.CSV,
+    ".tsv": DataOrigin.TSV,
+    ".xlsx": DataOrigin.XLSX,
+}
+
+_UTF8_MULTIBYTE: Final = re.compile(
+    rb"[\xc2-\xdf][\x80-\xbf]|[\xe0-\xef][\x80-\xbf]{2}|[\xf0-\xf4][\x80-\xbf]{3}"
+)
+
+
+def file_format(filename: str | None) -> ImportFormat:
+    """Formato por la extensión (RF-IMP-01). Cualquier otro se rechaza con 415."""
+    origin = _EXTENSIONS.get(Path(filename).suffix.lower()) if filename else None
+    if origin is None:
+        raise ApiError(415, "formato_no_admitido", text("errores", "formato_no_admitido"))
+    return origin
+
+
+def decode_text(data: bytes, choice: TextEncoding) -> tuple[str, TextEncoding]:
+    """Texto del archivo y la codificación con que se ha leído (RF-IMP-03)."""
+    has_bom = data.startswith(codecs.BOM_UTF8)
+    body = data[len(codecs.BOM_UTF8) :] if has_bom else data
+    if choice is TextEncoding.WINDOWS_1252:
+        return data.decode("cp1252", errors="replace"), choice
+    if choice in (TextEncoding.UTF8, TextEncoding.UTF8_BOM):
+        return body.decode("utf-8", errors="replace"), choice
+    if has_bom:
+        return body.decode("utf-8", errors="replace"), TextEncoding.UTF8_BOM
+    try:
+        return data.decode("utf-8"), TextEncoding.UTF8
+    except UnicodeDecodeError:
+        if _UTF8_MULTIBYTE.search(data):
+            return data.decode("utf-8", errors="replace"), TextEncoding.UTF8
+        return data.decode("cp1252", errors="replace"), TextEncoding.WINDOWS_1252
+
+
+# ─────────────────────────────── delimitador ───────────────────────────────
+
+_CHARACTERS: Final = {Delimiter.COMMA: ",", Delimiter.SEMICOLON: ";", Delimiter.TAB: "\t"}
+
+
+def _record_widths(sample: str, character: str, *, drop_last: bool) -> list[int]:
+    reader = csv.reader(io.StringIO(sample, newline=""), delimiter=character)
+    widths: list[int] = []
+    try:
+        for record in reader:
+            if any(field.strip() for field in record):
+                widths.append(len(record))
+            if len(widths) > SAMPLE_RECORDS:
+                break
+    except csv.Error:
+        pass
+    if drop_last and widths:
+        widths.pop()
+    return widths[:SAMPLE_RECORDS]
+
+
+def detect_delimiter(text_content: str, origin: DataOrigin) -> Delimiter:
+    """Delimitador que da a más filas la misma anchura, con más de una columna (RF-IMP-02)."""
+    if origin is DataOrigin.TSV:
+        preference = (Delimiter.TAB, Delimiter.SEMICOLON, Delimiter.COMMA)
+    else:
+        preference = (Delimiter.SEMICOLON, Delimiter.COMMA, Delimiter.TAB)
+    sample = text_content[:SAMPLE_CHARS]
+    truncated = len(text_content) > SAMPLE_CHARS
+    best: tuple[tuple[float, int, int], Delimiter] | None = None
+    for rank, delimiter in enumerate(preference):
+        widths = _record_widths(sample, _CHARACTERS[delimiter], drop_last=truncated)
+        if not widths:
+            continue
+        width, occurrences = Counter(widths).most_common(1)[0]
+        if width < 2:
+            continue
+        key = (occurrences / len(widths), width, -rank)
+        if best is None or key > best[0]:
+            best = (key, delimiter)
+    if best is not None:
+        return best[1]
+    return Delimiter.TAB if origin is DataOrigin.TSV else Delimiter.COMMA
+
+
+# ─────────────────────────────── números y separador decimal ───────────────────────────────
+
+_NUMBER: Final = {
+    DecimalSeparator.POINT: re.compile(
+        r"[+-]?(?:(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?"
+    ),
+    DecimalSeparator.COMMA: re.compile(
+        r"[+-]?(?:(?:[0-9]{1,3}(?:\.[0-9]{3})+|[0-9]+)(?:,[0-9]+)?|,[0-9]+)(?:[eE][+-]?[0-9]+)?"
+    ),
+}
+_GROUPING: Final = {DecimalSeparator.POINT: ",", DecimalSeparator.COMMA: "."}
+
+
+def parse_number(token: str, separator: DecimalSeparator) -> int | float | None:
+    """Número finito escrito con ese separador decimal, o ``None`` si no lo es.
+
+    Admite signo, separador de miles en grupos de tres y notación científica. Un
+    entero sin decimales ni exponente se lee como entero.
+    """
+    pattern = _NUMBER.get(separator)
+    if pattern is None or pattern.fullmatch(token) is None:
+        return None
+    normalized = token.replace(_GROUPING[separator], "")
+    if separator is DecimalSeparator.COMMA:
+        normalized = normalized.replace(",", ".")
+    try:
+        if "." not in normalized and "e" not in normalized.lower():
+            return int(normalized)
+        number = float(normalized)
+    except ValueError:
+        return None
+    return number if math.isfinite(number) else None
+
+
+class _Verdict(Enum):
+    POINT = "punto"
+    COMMA = "coma"
+    AMBIGUOUS = "ambiguo"
+    CONFLICT = "contradictorio"
+
+
+@dataclass(frozen=True, slots=True)
+class DecimalDecision:
+    """Separador decimal del archivo y columnas que esperan confirmación.
+
+    ``separator`` es la convención con que se leen las columnas decididas; ``None`` si
+    ningún valor la ha revelado.
+    """
+
+    separator: DecimalSeparator | None
+    undecided: tuple[str, ...]
+
+
+def _column_verdict(cells: Sequence[RawCell]) -> _Verdict | None:
+    """Qué dice una columna del separador decimal, o ``None`` si no dice nada.
+
+    Solo opinan las columnas cuyos textos son todos números en alguna convención: las
+    comas de «Calle 5, portal 2» no dicen nada. Los números guardados como número en
+    una hoja de cálculo no tienen separador y tampoco opinan.
+    """
+    point = comma = ambiguous = False
+    for token in (cell for cell in cells if isinstance(cell, str)):
+        as_point = _NUMBER[DecimalSeparator.POINT].fullmatch(token) is not None
+        as_comma = _NUMBER[DecimalSeparator.COMMA].fullmatch(token) is not None
+        if not (as_point or as_comma):
+            return None
+        if "," not in token and "." not in token:
+            continue
+        if as_point and as_comma:
+            ambiguous = True
+        elif as_point:
+            point = True
+        else:
+            comma = True
+    if point and comma:
+        return _Verdict.CONFLICT
+    if point:
+        return _Verdict.POINT
+    if comma:
+        return _Verdict.COMMA
+    return _Verdict.AMBIGUOUS if ambiguous else None
+
+
+def decide_decimal_separator(columns: Sequence[tuple[str, Sequence[RawCell]]]) -> DecimalDecision:
+    """Separador decimal a partir de las columnas completas (RF-IMP-05).
+
+    Un archivo usa una sola convención, así que la evidencia de una columna resuelve
+    las ambiguas. Si hay evidencia de las dos convenciones, o de ninguna y alguna
+    columna es ambigua, no se decide y esas columnas esperan confirmación.
+    """
+    verdicts = {name: verdict for name, cells in columns if (verdict := _column_verdict(cells))}
+    evidence = {
+        verdict for verdict in verdicts.values() if verdict in (_Verdict.POINT, _Verdict.COMMA)
+    }
+    if len(evidence) == 2:
+        return DecimalDecision(separator=None, undecided=tuple(verdicts))
+    conflicts = tuple(name for name, verdict in verdicts.items() if verdict is _Verdict.CONFLICT)
+    if evidence:
+        separator = DecimalSeparator.POINT if _Verdict.POINT in evidence else DecimalSeparator.COMMA
+        return DecimalDecision(separator=separator, undecided=conflicts)
+    undecided = tuple(
+        name
+        for name, verdict in verdicts.items()
+        if verdict in (_Verdict.AMBIGUOUS, _Verdict.CONFLICT)
+    )
+    return DecimalDecision(separator=None, undecided=undecided)
+
+
+# ─────────────────────────────── tabla ───────────────────────────────
+
+
+class _UnreadableRecordError(Exception):
+    """El lector no puede seguir: comillas sin cerrar, un carácter nulo, un libro roto."""
+
+
+def _text_cell(field: str) -> RawCell:
+    value = field.strip()
+    if not value:
+        return None
+    if "�" in value:
+        return UNREADABLE
+    return value
+
+
+def _generated_name(position: int) -> str:
+    return text("importacion", "columna_sin_nombre", numero=position)
+
+
+def _header_names(cells: Sequence[RawCell]) -> list[str]:
+    """Nombres únicos a partir del encabezado (RF-DAT-03).
+
+    Un encabezado vacío se llama por su posición, «Columna 2», y uno repetido lleva el
+    número de su aparición, «Puntaje (3)», sin chocar con ningún nombre del archivo.
+    """
+    raw = [cell if isinstance(cell, str) else None for cell in cells]
+    while raw and raw[-1] is None:
+        raw.pop()
+    originals = {name for name in raw if name is not None}
+    used: set[str] = set()
+    names: list[str] = []
+    for position, original in enumerate(raw, start=1):
+        base = original if original is not None else _generated_name(position)
+        candidate, suffix = base, 2
+        while candidate in used or (candidate != original and candidate in originals):
+            candidate, suffix = f"{base} ({suffix})", suffix + 1
+        used.add(candidate)
+        names.append(candidate)
+    return names
+
+
+def _table(records: Iterable[list[RawCell]], *, header: bool, limits: ImportLimits) -> RawTable:
+    """Columnas de los registros, con el encabezado, los límites y las filas en blanco.
+
+    Una fila en blanco entre dos filas con datos es un caso con todos sus valores
+    ausentes: en un archivo de una sola columna, así queda una celda vacía (Anexo B.8).
+    Las filas en blanco antes de la primera fila con datos y después de la última no son
+    casos, sino el principio y el final del archivo; por eso las del medio solo se
+    añaden al llegar la siguiente fila con datos.
+    """
+    names: list[str] | None = None
+    columns: list[list[RawCell]] = []
+    row_count = 0
+    blank_rows = 0
+
+    def add_row(cells: Sequence[RawCell]) -> None:
+        nonlocal row_count
+        row_count += 1
+        if row_count <= limits.max_rows:
+            for index, column in enumerate(columns):
+                column.append(cells[index] if index < len(cells) else None)
+
+    try:
+        for cells in records:
+            if all(cell is None for cell in cells):
+                if names is not None:
+                    blank_rows += 1
+                continue
+            if names is None:
+                if header:
+                    names = _header_names(cells)
+                else:
+                    width = max(index for index, cell in enumerate(cells) if cell is not None) + 1
+                    names = [_generated_name(position) for position in range(1, width + 1)]
+                if len(names) > limits.max_columns:
+                    raise _import_error(
+                        "demasiadas_columnas",
+                        text(
+                            "importacion",
+                            "demasiadas_columnas",
+                            recibido=len(names),
+                            limite=limits.max_columns,
+                        ),
+                    )
+                columns = [[] for _ in names]
+                if header:
+                    continue
+            for _ in range(blank_rows):
+                add_row(())
+            blank_rows = 0
+            if any(cell is not None for cell in cells[len(names) :]):
+                raise _import_error(
+                    "fila_con_celdas_de_mas",
+                    text("importacion", "fila_con_celdas_de_mas", fila=row_count + 1),
+                    row=row_count + 1,
+                )
+            add_row(cells)
+    except _UnreadableRecordError:
+        if names is None and header:
+            raise _import_error(
+                "archivo_danado", text("importacion", "archivo_danado_en_encabezado")
+            ) from None
+        row = row_count + blank_rows + 1
+        raise _import_error(
+            "archivo_danado", text("importacion", "archivo_danado_en_fila", fila=row), row=row
+        ) from None
+    if row_count > limits.max_rows:
+        raise _import_error(
+            "demasiadas_filas",
+            text(
+                "importacion",
+                "demasiadas_filas",
+                recibido=_thousands(row_count),
+                limite=_thousands(limits.max_rows),
+            ),
+        )
+    return RawTable(names=names or [], columns=columns, row_count=row_count)
+
+
+def read_delimited(
+    text_content: str, delimiter: Delimiter, *, header: bool, limits: ImportLimits
+) -> RawTable:
+    """Tabla de un texto delimitado (CSV o TSV), con comillas a la manera de una hoja de cálculo."""
+    reader = csv.reader(
+        io.StringIO(text_content, newline=""), delimiter=_CHARACTERS[delimiter], strict=True
+    )
+
+    def records() -> Iterator[list[RawCell]]:
+        while True:
+            try:
+                record = next(reader)
+            except StopIteration:
+                return
+            except csv.Error as error:
+                raise _UnreadableRecordError from error
+            # Desde Python 3.11 el lector acepta caracteres nulos, pero un texto no los
+            # lleva: delatan un archivo binario o en UTF-16 con extensión de texto.
+            if any("\x00" in field for field in record):
+                raise _UnreadableRecordError
+            yield [_text_cell(field) for field in record]
+
+    return _table(records(), header=header, limits=limits)
+
+
+def _workbook_cell(cell: object) -> RawCell:
+    value = getattr(cell, "value", None)
+    if value is None:
+        return None
+    if getattr(cell, "data_type", None) == "e":
+        return UNREADABLE
+    if isinstance(value, bool):
+        return text("importacion", "verdadero" if value else "falso")
+    if isinstance(value, int | float):
+        return value if math.isfinite(value) else UNREADABLE
+    if isinstance(value, datetime | date | time):
+        return value.isoformat()
+    if isinstance(value, timedelta):
+        return str(value)
+    return _text_cell(str(value))
+
+
+def _damaged_workbook(error: BaseException) -> ApiError:
+    _logger.info("libro_ilegible", error_type=type(error).__name__)
+    return _import_error("archivo_danado", text("importacion", "archivo_danado", formato="XLSX"))
+
+
+def _check_archive(stream: BinaryIO, limits: ImportLimits) -> None:
+    """Un XLSX es un ZIP: se rechaza si está roto o si se descomprimiría en exceso."""
+    try:
+        with zipfile.ZipFile(stream) as archive:
+            expanded = sum(info.file_size for info in archive.infolist())
+    except (zipfile.BadZipFile, OSError, ValueError, EOFError) as error:
+        raise _damaged_workbook(error) from None
+    maximum = XLSX_MAX_EXPANSION * limits.max_bytes
+    if expanded > maximum:
+        raise _import_error(
+            "contenido_demasiado_grande",
+            text(
+                "importacion",
+                "contenido_demasiado_grande",
+                recibido=megabytes(expanded),
+                limite=maximum // MIB,
+            ),
+        )
+
+
+def read_workbook(
+    source: Path | bytes, *, sheet: str | None, header: bool, limits: ImportLimits
+) -> tuple[list[str], RawTable | None]:
+    """Hojas de un libro y la tabla de la elegida; ``None`` si hay que elegir (RF-IMP-06).
+
+    Solo se leen los valores guardados de cada celda (RF-IMP-10). El archivo lo abre y
+    lo cierra esta función, no openpyxl: si la biblioteca falla a medio leer, deja sus
+    flujos abiertos, y en Windows un archivo abierto no se puede borrar del directorio
+    temporal.
+    """
+    with io.BytesIO(source) if isinstance(source, bytes) else source.open("rb") as stream:
+        return _read_workbook_stream(stream, sheet=sheet, header=header, limits=limits)
+
+
+def _read_workbook_stream(
+    stream: BinaryIO, *, sheet: str | None, header: bool, limits: ImportLimits
+) -> tuple[list[str], RawTable | None]:
+    _check_archive(stream, limits)
+    stream.seek(0)
+    try:
+        workbook = openpyxl.load_workbook(stream, read_only=True, data_only=True, keep_links=False)
+    except Exception as error:  # cualquier fallo del lector significa que el libro no se puede leer
+        raise _damaged_workbook(error) from None
+    try:
+        sheets = [worksheet.title for worksheet in workbook.worksheets]
+        if not sheets:
+            raise _import_error("sin_datos", text("importacion", "sin_datos"))
+        if sheet is None and len(sheets) > 1:
+            return sheets, None
+        chosen = sheets[0] if sheet is None else sheet
+        if chosen not in sheets:
+            raise _import_error(
+                "hoja_inexistente",
+                text("importacion", "hoja_inexistente"),
+                location=("body", "hoja"),
+            )
+        worksheet = workbook[chosen]
+        # En modo de solo lectura, openpyxl solo devuelve el rango que la hoja declara, y
+        # hay exportadores que declaran «A1» sea cual sea su tamaño: se lee la hoja entera.
+        worksheet.reset_dimensions()
+        rows = worksheet.iter_rows()
+
+        def records() -> Iterator[list[RawCell]]:
+            while True:
+                try:
+                    row = next(rows)
+                except StopIteration:
+                    return
+                except Exception as error:  # el XML de la hoja está roto o es malicioso
+                    _logger.info("hoja_ilegible", error_type=type(error).__name__)
+                    raise _UnreadableRecordError from error
+                yield [_workbook_cell(cell) for cell in row]
+
+        return sheets, _table(records(), header=header, limits=limits)
+    finally:
+        workbook.close()
+
+
+# ─────────────────────────────── columnas y vista previa ───────────────────────────────
+
+
+def _as_text(cell: str | int | float) -> str:
+    if isinstance(cell, float) and cell.is_integer():
+        return str(int(cell))
+    return str(cell)
+
+
+def _typed_column(name: str, cells: Sequence[RawCell], decision: DecimalDecision) -> TypedColumn:
+    missing = sum(1 for cell in cells if cell is None)
+    unreadable = sum(1 for cell in cells if isinstance(cell, Unreadable))
+    readable: list[str | int | float | None] = [
+        None if isinstance(cell, Unreadable) else cell for cell in cells
+    ]
+    if name in decision.undecided:
+        # Todos sus textos son números en alguna convención: es métrica, pero sus
+        # valores no se pueden leer hasta que el usuario elija. Se enseñan tal cual.
+        placeholders = [0 if isinstance(cell, str) else cell for cell in readable]
+        return TypedColumn(name, readable, infer_scale(placeholders), missing, unreadable)
+    separator = decision.separator or DecimalSeparator.POINT
+    parsed = [parse_number(cell, separator) if isinstance(cell, str) else cell for cell in readable]
+    values: list[int | float | str | None]
+    if all(
+        value is not None for value, cell in zip(parsed, readable, strict=True) if cell is not None
+    ):
+        values = list(parsed)
+    else:
+        values = [None if cell is None else _as_text(cell) for cell in readable]
+    return TypedColumn(name, values, infer_scale(values), missing, unreadable)
+
+
+def _pending_decimal(column: str) -> PendingDecision:
+    return PendingDecision(
+        kind="separador_decimal_ambiguo",
+        column=column,
+        options=[DecimalSeparator.POINT.value, DecimalSeparator.COMMA.value],
+        message=text("importacion", "separador_decimal_ambiguo"),
+    )
+
+
+def import_file(
+    source: Path | bytes,
+    *,
+    filename: str | None,
+    name: str | None,
+    options: ImportOptions,
+    limits: ImportLimits,
+) -> ImportResult:
+    """Lee un archivo completo y prepara su vista previa (RF-IMP-01 a RF-IMP-09, CU-02)."""
+    origin = file_format(filename)
+    size = len(source) if isinstance(source, bytes) else source.stat().st_size
+    if size > limits.max_bytes:
+        raise file_too_large(size, limits.max_bytes)
+    dataset_name = (name or "").strip() or Path(filename or "").stem
+
+    sheets: list[str] = []
+    encoding: TextEncoding | None = None
+    delimiter: Delimiter | None = None
+    if origin is DataOrigin.XLSX:
+        sheets, table = read_workbook(
+            source, sheet=options.sheet, header=options.header, limits=limits
+        )
+    else:
+        data = source if isinstance(source, bytes) else source.read_bytes()
+        content, encoding = decode_text(data, options.encoding)
+        delimiter = (
+            detect_delimiter(content, origin)
+            if options.delimiter is Delimiter.AUTO
+            else options.delimiter
+        )
+        table = read_delimited(content, delimiter, header=options.header, limits=limits)
+
+    if table is None:
+        pending = PendingDecision(
+            kind="hoja_sin_elegir",
+            column=None,
+            options=sheets,
+            message=text("importacion", "hoja_sin_elegir"),
+        )
+        preview = ImportPreview(
+            name=dataset_name,
+            format=origin,
+            encoding=None,
+            delimiter=None,
+            decimal_separator=None,
+            header=options.header,
+            sheets=sheets,
+            sheet=None,
+            row_count=0,
+            columns=[],
+            rows=[],
+            pending=[pending],
+        )
+        return ImportResult(preview=preview, columns=())
+
+    if table.row_count == 0 or not any(
+        isinstance(cell, str | int | float) for column in table.columns for cell in column
+    ):
+        raise _import_error("sin_datos", text("importacion", "sin_datos"))
+
+    if options.decimal_separator is DecimalSeparator.AUTO:
+        decision = decide_decimal_separator(list(zip(table.names, table.columns, strict=True)))
+    else:
+        decision = DecimalDecision(separator=options.decimal_separator, undecided=())
+    columns = tuple(
+        _typed_column(column_name, cells, decision)
+        for column_name, cells in zip(table.names, table.columns, strict=True)
+    )
+    preview = ImportPreview(
+        name=dataset_name,
+        format=origin,
+        encoding=encoding,
+        delimiter=delimiter,
+        decimal_separator=None if decision.undecided else decision.separator,
+        header=options.header,
+        sheets=sheets,
+        sheet=(sheets[0] if options.sheet is None else options.sheet) if sheets else None,
+        row_count=table.row_count,
+        columns=[
+            PreviewColumn(
+                name=column.name,
+                inferred_scale=API_SCALE[column.inference.scale],
+                identifier=column.inference.identifier,
+                missing_n=column.missing_n,
+                uninterpretable_n=column.uninterpretable_n,
+            )
+            for column in columns
+        ],
+        rows=[
+            [column.values[index] for column in columns]
+            for index in range(min(PREVIEW_ROWS, table.row_count))
+        ],
+        pending=[_pending_decimal(column) for column in decision.undecided],
+    )
+    return ImportResult(preview=preview, columns=columns)
+
+
+def import_upload(
+    stream: BinaryIO,
+    *,
+    filename: str | None,
+    size: int | None,
+    name: str | None,
+    options: ImportOptions,
+    limits: ImportLimits,
+) -> ImportResult:
+    """Copia la subida a un directorio temporal propio, la lee y lo borra todo (RNF-SEG-03).
+
+    El formato y el tamaño se comprueban antes de copiar nada.
+    """
+    file_format(filename)
+    if size is not None and size > limits.max_bytes:
+        raise file_too_large(size, limits.max_bytes)
+    with tempfile.TemporaryDirectory(prefix=TEMPORARY_PREFIX) as directory:
+        path = Path(directory) / f"importacion{Path(filename or '').suffix.lower()}"
+        stream.seek(0)
+        with path.open("wb") as destination:
+            shutil.copyfileobj(stream, destination, MIB)
+        result = import_file(path, filename=filename, name=name, options=options, limits=limits)
+    preview = result.preview
+    _logger.info(
+        "importacion_leida",
+        format=preview.format.value,
+        rows=preview.row_count,
+        columns=len(preview.columns),
+        pending=len(preview.pending),
+    )
+    return result
+
+
+def check_confirmable(preview: ImportPreview) -> None:
+    """Rechaza crear el conjunto mientras quede algo por decidir (RF-IMP-05, CU-02).
+
+    Cada decisión pendiente se señala en el campo del formulario que la resuelve.
+    """
+    if not preview.pending:
+        return
+    details = [
+        ErrorDetail(
+            location=["body", "hoja" if pending.kind == "hoja_sin_elegir" else "separadorDecimal"],
+            column=pending.column,
+            type=pending.kind,
+            message=pending.message,
+        )
+        for pending in preview.pending
+    ]
+    raise ApiError(422, "importacion", text("errores", "importacion"), details)

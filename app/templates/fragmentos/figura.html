@@ -1,0 +1,103 @@
+{# Un gráfico de una tarjeta (E-21): la figura que da el servicio de gráficos, que graficos.js entrega a Plotly tal cual (RF-GRA-06), con su título y sus casos (RF-GRA-03), su descripción para lectores de pantalla (RF-GRA-09), sus datos y lo que se le puede ajustar (RF-GRA-07, CU-06 3b). Si no se ha podido generar, dice por qué (RF-GRA-02, CU-06 E1). #}
+<section class="tarjeta__variable grafico" data-variable="{{ figura.variable }}" data-grafico="{{ figura.chart }}" aria-labelledby="{{ f }}-titulo">
+  <div class="tarjeta__variable-cabecera">
+    <h4 class="tarjeta__variable-titulo" id="{{ f }}-titulo" tabindex="-1"{% if foco == (figura.variable, figura.chart) %} autofocus{% endif %}>{{ figura.title }}</h4>
+    {% if figura.case_count is not none %}
+    <p class="tarjeta__recuentos">{{ t('grafico_casos', casos=figura.case_count) }}</p>
+    {% endif %}
+  </div>
+  {% if figura.error %}
+  <p class="tarjeta__retirada">{{ figura.error }}</p>
+  {% else %}
+  <div class="grafico__lienzo" id="{{ f }}" role="img" aria-labelledby="{{ f }}-titulo" aria-describedby="{{ f }}-descripcion" data-figura="{{ figura.specification }}" data-plotly="/static/js/plotly-4.0.0.min.js" data-fallo="{{ f }}-fallo"></div>
+  <p class="tarjeta__retirada grafico__fallo" id="{{ f }}-fallo" hidden>{{ t('grafico_no_dibujado') }}</p>
+  <p class="visualmente-oculto" id="{{ f }}-descripcion">{{ figura.alt_text }}</p>
+  {% for aviso in figura.warnings %}
+  <p class="medidas__advertencia">{{ aviso }}</p>
+  {% endfor %}
+  {% if figura.offers_others or figura.groups_others or figura.explanation %}
+  <div class="grafico__acciones">
+    {% if figura.offers_others or figura.groups_others %}
+    <form class="grafico__otros" hx-post="/fragmentos/tarjetas/ajustar" hx-target="#tarjeta-{{ n }}" hx-swap="outerHTML" hx-include="#tarjeta-{{ n }}-receta, #convenio-vigente" hx-sync="#zona-resultados:queue all" hx-indicator="#lienzo-progreso">
+      <input type="hidden" name="variable" value="{{ figura.variable }}">
+      <input type="hidden" name="tipo" value="{{ figura.chart }}">
+      <input type="hidden" name="titulo" value="{{ figura.settings.title or '' }}">
+      <input type="hidden" name="etiquetaEjeX" value="{{ figura.settings.x_label or '' }}">
+      <input type="hidden" name="etiquetaEjeY" value="{{ figura.settings.y_label or '' }}">
+      {% if figura.offers_others %}
+      <input type="hidden" name="agruparOtros" value="true">
+      {% endif %}
+      <button class="boton" type="submit">{{ t('grafico_reunir_otros') if figura.offers_others else t('grafico_separar_otros') }}</button>
+    </form>
+    {% endif %}
+    {% if figura.explanation %}
+    <button class="enlace-boton" type="button" popovertarget="{{ f }}-explicacion" aria-label="{{ t('como_se_calculo_nombre', medida=figura.data_label, variable=figura.variable) }}">{{ t('como_se_calculo') }}</button>
+    {% endif %}
+  </div>
+  {% endif %}
+  {# Cada gráfico se exporta por separado, en PNG a 300 ppp y en SVG (E-23, RF-OUT-03): el botón envía el formulario de la zona G diciendo de qué figura se trata. #}
+  <div class="grafico__acciones">
+    {% for imagen in imagenes %}
+    <button class="boton boton--discreto" type="submit" form="zona-exportacion" name="figura" value='{"tarjeta": {{ n }}, "variable": {{ figura.variable | tojson }}, "tipo": "{{ figura.chart }}"}' formaction="/fragmentos/tarjetas/exportar/{{ imagen.value }}" aria-label="{{ t('exportar_figura_nombre', formato=imagen.label, titulo=figura.title) }}">{{ imagen.label }}</button>
+    {% endfor %}
+  </div>
+  {% if figura.table or figura.box %}
+  <details class="desplegable grafico__datos">
+    <summary class="desplegable__resumen">{{ t('grafico_datos') }}</summary>
+    {% if figura.table %}
+    {% set tabla = figura.table %}
+    {% set tabla_id = f ~ '-frecuencias' %}
+    {% include "fragmentos/tabla_frecuencias.html" %}
+    {% else %}
+    {% set tabla_id = f ~ '-caja' %}
+    <div class="tabla-marco">
+      <table class="medidas grafico__caja" id="{{ tabla_id }}">
+        <caption class="frecuencias__titulo">{{ figura.data_label }}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{{ t('tabla_medidas_medida') }}</th>
+            <th scope="col">{{ t('tabla_medidas_valor') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for etiqueta, valor in figura.box %}
+          <tr class="medidas__fila--calculada">
+            <th class="medidas__medida" scope="row">{{ etiqueta }}</th>
+            <td class="medidas__valor"><span class="medidas__numero">{{ valor }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% include "fragmentos/copiar_tabla.html" %}
+    {% endif %}
+  </details>
+  {% endif %}
+  <details class="desplegable grafico__rotulos">
+    <summary class="desplegable__resumen">{{ t('grafico_rotulos') }}</summary>
+    <form class="grafico__rotulos-formulario" hx-post="/fragmentos/tarjetas/ajustar" hx-target="#tarjeta-{{ n }}" hx-swap="outerHTML" hx-include="#tarjeta-{{ n }}-receta, #convenio-vigente" hx-sync="#zona-resultados:queue all" hx-indicator="#lienzo-progreso">
+      <input type="hidden" name="variable" value="{{ figura.variable }}">
+      <input type="hidden" name="tipo" value="{{ figura.chart }}">
+      {% if figura.groups_others %}
+      <input type="hidden" name="agruparOtros" value="true">
+      {% endif %}
+      <p class="campo__ayuda" id="{{ f }}-rotulos-ayuda">{{ t('grafico_rotulos_ayuda') }}</p>
+      <div class="campo">
+        <label class="campo__etiqueta" for="{{ f }}-titulo-propio">{{ t('grafico_rotulo_titulo') }}</label>
+        <input class="campo__control" id="{{ f }}-titulo-propio" name="titulo" value="{{ figura.title }}" maxlength="{{ largo_rotulo }}" autocomplete="off" aria-describedby="{{ f }}-rotulos-ayuda">
+      </div>
+      <div class="campo">
+        <label class="campo__etiqueta" for="{{ f }}-eje-x">{{ t('grafico_rotulo_leyenda') if figura.chart == 'pastel' else t('grafico_rotulo_eje_x') }}</label>
+        <input class="campo__control" id="{{ f }}-eje-x" name="etiquetaEjeX" value="{{ figura.x_label }}" maxlength="{{ largo_rotulo }}" autocomplete="off" aria-describedby="{{ f }}-rotulos-ayuda">
+      </div>
+      {% if figura.chart != 'pastel' %}
+      <div class="campo">
+        <label class="campo__etiqueta" for="{{ f }}-eje-y">{{ t('grafico_rotulo_eje_y') }}</label>
+        <input class="campo__control" id="{{ f }}-eje-y" name="etiquetaEjeY" value="{{ figura.y_label }}" maxlength="{{ largo_rotulo }}" autocomplete="off" aria-describedby="{{ f }}-rotulos-ayuda">
+      </div>
+      {% endif %}
+      <button class="boton" type="submit">{{ t('grafico_rotulos_aplicar') }}</button>
+    </form>
+  </details>
+  {% endif %}
+</section>

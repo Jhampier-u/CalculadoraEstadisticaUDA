@@ -1,0 +1,40 @@
+# Entorno de desarrollo (E-26, Tabla 26): «recarga automática, registro detallado, datos de
+# ejemplo precargados, sin TLS».
+#
+#   docker compose -f docker-compose.yml -f docker-compose.desarrollo.yml up -d
+#
+# La imagen es la misma que en producción; lo único que cambia es la configuración, la orden
+# y que el código del repositorio se monta encima para que la recarga vea los cambios.
+#
+# Sin TLS: el proxy no se levanta y la aplicación se publica en el 8000 de la máquina, solo
+# en su dirección local. La pantalla queda en http://127.0.0.1:8000/.
+
+services:
+  proxy:
+    # Un servicio con perfil no se levanta salvo que se pida. Aquí no se pide nunca.
+    profiles: ["sin-usar"]
+
+  app:
+    command:
+      - uvicorn
+      - app.main:create_app
+      - --factory
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --no-server-header
+      - --reload
+      - --reload-dir
+      - /aplicacion/app
+      - --reload-dir
+      - /aplicacion/core
+    environment:
+      CE_ENTORNO: desarrollo
+      CE_URL_BASE: http://127.0.0.1:8000
+      CE_NIVEL_LOG: DEBUG
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./app:/aplicacion/app:ro
+      - ./core:/aplicacion/core:ro

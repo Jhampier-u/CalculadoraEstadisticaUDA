@@ -1,0 +1,3 @@
+{# Respuesta de la zona D: su contenido y, fuera de banda, lo que se ha retirado de la selección y por qué. #}
+{% include "fragmentos/variables.html" %}
+<p id="seleccion-estado" hx-swap-oob="innerHTML">{% for retirada in retiradas %}<span class="aviso-estado">{{ t('seleccion_retirada', etiqueta=retirada.label, motivo=retirada.reasons|join(' ')) }}</span>{% endfor %}</p>

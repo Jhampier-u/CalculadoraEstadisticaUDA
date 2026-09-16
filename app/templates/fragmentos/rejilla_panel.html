@@ -1,0 +1,42 @@
+{# Panel de la rejilla: la confirmación de una acción destructiva (RNF-USA-03) o el orden de las categorías de una ordinal (RF-TIP-03). #}
+<div class="rejilla__panel" id="rejilla-panel">
+  {% if panel is not none %}
+  <section class="panel" aria-labelledby="rejilla-panel-titulo">
+    <h3 class="panel__titulo" id="rejilla-panel-titulo">{{ t('rejilla_confirmar_titulo') }}</h3>
+    <p class="panel__texto">{{ panel.text }}</p>
+    <form class="panel__acciones" hx-post="{{ panel.action }}" hx-target="#rejilla" hx-swap="outerHTML">
+      {% for nombre, valor in panel.fields %}
+      <input type="hidden" name="{{ nombre }}" value="{{ valor }}">
+      {% endfor %}
+      <input type="hidden" name="confirmado" value="true">
+      <button class="boton boton--peligro" type="submit">{{ panel.confirm }}</button>
+      <button class="boton" type="button" hx-get="/fragmentos/rejilla/panel" hx-target="#rejilla-panel" hx-swap="outerHTML" autofocus>{{ t('rejilla_cancelar') }}</button>
+    </form>
+  </section>
+  {% elif orden is not none %}
+  <section class="panel" aria-labelledby="rejilla-panel-titulo">
+    <h3 class="panel__titulo" id="rejilla-panel-titulo" tabindex="-1"{% if orden.focus is none %} autofocus{% endif %}>{{ t('rejilla_orden_titulo', columna=orden.name) }}</h3>
+    <p class="panel__texto">{{ t('rejilla_orden_ayuda') }}</p>
+    <form class="orden" hx-post="/fragmentos/rejilla/escala" hx-swap="none">
+      <input type="hidden" name="columna" value="{{ orden.column }}">
+      <input type="hidden" name="escala" value="ordinal">
+      <ol class="orden__lista">
+        {% for categoria in orden.categories %}
+        <li class="orden__elemento" data-categoria="{{ categoria }}">
+          <input type="hidden" name="categoria" value="{{ categoria }}">
+          <span class="orden__nombre">{{ categoria }}</span>
+          <span class="orden__botones">
+            <button class="boton boton--icono" type="button" hx-post="/fragmentos/rejilla/orden" hx-include="closest form" hx-vals='{"mover": {{ loop.index0 }}, "desplazamiento": -1}' hx-target="#rejilla-panel" hx-swap="outerHTML" aria-label="{{ t('rejilla_subir', categoria=categoria) }}"{% if loop.first %} disabled{% endif %}{% if orden.focus == (loop.index0, 'subir') %} autofocus{% endif %}>↑</button>
+            <button class="boton boton--icono" type="button" hx-post="/fragmentos/rejilla/orden" hx-include="closest form" hx-vals='{"mover": {{ loop.index0 }}, "desplazamiento": 1}' hx-target="#rejilla-panel" hx-swap="outerHTML" aria-label="{{ t('rejilla_bajar', categoria=categoria) }}"{% if loop.last %} disabled{% endif %}{% if orden.focus == (loop.index0, 'bajar') %} autofocus{% endif %}>↓</button>
+          </span>
+        </li>
+        {% endfor %}
+      </ol>
+      <div class="panel__acciones">
+        <button class="boton boton--principal" type="submit">{{ t('rejilla_declarar_ordinal') }}</button>
+        <button class="boton" type="button" hx-get="/fragmentos/rejilla/panel?columna={{ orden.column }}" hx-target="#rejilla-panel" hx-swap="outerHTML">{{ t('rejilla_cancelar') }}</button>
+      </div>
+    </form>
+  </section>
+  {% endif %}
+</div>

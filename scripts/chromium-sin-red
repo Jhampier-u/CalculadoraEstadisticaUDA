@@ -1,0 +1,30 @@
+# Chromium sin red de fondo (E-27, RNF-PRI-05). Se copia a /etc/chromium.d/, que el lanzador
+# de Debian (/usr/bin/chromium) lee antes de arrancar el navegador.
+#
+# Kaleido abre un Chromium sin interfaz para dibujar las imágenes de los gráficos. Tal como lo
+# empaqueta Debian, ese Chromium lleva las claves de API de Google y, al arrancar, abre
+# conexiones a sus servidores —comprobado en el contenedor: doce, entre ellas la del puerto
+# 5228 de mensajería—. No envía datos de ningún usuario, pero es un servicio externo que la
+# aplicación incorporaba sin saberlo. La imagen borra las claves y las extensiones remotas,
+# y este archivo cierra lo demás.
+#
+# El lanzador vacía CHROMIUM_FLAGS al empezar, así que no sirve darlas como variable de
+# entorno del contenedor: tienen que estar aquí.
+
+# Ninguna petición en segundo plano: actualizaciones, variaciones, sincronización...
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --disable-background-networking"
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --disable-component-update"
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --disable-domain-reliability"
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --disable-client-side-phishing-detection"
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --disable-sync"
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --disable-default-apps"
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-pings"
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-first-run"
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --metrics-recording-only"
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --safebrowsing-disable-auto-update"
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --disable-features=MediaRouter,OptimizationHints,Translate,AutofillServerCommunication,CertificateTransparencyComponentUpdater"
+
+# Estas banderas no bastan: algún servicio del navegador no las atiende. Lo que de verdad
+# deja a Chromium sin red es scripts/chromium, el lanzador con el que lo arranca Kaleido.
+# Sin espacios ni asteriscos en ninguna bandera de este archivo: el lanzador de Debian expande
+# CHROMIUM_FLAGS sin comillas y las partiría.

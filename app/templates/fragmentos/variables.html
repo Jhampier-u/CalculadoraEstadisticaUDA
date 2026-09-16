@@ -1,0 +1,144 @@
+{# La zona D: variables por escala y, según el módulo, las medidas o los gráficos que admiten todas las elegidas. Lo demás se consulta aparte (PR-3). #}
+<p class="variables__ayuda">{{ ayuda }}</p>
+{% if seleccion is none %}
+<p class="variables__vacio">{{ vacio }}</p>
+{% else %}
+<form class="seleccion" id="seleccion" hx-get="/fragmentos/variables" hx-trigger="change" hx-target="#variables-contenido" hx-include="#zona-modulos input[name='modulo']:checked">
+  {% for grupo in seleccion.groups %}
+  <fieldset class="grupo seleccion__grupo">
+    <legend class="grupo__leyenda">{{ leyendas[grupo.scale] }}</legend>
+    <div class="grupo__opciones">
+      {% for variable in grupo.options %}
+      {% if variable.excluded is none %}
+      <div class="opcion opcion--casilla">
+        <input class="opcion__control" type="checkbox" id="variable-{{ variable.position }}" name="variables" value="{{ variable.name }}"{% if variable.checked %} checked{% endif %} aria-describedby="variable-{{ variable.position }}-recuentos">
+        <label class="opcion__etiqueta" for="variable-{{ variable.position }}">{{ variable.name }}</label>
+        <span class="opcion__detalle" id="variable-{{ variable.position }}-recuentos">{{ t('variable_recuentos', validos=variable.valid_n, omitidos=variable.missing_n) }}{% if variable.categories_n is not none %} · {{ t('variable_categorias', categorias=variable.categories_n) }}{% endif %}{% if variable.uninterpretable_n %} · {{ t('variable_no_interpretables', n=variable.uninterpretable_n) }}{% endif %}</span>
+      </div>
+      {% else %}
+      <div class="opcion opcion--atenuada">
+        <p class="opcion__nombre">{{ variable.name }}</p>
+        <p class="opcion__motivo">{{ variable.excluded }}</p>
+        <button class="boton boton--discreto" type="button" hx-post="/fragmentos/rejilla/identificador" hx-vals='{"columna": {{ variable.position }}}' hx-include="#rejilla-estado" hx-swap="none" hx-sync="#zona-datos:queue all">{{ t('variable_incluir', variable=variable.name) }}</button>
+      </div>
+      {% endif %}
+      {% endfor %}
+    </div>
+  </fieldset>
+  {% endfor %}
+
+  {% if modulo != 'frecuencias' and not seleccion.selected %}
+  <p class="seleccion__pista">{{ t('seleccion_elija_variables') }}</p>
+  {% endif %}
+  {% if modulo == 'frecuencias' and seleccion.selected %}
+  <p class="seleccion__pista">{{ t('seleccion_frecuencias') }}</p>
+  {% endif %}
+
+  {% if seleccion.measures %}
+  <fieldset class="grupo seleccion__grupo">
+    <legend class="grupo__leyenda">{{ t('seleccion_medidas') }}</legend>
+    {% for familia in seleccion.measures %}
+    <div class="seleccion__familia" role="group" aria-labelledby="familia-{{ familia.key }}">
+      <p class="seleccion__subtitulo" id="familia-{{ familia.key }}">{{ t('medidas_' ~ familia.key) }}</p>
+      <div class="grupo__opciones">
+        {% for medida in familia.options %}
+        <div class="opcion opcion--casilla">
+          <input class="opcion__control" type="checkbox" id="medida-{{ medida.key }}" name="medidas" value="{{ medida.key }}"{% if medida.checked %} checked{% endif %}>
+          <label class="opcion__etiqueta" for="medida-{{ medida.key }}">{{ medida.label }}</label>
+        </div>
+        {% if medida.key == 'percentil' %}
+        <div class="campo seleccion__percentiles">
+          <label class="campo__etiqueta" for="percentiles">{{ t('percentiles_ordenes') }}</label>
+          <input class="campo__control" id="percentiles" name="percentiles" value="{{ seleccion.percentiles }}" inputmode="decimal" autocomplete="off" aria-describedby="percentiles-ayuda"{% if seleccion.percentile_error %} aria-invalid="true"{% endif %}>
+          <p class="{{ 'campo__aviso' if seleccion.percentile_error else 'campo__ayuda' }}" id="percentiles-ayuda">{{ seleccion.percentile_error if seleccion.percentile_error else t('percentiles_ayuda') }}</p>
+        </div>
+        {% endif %}
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </fieldset>
+  {% elif seleccion.percentiles %}
+  <input type="hidden" name="percentiles" value="{{ seleccion.percentiles }}">
+  {% endif %}
+
+  {% if seleccion.charts %}
+  <fieldset class="grupo seleccion__grupo">
+    <legend class="grupo__leyenda">{{ t('seleccion_graficos') }}</legend>
+    <div class="grupo__opciones">
+      {% for grafico in seleccion.charts %}
+      <div class="opcion opcion--casilla">
+        <input class="opcion__control" type="checkbox" id="grafico-{{ grafico.key }}" name="graficos" value="{{ grafico.key }}"{% if grafico.checked %} checked{% endif %}{% if grafico.note %} aria-describedby="grafico-{{ grafico.key }}-nota"{% endif %}>
+        <label class="opcion__etiqueta" for="grafico-{{ grafico.key }}">{{ grafico.label }}</label>
+        {% if grafico.note %}
+        <span class="opcion__detalle" id="grafico-{{ grafico.key }}-nota">{{ grafico.note }}</span>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% if seleccion.needs_grouping %}
+    {# CU-06 2a: agrupar una variable métrica lo acepta quien pide barras o pastel. #}
+    <div class="opcion opcion--casilla seleccion__agrupar">
+      <input class="opcion__control" type="checkbox" id="grafico-agrupar" name="agruparEnIntervalos" value="true"{% if seleccion.grouped %} checked{% endif %} aria-describedby="grafico-agrupar-ayuda">
+      <label class="opcion__etiqueta" for="grafico-agrupar">{{ t('grafico_agrupar') }}</label>
+      <span class="opcion__detalle" id="grafico-agrupar-ayuda">{{ t('grafico_agrupar_ayuda') }}</span>
+    </div>
+    {% endif %}
+  </fieldset>
+  {% endif %}
+
+  {% if seleccion.needs_line_order %}
+  {# CU-06 3a: qué ordena el eje de las líneas lo elige quien las pide, entre lo que admiten todas las variables. #}
+  <fieldset class="grupo seleccion__grupo">
+    <legend class="grupo__leyenda">{{ t('grafico_orden_eje') }}</legend>
+    <div class="grupo__opciones">
+      {% for orden in seleccion.line_orders %}
+      <div class="opcion">
+        <input class="opcion__control" type="radio" id="orden-{{ orden.key }}" name="criterioOrden" value="{{ orden.key }}"{% if orden.checked %} checked{% endif %}>
+        <label class="opcion__etiqueta" for="orden-{{ orden.key }}">{{ orden.label }}</label>
+      </div>
+      {% endfor %}
+    </div>
+    {% if seleccion.line_order == 'variable' %}
+    <div class="campo seleccion__orden">
+      <label class="campo__etiqueta" for="variable-orden">{{ t('grafico_variable_orden') }}</label>
+      <select class="campo__control" id="variable-orden" name="variableOrden">
+        <option value="">{{ t('grafico_variable_orden_elija') }}</option>
+        {% for opcion in seleccion.order_variables %}
+        <option value="{{ opcion.key }}"{% if opcion.checked %} selected{% endif %}>{{ opcion.label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% endif %}
+  </fieldset>
+  {% endif %}
+
+  {% if seleccion.pending %}
+  <p class="seleccion__pista">{{ seleccion.pending }}</p>
+  {% endif %}
+
+  {% if seleccion.calculable %}
+  {# E-20: la selección añade su tarjeta al lienzo, con el convenio vigente, sin tocar las demás. #}
+  <div class="seleccion__acciones">
+    <button class="boton boton--principal" type="button" hx-post="/fragmentos/tarjetas" hx-include="#seleccion, #zona-modulos input[name='modulo']:checked, #convenio-vigente, #tarjetas input[name='receta']" hx-target="#tarjetas" hx-swap="afterbegin show:#zona-resultados:top" hx-sync="#zona-resultados:queue all" hx-indicator="#seleccion-progreso, #lienzo-progreso">{{ t('calcular') }}</button>
+    <p class="progreso" id="seleccion-progreso"><span class="progreso__barra"></span>{{ t('calculando') }}</p>
+  </div>
+  {% endif %}
+
+  {% set no_disponibles = seleccion.unavailable_measures if seleccion.measures else seleccion.unavailable_charts %}
+  {% if no_disponibles %}
+  <details class="desplegable no-disponibles">
+    <summary class="desplegable__resumen">{{ t('seleccion_no_disponibles', n=no_disponibles|length) }}</summary>
+    <p class="no-disponibles__ayuda">{{ t('seleccion_no_disponibles_ayuda') }}</p>
+    <ul class="no-disponibles__lista">
+      {% for opcion in no_disponibles %}
+      <li>
+        <button class="no-disponibles__consulta" type="button" hx-get="/fragmentos/variables/motivo" hx-vals='{"{{ consulta }}": "{{ opcion.key }}"}' hx-include="#seleccion, #zona-modulos input[name='modulo']:checked" hx-target="#seleccion-motivo">{{ opcion.label }}</button>
+      </li>
+      {% endfor %}
+    </ul>
+    <div class="no-disponibles__motivo" id="seleccion-motivo" aria-live="polite"></div>
+  </details>
+  {% endif %}
+</form>
+{% endif %}

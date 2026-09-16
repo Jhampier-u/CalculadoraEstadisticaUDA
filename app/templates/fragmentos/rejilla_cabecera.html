@@ -1,0 +1,19 @@
+{# Cabecera de una columna: su nombre y, debajo, su escala de medida en un desplegable, siempre a la vista (Tabla 13, RF-IUS-02). #}
+<th class="rejilla__columna{% if columna.name is none %} rejilla__columna--libre{% endif %}" scope="col" id="h-{{ columna.position }}"{% if oob is defined and oob %} hx-swap-oob="true"{% endif %}>
+  <span class="visualmente-oculto" id="hn-{{ columna.position }}">{{ columna.label }}</span>
+  <input class="rejilla__nombre" id="n-{{ columna.position }}" name="nombre" value="{{ nombres_propuestos.get(columna.position, columna.name if columna.name is not none else '') }}" placeholder="{{ columna.placeholder }}" aria-label="{{ t('rejilla_nombre_columna', numero=columna.position) }}" autocomplete="off" spellcheck="false" data-x="{{ columna.position }}" data-y="-1" tabindex="-1"{% if columna.position in nombres_propuestos %} aria-invalid="true" aria-describedby="rejilla-mensaje" data-guardado="{{ columna.name if columna.name is not none else '' }}"{% endif %}>
+  <select class="rejilla__escala" id="e-{{ columna.position }}" name="escala" aria-label="{{ t('rejilla_escala_de', columna=columna.label) }}" data-x="{{ columna.position }}" data-y="0" tabindex="-1">
+    {% if columna.scale is none %}
+    <option value="" selected>{{ t('rejilla_sin_datos') }}</option>
+    {% endif %}
+    {% for valor, etiqueta in escalas %}
+    <option value="{{ valor }}"{% if valor == columna.scale %} selected{% endif %}>{{ etiqueta }}</option>
+    {% endfor %}
+  </select>
+  {% if columna.name is not none and not columna.declared %}
+  <span class="rejilla__marca">{{ t('rejilla_inferida') }}</span>
+  {% endif %}
+  {% if columna.identifier %}
+  <span class="rejilla__marca">{{ t('rejilla_identificador') }}</span>
+  {% endif %}
+</th>

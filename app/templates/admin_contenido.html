@@ -1,0 +1,39 @@
+{# Editar un paso del recorrido o una entrada del glosario (RF-TUT-05). Cada cambio sube la versión y queda en la auditoría (Tabla 22). #}
+{% extends "base.html" %}
+{% block cuerpo %}
+<main class="admin">
+  <h1 class="zona__titulo">{{ contenido.title }}</h1>
+  <p class="campo__ayuda">{{ t('admin_version', version=contenido.version) }}</p>
+  {% if mensaje %}
+  <p class="aviso-estado" role="status">{{ mensaje }}</p>
+  {% endif %}
+  <form class="admin__formulario" method="post" action="/admin/tutorial/{{ tipo }}/{{ contenido.key }}">
+    <div class="campo">
+      <label class="campo__etiqueta" for="titulo">{{ t('admin_nombre') }}</label>
+      <input class="campo__control" id="titulo" name="titulo" value="{{ contenido.title }}" maxlength="200">
+    </div>
+    <div class="campo">
+      <label class="campo__etiqueta" for="texto">{{ t('admin_texto') }}</label>
+      <textarea class="campo__control" id="texto" name="texto" rows="6" maxlength="4000">{{ contenido.text }}</textarea>
+    </div>
+    {% if tipo == 'glosario' %}
+    <div class="campo">
+      <label class="campo__etiqueta" for="formula">{{ t('admin_formula') }}</label>
+      <input class="campo__control" id="formula" name="formula" value="{{ contenido.formula or '' }}" maxlength="600">
+    </div>
+    <div class="campo">
+      <label class="campo__etiqueta" for="ejemplo">{{ t('admin_ejemplo') }}</label>
+      <textarea class="campo__control" id="ejemplo" name="ejemplo" rows="3" maxlength="2000">{{ contenido.example or '' }}</textarea>
+    </div>
+    <div class="campo">
+      <label class="campo__etiqueta" for="referencia">{{ t('admin_referencia') }}</label>
+      <input class="campo__control" id="referencia" name="referencia" value="{{ contenido.reference or '' }}" maxlength="400">
+    </div>
+    {% endif %}
+    <div class="admin__acciones">
+      <button class="boton boton--principal" type="submit">{{ t('admin_guardar') }}</button>
+      <a class="enlace-boton" href="/admin">{{ t('admin_volver') }}</a>
+    </div>
+  </form>
+</main>
+{% endblock %}

@@ -1,0 +1,5 @@
+{# Respuesta del lienzo (E-20): las tarjetas que se pintan y, fuera de banda, lo que anuncia su región de estado. #}
+{% for tarjeta in tarjetas %}
+{% include "fragmentos/tarjeta.html" %}
+{% endfor %}
+<p id="lienzo-estado" hx-swap-oob="innerHTML">{% if estado %}<span class="aviso-estado{% if estado_error %} aviso-estado--error{% endif %}">{{ estado }}</span>{% endif %}</p>

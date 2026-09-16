@@ -1,0 +1,5 @@
+{# La versión del contenido que muestra la rejilla y su página: viaja con cada petición. #}
+<div id="rejilla-estado" data-conjunto="{{ conjunto }}" hidden{% if oob is defined and oob %} hx-swap-oob="true"{% endif %}>
+  <input type="hidden" name="version" value="{{ version }}">
+  <input type="hidden" name="pagina" value="{{ rejilla.page }}">
+</div>

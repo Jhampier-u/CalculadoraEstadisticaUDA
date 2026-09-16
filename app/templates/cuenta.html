@@ -1,0 +1,33 @@
+{# El espacio privado de una cuenta (E-25, RF-SES-05, RF-SES-08, RF-SES-10): lo guardado y el borrado de todo. Solo lo ve su dueño. #}
+{% extends "base.html" %}
+{% block cuerpo %}
+<header class="cabecera" id="zona-cabecera" aria-label="{{ t('titulo') }}">
+  <div class="cabecera__marca">
+    <img class="cabecera__icono" src="/static/img/icono.svg" alt="" width="32" height="32">
+    <div class="cabecera__nombre">
+      <h1 class="cabecera__titulo">{{ t('cuenta_titulo') }}</h1>
+      <p class="cabecera__institucion">{{ cuenta.email }}</p>
+    </div>
+  </div>
+  <p class="cabecera__sesion"><a class="enlace-boton" href="/">{{ t('cuenta_volver') }}</a></p>
+</header>
+<main class="cuenta-pagina">
+  <section class="cuenta__seccion" aria-labelledby="cuenta-guardados-titulo">
+    <h2 class="zona__titulo" id="cuenta-guardados-titulo">{{ t('cuenta_guardados_titulo') }}</h2>
+    <p class="campo__ayuda">{{ t('cuenta_guardados_ayuda') }}</p>
+    {% include "fragmentos/cuenta_guardados.html" %}
+  </section>
+  <section class="cuenta__seccion" aria-labelledby="cuenta-datos-titulo">
+    <h2 class="zona__titulo" id="cuenta-datos-titulo">{{ t('privacidad_derechos_titulo') }}</h2>
+    <p class="campo__ayuda">{{ t('privacidad_derechos_portabilidad') }}</p>
+    <p><a class="enlace-boton" href="/cuenta/datos" download>{{ t('privacidad_descargar') }}</a></p>
+  </section>
+  <section class="cuenta__seccion cuenta__seccion--borrar" aria-labelledby="cuenta-borrar-titulo">
+    <h2 class="zona__titulo" id="cuenta-borrar-titulo">{{ t('cuenta_borrar_titulo') }}</h2>
+    <p class="campo__ayuda">{{ t('cuenta_borrar_ayuda') }}</p>
+    <div id="cuenta-borrar">
+      <button class="boton boton--destructivo" type="button" hx-post="/fragmentos/cuenta/borrar" hx-target="#cuenta-borrar" hx-swap="outerHTML">{{ t('cuenta_borrar') }}</button>
+    </div>
+  </section>
+</main>
+{% endblock %}

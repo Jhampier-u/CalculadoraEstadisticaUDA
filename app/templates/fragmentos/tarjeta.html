@@ -1,0 +1,133 @@
+{# Una tarjeta del lienzo (E-20): la tabla de medidas o las tablas de frecuencias de cada variable, o sus gráficos (E-21), con su convenio, sus recuentos, el acceso a la explicación de cada resultado y su cierre. Lleva su receta para recalcularla, y con ella se exporta sola (E-23, Tabla 13 zona G). #}
+{% set n = tarjeta.recipe.number %}
+<article class="tarjeta{% if tarjeta.changed %} tarjeta--recalculada{% endif %}" id="tarjeta-{{ n }}" aria-labelledby="tarjeta-{{ n }}-titulo">
+  <input type="hidden" name="receta" id="tarjeta-{{ n }}-receta" value="{{ tarjeta.recipe.to_json() }}" form="zona-exportacion">
+  <header class="tarjeta__cabecera">
+    <h3 class="tarjeta__titulo" id="tarjeta-{{ n }}-titulo">{{ tarjeta.title }}</h3>
+    <div class="tarjeta__acciones">
+      {% for formato in formatos %}
+      <button class="boton boton--discreto" type="submit" form="zona-exportacion" name="tarjeta" value="{{ n }}" formaction="/fragmentos/tarjetas/exportar/{{ formato.value }}" aria-label="{{ t('exportar_tarjeta_nombre', formato=formato.label, titulo=tarjeta.title) }}">{{ formato.label }}</button>
+      {% endfor %}
+      <button class="boton boton--discreto tarjeta__cerrar" type="button" hx-post="/fragmentos/tarjetas/cerrar" hx-include="closest .tarjeta" hx-target="closest .tarjeta" hx-swap="delete" hx-sync="#zona-resultados:queue all" aria-label="{{ t('tarjeta_cerrar_nombre', titulo=tarjeta.title) }}">{{ t('tarjeta_cerrar') }}</button>
+    </div>
+  </header>
+  {% if tarjeta.notice %}
+  <p class="tarjeta__aviso">{{ tarjeta.notice }}</p>
+  {% endif %}
+  <p class="tarjeta__convenio">{{ t('tarjeta_convenio_aplicado', convenio=tarjeta.convention) }}</p>
+  {% if tarjeta.engine_version %}
+  <p class="tarjeta__motor">{{ t('tarjeta_motor', version=tarjeta.engine_version) }}</p>
+  {% endif %}
+  {% if tarjeta.failure %}
+  <p class="tarjeta__retirada">{{ tarjeta.failure }}</p>
+  {% endif %}
+  {% if tarjeta.without_data %}
+  <p class="tarjeta__retirada">{{ t('tarjeta_sin_datos') }}</p>
+  {% endif %}
+  {% for variable in tarjeta.absent %}
+  <p class="tarjeta__retirada">{{ t('tarjeta_variable_ausente', variable=variable) }}</p>
+  {% endfor %}
+  {% for bloque in tarjeta.blocks %}
+  <section class="tarjeta__variable" data-variable="{{ bloque.name }}" aria-labelledby="tarjeta-{{ n }}-variable-{{ bloque.position }}">
+    <div class="tarjeta__variable-cabecera">
+      <h4 class="tarjeta__variable-titulo" id="tarjeta-{{ n }}-variable-{{ bloque.position }}">{{ bloque.name }}</h4>
+      <p class="tarjeta__recuentos">{{ t('tarjeta_recuentos', escala=t('escala_' ~ bloque.scale), validos=bloque.valid_n, omitidos=bloque.missing_n) }}</p>
+    </div>
+    {% if bloque.measures %}
+    {% set tabla_id = 'tarjeta-' ~ n ~ '-medidas-' ~ bloque.position %}
+    <div class="tabla-marco">
+      <table class="medidas" id="{{ tabla_id }}">
+        <caption class="visualmente-oculto">{{ t('tabla_medidas_titulo', variable=bloque.name) }}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{{ t('tabla_medidas_medida') }}</th>
+            <th scope="col">{{ t('tabla_medidas_valor') }}</th>
+            <th scope="col"><span class="visualmente-oculto">{{ t('tabla_medidas_explicacion') }}</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for fila in bloque.measures %}
+          <tr class="medidas__fila medidas__fila--{{ fila.state }}" data-clave="{{ fila.key }}"{% if fila.order_text is not none %} data-orden="{{ fila.order_text }}"{% endif %}>
+            <th class="medidas__medida" scope="row">{{ fila.label }}</th>
+            <td class="medidas__valor">
+              {% if fila.state == 'calculada' %}
+              <span class="medidas__numero">{{ fila.value }}</span>
+              {% else %}
+              <span class="medidas__estado">{{ t('resultado_' ~ fila.state) }}</span>
+              <span class="medidas__motivo">{{ fila.reason }}</span>
+              {% endif %}
+              {% for aviso in fila.warnings %}
+              <span class="medidas__advertencia">{{ aviso }}</span>
+              {% endfor %}
+            </td>
+            <td class="medidas__acceso">
+              {% if fila.explained %}
+              <button class="enlace-boton" type="button" popovertarget="tarjeta-{{ n }}-explicacion-{{ bloque.position }}-{{ fila.result_index }}" aria-label="{{ t('como_se_calculo_nombre', medida=fila.label, variable=bloque.name) }}">{{ t('como_se_calculo') }}</button>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% include "fragmentos/copiar_tabla.html" %}
+    {% endif %}
+    {% for tabla in bloque.tables %}
+    {% set tabla_id = 'tarjeta-' ~ n ~ '-frecuencias-' ~ bloque.position ~ '-' ~ tabla.result_index %}
+    {% include "fragmentos/tabla_frecuencias.html" %}
+    {% if tabla.rounding_note %}
+    <p class="frecuencias__nota">{{ tabla.rounding_note }}</p>
+    {% endif %}
+    {% for aviso in tabla.warnings %}
+    <p class="medidas__advertencia">{{ aviso }}</p>
+    {% endfor %}
+    <button class="enlace-boton" type="button" popovertarget="tarjeta-{{ n }}-explicacion-{{ bloque.position }}-{{ tabla.result_index }}" aria-label="{{ t('como_se_calculo_nombre', medida=tabla.label, variable=bloque.name) }}">{{ t('como_se_calculo') }}</button>
+    {% endfor %}
+  </section>
+  {% endfor %}
+  {% for figura in tarjeta.figures %}
+  {% set f = 'tarjeta-' ~ n ~ '-figura-' ~ loop.index0 %}
+  {% include "fragmentos/figura.html" %}
+  {% endfor %}
+  {% for figura in tarjeta.figures %}
+  {% if figura.explanation %}
+  {% set panel = 'tarjeta-' ~ n ~ '-figura-' ~ loop.index0 ~ '-explicacion' %}
+  {% set nombre = t('como_se_calculo_nombre', medida=figura.data_label, variable=figura.variable) %}
+  {# La explicación de los datos de un gráfico llega con la tarjeta: la da el servicio de gráficos, que no registra un análisis. #}
+  <div class="explicacion" id="{{ panel }}" popover="auto" role="dialog" aria-label="{{ nombre }}">
+    <div class="explicacion__cabecera">
+      <p class="explicacion__titulo">{{ nombre }}</p>
+      <button class="boton boton--discreto" type="button" popovertarget="{{ panel }}" popovertargetaction="hide">{{ t('explicacion_cerrar') }}</button>
+    </div>
+    <div class="explicacion__contenido">
+      {% set explicacion = figura.explanation %}
+      {% include "fragmentos/tarjeta_explicacion.html" %}
+    </div>
+  </div>
+  {% endif %}
+  {% endfor %}
+  {% if con_cuenta and tarjeta.recipe.analysis_id %}
+  {# Guardar esta tarjeta en la cuenta, con un nombre (E-25, RF-SES-05, CU-11). #}
+  <form class="tarjeta__guardar" hx-post="/fragmentos/cuenta/guardar" hx-include="#tarjeta-{{ n }}-receta" hx-target="#lienzo-estado" hx-swap="innerHTML">
+    <div class="campo">
+      <label class="campo__etiqueta" for="tarjeta-{{ n }}-nombre">{{ t('cuenta_guardar_nombre') }}</label>
+      <input class="campo__control" id="tarjeta-{{ n }}-nombre" name="nombre" value="{{ tarjeta.title }}" maxlength="120" autocomplete="off">
+    </div>
+    <button class="boton" type="submit">{{ t('cuenta_guardar') }}</button>
+  </form>
+  {% endif %}
+  {% for bloque in tarjeta.blocks %}
+  {% for resultado in bloque.explained %}
+  {% set panel = 'tarjeta-' ~ n ~ '-explicacion-' ~ bloque.position ~ '-' ~ resultado.result_index %}
+  <div class="explicacion" id="{{ panel }}" popover="auto" role="dialog" aria-label="{{ t('como_se_calculo_nombre', medida=resultado.label, variable=bloque.name) }}" hx-get="/fragmentos/tarjetas/explicacion" hx-vals='{"analisis": "{{ tarjeta.recipe.analysis_id }}", "variable": {{ bloque.position }}, "resultado": {{ resultado.result_index }}}' hx-trigger="toggle once" hx-target="find .explicacion__contenido">
+    <div class="explicacion__cabecera">
+      <p class="explicacion__titulo">{{ t('como_se_calculo_nombre', medida=resultado.label, variable=bloque.name) }}</p>
+      <button class="boton boton--discreto" type="button" popovertarget="{{ panel }}" popovertargetaction="hide">{{ t('explicacion_cerrar') }}</button>
+    </div>
+    <div class="explicacion__contenido">
+      <p class="explicacion__cargando">{{ t('explicacion_cargando') }}</p>
+    </div>
+  </div>
+  {% endfor %}
+  {% endfor %}
+</article>

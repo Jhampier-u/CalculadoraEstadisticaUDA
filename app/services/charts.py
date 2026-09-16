@@ -1,0 +1,712 @@
+"""Gráficos: de lo que calcula el núcleo a la especificación de la figura (E-16, Tabla 18).
+
+La figura se construye en el servidor (RF-GRA-06) con los datos que ya ha calculado el núcleo,
+y Plotly solo los dibuja: ninguna traza le pide agrupar, contar, calcular cuartiles ni
+porcentajes (regla invariable 1). Por eso el histograma es un gráfico de barras sobre las clases
+de la tabla de frecuencias (RF-GRA-04), la caja lleva sus cuartiles y bigotes ya calculados
+(RF-GRA-05) y el pastel escribe la frecuencia relativa de la tabla en lugar del porcentaje que
+Plotly calcularía.
+
+- **Qué procede** lo decide la matriz del núcleo (Tabla 18): lo que no, se rechaza con su
+  motivo en el campo que lo resuelve (RF-GRA-02). Una variable sin valores que representar
+  tampoco genera gráfico (CU-06 E1).
+- **Rótulos** (RF-GRA-03, RF-GRA-07): título, ejes y número de casos. El número de casos va en
+  el subtítulo, y sigue ahí aunque se cambie el título.
+- **Descripción alternativa** (RF-GRA-09), con los valores ya presentados.
+- **Paleta** (RF-GRA-08): la de Okabe e Ito, pensada para distinguirse con las formas más
+  frecuentes de daltonismo, más un gris. Barras y sectores llevan un borde oscuro con el que
+  todos los colores guardan un contraste de al menos 3:1, y dos sectores contiguos nunca
+  comparten color.
+- **Autónoma** (RF-GRA-06): la figura lleva su plantilla, para que la vista del navegador y la
+  imagen exportada no apliquen cada una la suya.
+- **Líneas** (CU-06 3a): por el orden de las filas, con un hueco en cada valor ausente; por otra
+  variable métrica u ordinal, sin los casos a los que les falta alguno de los dos valores; o por
+  el orden declarado de las categorías de una ordinal, con sus frecuencias.
+- **«Otros»** (CU-06 3b): el pastel de más de 8 categorías puede reunir las menos frecuentes;
+  se conservan 7, así que el pastel agrupado tiene 8 sectores y ya no advierte.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Final
+
+from app.errors import ApiError
+from app.resources import text
+from app.schemas.analyses import BoxPlotResult, FrequencyTableResult, OrdinalBoxPlotResult
+from app.schemas.charts import CORE_LINE_ORDER, Chart, ChartRequest
+from app.schemas.common import CORE_CHART
+from app.schemas.errors import ErrorDetail
+from app.services.results import (
+    box_plot_result,
+    core_intervals,
+    core_options,
+    frequency_table_result,
+    ordinal_box_plot_result,
+    rejection_detail,
+)
+from core.analysis import ManualIntervals, request_measure
+from core.compatibility import (
+    PIE_CATEGORY_LIMIT,
+    Rejection,
+    check_chart,
+    check_order_variable,
+    pie_warning,
+)
+from core.explain import MAX_ENUMERATED, NO_VALID_DATA, format_number
+from core.frequency import group_others
+from core.models import (
+    BoxPlot,
+    CalcOptions,
+    ChartType,
+    FrequencyMode,
+    FrequencyTable,
+    LineOrder,
+    OrdinalBoxPlot,
+    Result,
+    Scalar,
+    Scale,
+    Variable,
+)
+from core.scales import TypedVariable
+from core.version import ENGINE_VERSION
+
+__all__ = ["OUTLINE", "PALETTE", "chart_response", "sector_colors"]
+
+PALETTE: Final = (
+    "#0072B2",  # azul
+    "#E69F00",  # naranja
+    "#009E73",  # verde azulado
+    "#CC79A7",  # púrpura rojizo
+    "#56B4E9",  # azul cielo
+    "#D55E00",  # bermellón
+    "#F0E442",  # amarillo
+    "#999999",  # gris
+)
+"""Paleta de Okabe e Ito sin el negro, más un gris (RF-GRA-08)."""
+
+OUTLINE: Final = "#1A1A1A"
+"""Borde de barras y sectores: separa las series adyacentes con un contraste de 3:1 o más."""
+
+_SEPARATORS: Final = ". "
+"""Punto decimal (Tabla 17) y espacio de miles, para que 1,550 no se lea como 1.55."""
+
+_TITLES: Final = {
+    ChartType.HISTOGRAM: "titulo_histograma",
+    ChartType.BAR: "titulo_barras",
+    ChartType.BOX: "titulo_caja",
+    ChartType.LINE: "titulo_lineas",
+    ChartType.PIE: "titulo_pastel",
+}
+
+_FREQUENCY_HOVER: Final = "%{x}<br>fᵢ = %{y}<br>hᵢ = %{customdata}<extra></extra>"
+
+ChartData = FrequencyTableResult | BoxPlotResult | OrdinalBoxPlotResult
+
+
+def sector_colors(count: int) -> list[str]:
+    """Un color por sector, sin que dos contiguos lo compartan, tampoco el último y el primero."""
+    colors = [PALETTE[index % len(PALETTE)] for index in range(count)]
+    if count > 1 and colors[-1] == colors[0]:
+        colors[-1] = PALETTE[1]
+    return colors
+
+
+def _template() -> dict[str, Any]:
+    """La plantilla vacía de Plotly (``none``), escrita en la figura (RF-GRA-06)."""
+    return {"data": {"scatter": [{"type": "scatter"}]}}
+
+
+# ─────────────────────────────── rechazos ───────────────────────────────
+
+
+def _invalid(detail: ErrorDetail) -> ApiError:
+    return ApiError(422, "validacion", text("errores", "validacion"), [detail])
+
+
+def _rejected(rejection: Rejection) -> ApiError:
+    return _invalid(rejection_detail(rejection))
+
+
+def _not_computable(variable: Variable, reason: str) -> ApiError:
+    """CU-06 E1: el motivo del núcleo, y no se genera el gráfico."""
+    return _invalid(
+        ErrorDetail(
+            location=["body", "variable"],
+            column=variable.name,
+            type="grafico_no_calculable",
+            message=reason[:1].upper() + reason[1:],
+        )
+    )
+
+
+def _typed(variables: Mapping[str, TypedVariable], name: str, field_name: str) -> Variable:
+    if name not in variables:
+        raise _invalid(
+            ErrorDetail(
+                location=["body", field_name],
+                type="variable_inexistente",
+                message=text("validacion", "variable_inexistente"),
+            )
+        )
+    return variables[name].variable
+
+
+# ─────────────────────────────── piezas ───────────────────────────────
+
+
+@dataclass(frozen=True, slots=True)
+class _Context:
+    body: ChartRequest
+    variable: Variable
+    options: CalcOptions
+    intervals: ManualIntervals | None
+    line_order: LineOrder | None = None
+    order_variable: Variable | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _Drawing:
+    traces: list[dict[str, Any]]
+    x_label: str
+    y_label: str
+    case_count: int
+    alt_text: str
+    data: ChartData | None
+    warnings: tuple[str, ...] = ()
+    layout: dict[str, Any] = field(default_factory=dict)
+
+
+def _axis_label(variable: Variable) -> str:
+    if variable.unit:
+        return text("graficos", "eje_con_unidad", variable=variable.name, unidad=variable.unit)
+    return variable.name
+
+
+def _listing(labels: Sequence[str], counts: Sequence[int]) -> str:
+    """«[30, 45): 1; [45, 60): 1; …», abreviado a partir de 20, como las explicaciones (RF-EXP-03)."""
+    items = [
+        text("graficos", "frecuencia", etiqueta=label, frecuencia=count)
+        for label, count in zip(labels, counts, strict=True)
+    ]
+    if len(items) <= MAX_ENUMERATED:
+        return "; ".join(items)
+    return text(
+        "graficos",
+        "enumeracion_abreviada",
+        lista="; ".join(items[:MAX_ENUMERATED]),
+        resto=len(items) - MAX_ENUMERATED,
+    )
+
+
+def _category_axis(labels: Sequence[str]) -> dict[str, Any]:
+    return {"type": "category", "categoryorder": "array", "categoryarray": list(labels)}
+
+
+def _value_axis(variable: Variable) -> dict[str, Any]:
+    """El eje de los valores de una variable: con el orden declarado, si es ordinal."""
+    if variable.scale is Scale.ORDINAL:
+        return _category_axis(variable.category_order())
+    return {}
+
+
+def _bar_marker() -> dict[str, Any]:
+    return {"color": PALETTE[0], "line": {"color": OUTLINE, "width": 1}}
+
+
+def _table(
+    variable: Variable, options: CalcOptions, intervals: ManualIntervals | None
+) -> FrequencyTable:
+    outcome = request_measure("tabla_frecuencias", variable, options, intervals=intervals)
+    if isinstance(outcome, Result):
+        raise _not_computable(variable, outcome.not_computable_reason or NO_VALID_DATA)
+    assert isinstance(outcome, FrequencyTable)
+    return outcome
+
+
+def _grouped_table(context: _Context) -> FrequencyTable:
+    """La tabla de barras y pastel. Una métrica, ya aceptado agruparla (CU-06 2a), por intervalos."""
+    variable = context.variable
+    if variable.scale is Scale.METRIC and variable.discrete:
+        variable = dataclasses.replace(variable, discrete=False)
+    return _table(variable, context.options, context.intervals)
+
+
+def _rows(result: FrequencyTableResult) -> tuple[list[str], list[int], list[str]]:
+    return (
+        [row.label for row in result.classes],
+        [row.absolute for row in result.classes],
+        [row.relative_presented for row in result.classes],
+    )
+
+
+# ─────────────────────────────── gráficos ───────────────────────────────
+
+
+def _histogram(context: _Context) -> _Drawing:
+    variable = context.variable
+    table = _table(variable, context.options, context.intervals)
+    result = frequency_table_result(table)
+    labels, counts, relatives = _rows(result)
+    if table.mode is FrequencyMode.BY_INTERVAL:
+        assert result.class_width is not None
+        bounds = [row.lower for row in result.classes] + [result.classes[-1].upper]
+        trace: dict[str, Any] = {
+            "type": "bar",
+            "x": [row.midpoint for row in result.classes],
+            "y": counts,
+            "width": [result.class_width] * len(counts),
+            "customdata": [
+                [label, relative] for label, relative in zip(labels, relatives, strict=True)
+            ],
+            "hovertemplate": "%{customdata[0]}<br>fᵢ = %{y}<br>hᵢ = %{customdata[1]}<extra></extra>",
+            "marker": _bar_marker(),
+        }
+        axis = {
+            "tickmode": "array",
+            "tickvals": bounds,
+            "ticktext": [format_number(bound) for bound in bounds if bound is not None],
+        }
+        alt = text(
+            "graficos",
+            "alt_histograma",
+            variable=variable.name,
+            casos=table.valid_n,
+            clases=len(counts),
+            amplitud=format_number(result.class_width),
+            frecuencias=_listing(labels, counts),
+        )
+    else:
+        trace = {
+            "type": "bar",
+            "x": labels,
+            "y": counts,
+            "customdata": relatives,
+            "hovertemplate": _FREQUENCY_HOVER,
+            "marker": _bar_marker(),
+        }
+        axis = _category_axis(labels)
+        alt = text(
+            "graficos",
+            "alt_histograma_valores",
+            variable=variable.name,
+            casos=table.valid_n,
+            frecuencias=_listing(labels, counts),
+        )
+    return _Drawing(
+        traces=[trace],
+        x_label=_axis_label(variable),
+        y_label=text("graficos", "eje_frecuencia"),
+        case_count=table.valid_n,
+        alt_text=alt,
+        data=result,
+        warnings=table.warnings,
+        layout={"xaxis": axis, "yaxis": {}, "bargap": 0, "showlegend": False},
+    )
+
+
+def _bars(context: _Context) -> _Drawing:
+    table = _grouped_table(context)
+    result = frequency_table_result(table)
+    labels, counts, relatives = _rows(result)
+    trace = {
+        "type": "bar",
+        "x": labels,
+        "y": counts,
+        "customdata": relatives,
+        "hovertemplate": _FREQUENCY_HOVER,
+        "marker": _bar_marker(),
+    }
+    return _Drawing(
+        traces=[trace],
+        x_label=_axis_label(context.variable),
+        y_label=text("graficos", "eje_frecuencia"),
+        case_count=table.valid_n,
+        alt_text=text(
+            "graficos",
+            "alt_barras",
+            variable=context.variable.name,
+            casos=table.valid_n,
+            frecuencias=_listing(labels, counts),
+        ),
+        data=result,
+        warnings=table.warnings,
+        layout={"xaxis": _category_axis(labels), "yaxis": {}, "bargap": 0.2, "showlegend": False},
+    )
+
+
+def _pie(context: _Context) -> _Drawing:
+    table = _grouped_table(context)
+    if context.body.group_others and table.n_classes > PIE_CATEGORY_LIMIT:
+        table = group_others(table, keep=PIE_CATEGORY_LIMIT - 1)
+    result = frequency_table_result(table)
+    labels, counts, relatives = _rows(result)
+    warning = pie_warning(len(labels))
+    trace = {
+        "type": "pie",
+        "labels": labels,
+        "values": counts,
+        "customdata": relatives,
+        "sort": False,
+        "direction": "clockwise",
+        "marker": {"colors": sector_colors(len(labels)), "line": {"color": OUTLINE, "width": 1}},
+        "texttemplate": "%{label}<br>%{customdata}",
+        "hovertemplate": "%{label}<br>fᵢ = %{value}<br>hᵢ = %{customdata}<extra></extra>",
+    }
+    return _Drawing(
+        traces=[trace],
+        x_label=_axis_label(context.variable),
+        y_label=text("graficos", "eje_frecuencia"),
+        case_count=table.valid_n,
+        alt_text=text(
+            "graficos",
+            "alt_pastel",
+            variable=context.variable.name,
+            casos=table.valid_n,
+            frecuencias=_listing(labels, counts),
+        ),
+        data=result,
+        warnings=(*table.warnings, *(() if warning is None else (warning,))),
+    )
+
+
+def _box(context: _Context) -> _Drawing:
+    variable = context.variable
+    outcome = request_measure("diagrama_caja", variable, context.options)
+    if isinstance(outcome, Result):
+        raise _not_computable(variable, outcome.not_computable_reason or NO_VALID_DATA)
+    if isinstance(outcome, OrdinalBoxPlot):
+        return _ordinal_box(context, outcome)
+    assert isinstance(outcome, BoxPlot)
+
+    result = box_plot_result(outcome, context.options.decimals)
+    name = variable.name
+    traces: list[dict[str, Any]] = [
+        {
+            "type": "box",
+            "orientation": "h",
+            "name": name,
+            "y": [name],
+            "q1": [result.q1],
+            "median": [result.median],
+            "q3": [result.q3],
+            "lowerfence": [result.lower_whisker],
+            "upperfence": [result.upper_whisker],
+            "boxpoints": False,
+            "hoverinfo": "skip",
+            "line": {"color": PALETTE[0]},
+        }
+    ]
+    if result.outliers:
+        traces.append(
+            {
+                "type": "scatter",
+                "mode": "markers",
+                "name": text("graficos", "atipicos"),
+                "x": list(result.outliers),
+                "y": [name] * len(result.outliers),
+                "marker": {
+                    "color": PALETTE[5],
+                    "size": 9,
+                    "symbol": "circle-open",
+                    "line": {"width": 2},
+                },
+                "hoverinfo": "skip",
+            }
+        )
+    layout: dict[str, Any] = {"xaxis": {}, "yaxis": {"showticklabels": False}, "showlegend": False}
+    fences = [
+        (fence, text("graficos", key))
+        for fence, key in (
+            (result.lower_fence, "vallado_inferior"),
+            (result.upper_fence, "vallado_superior"),
+        )
+        if fence is not None
+    ]
+    if fences:
+        layout["shapes"] = [
+            {
+                "type": "line",
+                "xref": "x",
+                "yref": "paper",
+                "x0": fence,
+                "x1": fence,
+                "y0": 0,
+                "y1": 1,
+                "line": {"color": OUTLINE, "width": 1, "dash": "dash"},
+            }
+            for fence, _ in fences
+        ]
+        layout["annotations"] = [
+            {
+                "x": fence,
+                "xref": "x",
+                "y": 1,
+                "yref": "paper",
+                "yanchor": "bottom",
+                "text": label,
+                "showarrow": False,
+            }
+            for fence, label in fences
+        ]
+
+    presented = result.presented
+    if result.lower_fence is None:
+        outliers = text("graficos", "alt_caja_sin_deteccion")
+    elif presented.outliers:
+        outliers = text("graficos", "alt_caja_atipicos", valores=", ".join(presented.outliers))
+    else:
+        outliers = text("graficos", "alt_caja_sin_atipicos")
+    return _Drawing(
+        traces=traces,
+        x_label=_axis_label(variable),
+        y_label="",
+        case_count=result.valid_n,
+        alt_text=text(
+            "graficos",
+            "alt_caja",
+            variable=name,
+            casos=result.valid_n,
+            q1=presented.q1,
+            mediana=presented.median,
+            q3=presented.q3,
+            bigote_inferior=presented.lower_whisker,
+            bigote_superior=presented.upper_whisker,
+            atipicos=outliers,
+        ),
+        data=result,
+        warnings=outcome.warnings,
+        layout=layout,
+    )
+
+
+def _ordinal_box(context: _Context, box: OrdinalBoxPlot) -> _Drawing:
+    """Tabla 18: cuartiles de tipo 1, sin vallados ni atípicos; cada categoría, en su posición."""
+    result = ordinal_box_plot_result(box)
+    name = context.variable.name
+    position = {category: index for index, category in enumerate(result.categories)}
+    trace = {
+        "type": "box",
+        "orientation": "h",
+        "name": name,
+        "y": [name],
+        "q1": [position[result.q1]],
+        "median": [position[result.median]],
+        "q3": [position[result.q3]],
+        "lowerfence": [position[result.lower_whisker]],
+        "upperfence": [position[result.upper_whisker]],
+        "boxpoints": False,
+        "hoverinfo": "skip",
+        "line": {"color": PALETTE[0]},
+    }
+    axis = {
+        "tickmode": "array",
+        "tickvals": list(position.values()),
+        "ticktext": list(result.categories),
+        "range": [-0.5, len(result.categories) - 0.5],
+    }
+    return _Drawing(
+        traces=[trace],
+        x_label=_axis_label(context.variable),
+        y_label="",
+        case_count=result.valid_n,
+        alt_text=text(
+            "graficos",
+            "alt_caja_ordinal",
+            variable=name,
+            casos=result.valid_n,
+            q1=result.q1,
+            mediana=result.median,
+            q3=result.q3,
+            bigote_inferior=result.lower_whisker,
+            bigote_superior=result.upper_whisker,
+        ),
+        data=result,
+        warnings=box.warnings,
+        layout={"xaxis": axis, "yaxis": {"showticklabels": False}, "showlegend": False},
+    )
+
+
+def _line_trace(xs: Sequence[Scalar | None], ys: Sequence[Scalar | int | None]) -> dict[str, Any]:
+    return {
+        "type": "scatter",
+        "mode": "lines+markers",
+        "x": list(xs),
+        "y": list(ys),
+        "connectgaps": False,
+        "line": {"color": PALETTE[0], "width": 2},
+        "marker": {"color": PALETTE[0], "size": 6},
+    }
+
+
+def _order_key(variable: Variable) -> Callable[[tuple[Scalar, Scalar]], float]:
+    """El orden de los casos por otra variable: numérico, o el declarado de sus categorías."""
+    if variable.scale is Scale.ORDINAL:
+        ranks = {category: index for index, category in enumerate(variable.category_order())}
+        return lambda pair: ranks[str(pair[0])]
+    return lambda pair: float(pair[0])
+
+
+def _lines(context: _Context) -> _Drawing:
+    variable = context.variable
+    if context.line_order is LineOrder.CATEGORY_ORDER:
+        table = _table(variable, context.options, None)
+        result = frequency_table_result(table)
+        labels, counts, relatives = _rows(result)
+        trace = {
+            **_line_trace(labels, counts),
+            "customdata": relatives,
+            "hovertemplate": _FREQUENCY_HOVER,
+        }
+        return _Drawing(
+            traces=[trace],
+            x_label=_axis_label(variable),
+            y_label=text("graficos", "eje_frecuencia"),
+            case_count=table.valid_n,
+            alt_text=text(
+                "graficos",
+                "alt_lineas_categorias",
+                variable=variable.name,
+                frecuencias=_listing(labels, counts),
+            ),
+            data=result,
+            warnings=table.warnings,
+            layout={"xaxis": _category_axis(labels), "yaxis": {}, "showlegend": False},
+        )
+
+    if context.line_order is LineOrder.ROW_INDEX:
+        if variable.valid_n == 0:
+            raise _not_computable(variable, NO_VALID_DATA)
+        xs: list[Scalar | None] = list(range(1, len(variable.values) + 1))
+        ys: list[Scalar | None] = list(variable.values)
+        return _Drawing(
+            traces=[_line_trace(xs, ys)],
+            x_label=text("graficos", "eje_caso"),
+            y_label=_axis_label(variable),
+            case_count=variable.valid_n,
+            alt_text=text(
+                "graficos", "alt_lineas_filas", variable=variable.name, casos=variable.valid_n
+            ),
+            data=None,
+            layout={"xaxis": {}, "yaxis": _value_axis(variable), "showlegend": False},
+        )
+
+    order = context.order_variable
+    assert order is not None
+    pairs = [
+        (x, y)
+        for x, y in zip(order.values, variable.values, strict=True)
+        if x is not None and y is not None
+    ]
+    if not pairs:
+        raise _not_computable(variable, NO_VALID_DATA)
+    pairs.sort(key=_order_key(order))
+    return _Drawing(
+        traces=[_line_trace([x for x, _ in pairs], [y for _, y in pairs])],
+        x_label=_axis_label(order),
+        y_label=_axis_label(variable),
+        case_count=len(pairs),
+        alt_text=text(
+            "graficos",
+            "alt_lineas_variable",
+            variable=variable.name,
+            casos=len(pairs),
+            orden=order.name,
+        ),
+        data=None,
+        layout={"xaxis": _value_axis(order), "yaxis": _value_axis(variable), "showlegend": False},
+    )
+
+
+_BUILDERS: Final[Mapping[ChartType, Callable[[_Context], _Drawing]]] = {
+    ChartType.HISTOGRAM: _histogram,
+    ChartType.BAR: _bars,
+    ChartType.BOX: _box,
+    ChartType.LINE: _lines,
+    ChartType.PIE: _pie,
+}
+
+
+def chart_response(body: ChartRequest, variables: Mapping[str, TypedVariable]) -> Chart:
+    """El gráfico pedido, con la especificación de la figura y los datos que la sustentan.
+
+    ``variables`` son las del conjunto que hacen falta: la representada y, en un gráfico de
+    líneas ordenado por otra variable, esa otra.
+
+    Raises:
+        ApiError: 422, en el campo que lo resuelve, si una variable no existe, si el gráfico no
+            procede para su escala (Tabla 18) o si no hay valores que representar (CU-06 E1).
+    """
+    variable = _typed(variables, body.variable, "variable")
+    chart = CORE_CHART[body.kind]
+    line_order = None if body.line_order is None else CORE_LINE_ORDER[body.line_order]
+    rejection = check_chart(
+        chart, variable, grouped=body.group_into_intervals, line_order=line_order
+    )
+    if rejection is not None:
+        raise _rejected(rejection)
+    order_variable = None
+    if line_order is LineOrder.VARIABLE:
+        assert body.order_variable is not None
+        order_variable = _typed(variables, body.order_variable, "variableOrden")
+        rejection = check_order_variable(order_variable)
+        if rejection is not None:
+            raise _rejected(rejection)
+
+    options = core_options(body.options)
+    drawing = _BUILDERS[chart](
+        _Context(
+            body=body,
+            variable=variable,
+            options=options,
+            intervals=core_intervals(body.intervals),
+            line_order=line_order,
+            order_variable=order_variable,
+        )
+    )
+
+    title = body.title or text("graficos", _TITLES[chart], variable=variable.name)
+    x_label = body.x_label or drawing.x_label
+    y_label = body.y_label or drawing.y_label
+    layout: dict[str, Any] = {
+        "template": _template(),
+        "title": {
+            "text": title,
+            "subtitle": {"text": text("graficos", "casos", casos=drawing.case_count)},
+        },
+        "separators": _SEPARATORS,
+        **drawing.layout,
+    }
+    if chart is ChartType.PIE:
+        layout["legend"] = {"title": {"text": x_label}}
+    else:
+        # Con márgenes automáticos, una etiqueta larga, como «Ciencia y Tecnología», no se corta.
+        layout["xaxis"] = {
+            **layout.get("xaxis", {}),
+            "automargin": True,
+            "title": {"text": x_label},
+        }
+        layout["yaxis"] = {
+            **layout.get("yaxis", {}),
+            "automargin": True,
+            "title": {"text": y_label},
+        }
+
+    return Chart(
+        kind=body.kind,
+        variable=variable.name,
+        title=title,
+        x_label=x_label,
+        y_label=y_label,
+        case_count=drawing.case_count,
+        specification={"data": drawing.traces, "layout": layout},
+        alt_text=drawing.alt_text,
+        data=drawing.data,
+        convention=options.describe(),
+        warnings=list(drawing.warnings),
+        png=None,
+        svg=None,
+        engine_version=ENGINE_VERSION,
+    )

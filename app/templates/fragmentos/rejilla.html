@@ -1,0 +1,35 @@
+{# La rejilla entera: estado, ayuda, tabla y páginas. Tabla nativa: encabezados de columna y de fila para los lectores de pantalla (RNF-ACC-04). #}
+<div class="rejilla" id="rejilla">
+  {% include "fragmentos/rejilla_estado.html" %}
+  <p class="rejilla__ayuda" id="rejilla-ayuda">{{ t('rejilla_ayuda') }}</p>
+  <div class="rejilla__marco">
+    <table class="rejilla__tabla" id="rejilla-tabla" aria-describedby="rejilla-ayuda">
+      {% include "fragmentos/rejilla_titulo.html" %}
+      <thead>
+        <tr>
+          <td class="rejilla__esquina"></td>
+          {% for columna in columnas %}
+          {% include "fragmentos/rejilla_cabecera.html" %}
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for fila in rejilla.rows %}
+        <tr>
+          <th class="rejilla__fila" scope="row" id="r-{{ fila.number }}"><span class="visualmente-oculto" id="rn-{{ fila.number }}">{{ t('rejilla_fila', fila=fila.number) }}</span><span aria-hidden="true">{{ fila.number }}</span></th>
+          {% for celda in fila.cells %}
+          {% include "fragmentos/rejilla_celda.html" %}
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if rejilla.page_count > 1 %}
+  <nav class="rejilla__paginas" aria-label="{{ t('rejilla_paginas') }}">
+    <button class="boton" type="button" hx-get="/fragmentos/rejilla" hx-vals='{"pagina": {{ pagina_anterior if pagina_anterior is not none else rejilla.page }}}' hx-target="#rejilla" hx-swap="outerHTML"{% if pagina_anterior is none %} disabled{% endif %}>{{ t('rejilla_anterior') }}</button>
+    <p class="rejilla__pagina">{{ pagina_texto }}</p>
+    <button class="boton" type="button" hx-get="/fragmentos/rejilla" hx-vals='{"pagina": {{ pagina_siguiente if pagina_siguiente is not none else rejilla.page }}}' hx-target="#rejilla" hx-swap="outerHTML"{% if pagina_siguiente is none %} disabled{% endif %}>{{ t('rejilla_siguiente') }}</button>
+  </nav>
+  {% endif %}
+</div>

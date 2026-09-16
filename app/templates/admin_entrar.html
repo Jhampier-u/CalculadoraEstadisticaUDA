@@ -1,0 +1,18 @@
+{# La puerta de la administración de contenidos (E-24). Provisional: el E-25 la sustituye por la cuenta institucional con rol de administrador (RF-SES-04, RF-SES-11). #}
+{% extends "base.html" %}
+{% block cuerpo %}
+<main class="admin admin--entrar">
+  <h1 class="zona__titulo">{{ t('admin_titulo') }}</h1>
+  {% if mensaje %}
+  <p class="tarjeta__retirada" role="alert">{{ mensaje }}</p>
+  {% endif %}
+  <form class="admin__formulario" method="post" action="/admin/entrar">
+    <div class="campo">
+      <label class="campo__etiqueta" for="clave">{{ t('admin_clave') }}</label>
+      <input class="campo__control" id="clave" name="clave" type="password" autocomplete="current-password" required>
+    </div>
+    <button class="boton boton--principal" type="submit">{{ t('admin_entrar') }}</button>
+  </form>
+  <p class="campo__ayuda">{{ t('admin_aviso_provisional') }}</p>
+</main>
+{% endblock %}

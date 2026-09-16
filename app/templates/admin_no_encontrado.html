@@ -1,0 +1,8 @@
+{# Un contenido que no existe (E-24). #}
+{% extends "base.html" %}
+{% block cuerpo %}
+<main class="admin">
+  <h1 class="zona__titulo">{{ t('admin_no_encontrado') }}</h1>
+  <p class="vacio__ayuda"><a class="enlace-boton" href="/admin">{{ t('admin_volver') }}</a></p>
+</main>
+{% endblock %}

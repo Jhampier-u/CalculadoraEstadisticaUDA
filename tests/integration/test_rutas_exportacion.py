@@ -1,0 +1,427 @@
+"""Exportación sobre MongoDB: la prueba de interfaz del E-23 (RF-OUT-01 a RF-OUT-07, RF-IMP-11).
+
+Cada prueba es un navegador que habla con la pantalla como lo hace HTMX: carga el Anexo B.1,
+pide tarjetas en la zona D y, con lo que tiene pintado, aprieta los botones de la barra de
+exportación de la zona G. Lo que vuelve es el archivo, y se abre para comprobar lo que lleva.
+
+El criterio de cierre está aquí:
+
+- **ninguna cifra difiere de la mostrada en pantalla** (RF-OUT-05). La comparación es valor a
+  valor: se leen todos los números y textos de las tarjetas del lienzo y se exige que estén,
+  todos, en el PDF y en el libro;
+- **el PDF, el XLSX y las imágenes se generan en menos de 5 segundos** para diez resultados y
+  cinco gráficos (RF-OUT-07), medidos en el servidor como pide el apartado 4.4 de la ERS.
+
+Los valores de referencia se transcriben de la ERS, sin importarlos de la aplicación.
+
+Escritas antes que la implementación.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import re
+import time
+import zipfile
+from collections.abc import Sequence
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from openpyxl import load_workbook
+from test_rutas_lienzo import PRIORIDAD_A, Pantalla, _numero
+from test_rutas_lienzo import navegador as navegador
+
+from app.resources import text
+from arbol_html import Nodo, por_id
+from core.version import ENGINE_VERSION
+from pdf_texto import imagenes, texto
+
+pytestmark = pytest.mark.integration
+
+PDF = "application/pdf"
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+# Tabla 38: los cinco intervalos del histograma de Puntaje.
+TABLA_38_CLASES = ["[30, 45)", "[45, 60)", "[60, 75)", "[75, 90)", "[90, 105]"]
+
+
+def _t(clave: str, **valores: object) -> str:
+    return text("pantalla", clave, **valores)
+
+
+def _e(clave: str, **valores: object) -> str:
+    return text("exportacion", clave, **valores)
+
+
+def _llano(escrito: str) -> str:
+    """El texto de un PDF con los espacios normalizados: los párrafos llegan partidos."""
+    return re.sub(r"\s+", " ", escrito)
+
+
+class Exportacion:
+    """La barra de exportación de la zona G, tal como la usa el navegador."""
+
+    def __init__(self, pantalla: Pantalla) -> None:
+        self.pantalla = pantalla
+
+    def _formulario(self) -> Nodo:
+        return por_id(self.pantalla.recargar(), "zona-exportacion")
+
+    def _datos(self, **extra: str) -> dict[str, Any]:
+        return {**self.pantalla.vigente, "receta": self.pantalla.recetas(), **extra}
+
+    def pedir(self, formato: str, **extra: str) -> Any:
+        return self.pantalla.cliente.post(
+            f"/fragmentos/tarjetas/exportar/{formato}", data=self._datos(**extra)
+        )
+
+    def botones(self) -> list[Nodo]:
+        return self._formulario().buscar(lambda n: n.etiqueta == "button")
+
+
+@pytest.fixture
+def pantalla(navegador: TestClient) -> Pantalla:
+    pantalla = Pantalla(navegador)
+    pantalla.cargar_ejemplo("anexo_b1")
+    return pantalla
+
+
+@pytest.fixture
+def exportacion(pantalla: Pantalla) -> Exportacion:
+    return Exportacion(pantalla)
+
+
+def _valores_en_pantalla(tarjetas: Sequence[Nodo]) -> list[str]:
+    """Lo que las tarjetas muestran como dato: el nombre de cada fila y su valor.
+
+    No son datos ni las cabeceras de columna, que llevan la abreviatura y, para los lectores de
+    pantalla, su nombre largo en el mismo hueco, ni las celdas que solo contienen un control,
+    como el acceso a la explicación.
+    """
+    valores: list[str] = []
+    for tarjeta in tarjetas:
+        for tabla in tarjeta.buscar(lambda n: n.etiqueta == "table"):
+            celdas = tabla.buscar(
+                lambda n: n.etiqueta == "td" or (n.etiqueta == "th" and n.get("scope") == "row")
+            )
+            valores += [
+                celda.texto()
+                for celda in celdas
+                if not celda.buscar(lambda n: n.etiqueta == "button")
+            ]
+    return [valor for valor in valores if valor]
+
+
+# ─────────────────────────────── criterio de cierre ───────────────────────────────
+
+
+def test_criterio_de_cierre_ninguna_cifra_difiere_de_la_mostrada_en_pantalla(
+    pantalla: Pantalla, exportacion: Exportacion
+) -> None:
+    """RF-OUT-05, valor a valor: lo que está en la tarjeta está en el PDF y en el libro."""
+    pantalla.calcular("descriptivos", ["Puntaje"], list(PRIORIDAD_A))
+    pantalla.calcular("frecuencias", ["Puntaje", "Facultad"], ["tabla_frecuencias"])
+
+    mostrados = _valores_en_pantalla(pantalla.tarjetas)
+    assert len(mostrados) > 40
+
+    respuesta = exportacion.pedir("pdf")
+    assert respuesta.status_code == 200, respuesta.text
+    escrito = _llano(texto(respuesta.content))
+    assert [valor for valor in mostrados if valor not in escrito] == []
+
+    respuesta = exportacion.pedir("xlsx")
+    assert respuesta.status_code == 200, respuesta.text
+    libro = load_workbook(io.BytesIO(respuesta.content))
+    escritas = {
+        str(celda)
+        for hoja in libro.worksheets
+        for fila in hoja.iter_rows(values_only=True)
+        for celda in fila
+        if celda is not None
+    }
+    faltan = [valor for valor in mostrados if valor not in escritas]
+    assert faltan == [], faltan
+
+
+def test_criterio_de_cierre_diez_resultados_y_cinco_graficos_en_menos_de_cinco_segundos(
+    pantalla: Pantalla, exportacion: Exportacion
+) -> None:
+    """RF-OUT-07, medido en el servidor como indica el apartado 4.4 de la ERS.
+
+    El navegador que dibuja las imágenes se abre con la primera, como en la aplicación: se
+    calienta antes de medir, porque lo que se mide es la generación, no el arranque de Chrome.
+    """
+    pantalla.calcular("descriptivos", ["Puntaje"], list(PRIORIDAD_A))
+    pantalla.calcular(
+        "graficos",
+        ["Puntaje"],
+        graficos=["histograma", "barras", "pastel", "lineas", "caja"],
+        agrupar=True,
+        orden="indice_fila",
+    )
+    figuras = [
+        figura
+        for tarjeta in pantalla.tarjetas
+        for figura in tarjeta.buscar(lambda n: n.get("data-figura") is not None)
+    ]
+    assert len(figuras) == 5, pantalla.estado
+
+    exportacion.pedir("pdf")  # calienta el navegador de las imágenes
+
+    for formato, tipo in (("pdf", PDF), ("xlsx", XLSX)):
+        inicio = time.perf_counter()
+        respuesta = exportacion.pedir(formato)
+        tardanza = time.perf_counter() - inicio
+        assert respuesta.status_code == 200, respuesta.text
+        assert respuesta.headers["content-type"].startswith(tipo)
+        assert tardanza < 5, (formato, tardanza)
+
+
+# ─────────────────────────────── la barra de exportación (zona G) ───────────────────────────────
+
+
+def test_la_barra_de_exportacion_solo_se_ve_con_alguna_tarjeta(pantalla: Pantalla) -> None:
+    """Tabla 13, zona G: «aparece al existir al menos un resultado»."""
+    hoja = pantalla.cliente.get("/static/css/estilos.css").text
+    (oculta,) = re.findall(r"(?m)^\.exportacion\s*\{([^}]*)\}", hoja)
+    assert re.search(r"display\s*:\s*none", oculta)
+    assert re.search(r"#zona-resultados:has\(#tarjetas > \.tarjeta\)\s*\.exportacion", hoja)
+
+
+def test_la_exportacion_lleva_las_recetas_y_el_convenio_sin_copiarlos(pantalla: Pantalla) -> None:
+    """Los campos viven en las tarjetas y en la zona E, y se asocian al formulario de la zona G."""
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
+    raiz = pantalla.recargar()
+    formulario = por_id(raiz, "zona-exportacion")
+    assert formulario.get("method") == "post"
+    assert formulario.get("target") == "_blank"
+    for campo in por_id(raiz, "convenio-vigente").buscar(lambda n: n.etiqueta == "input"):
+        assert campo.get("form") == "zona-exportacion"
+    (receta,) = pantalla.tarjetas[0].buscar(lambda n: n.get("name") == "receta")
+    assert receta.get("form") == "zona-exportacion"
+
+
+def test_cada_tarjeta_se_exporta_sola(pantalla: Pantalla, exportacion: Exportacion) -> None:
+    """Tabla 13, zona G: «el contenido completo del lienzo o la tarjeta seleccionada»."""
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
+    pantalla.calcular("descriptivos", ["Facultad"], ["moda"])
+    (_, puntaje) = pantalla.tarjetas
+    respuesta = exportacion.pedir("pdf", tarjeta=str(_numero(puntaje)))
+    assert respuesta.status_code == 200, respuesta.text
+    escrito = _llano(texto(respuesta.content))
+    titulos = (
+        _t("tarjeta_titulo", modulo=_t("modulo_descriptivos"), variables="Puntaje"),
+        _t("tarjeta_titulo", modulo=_t("modulo_descriptivos"), variables="Facultad"),
+    )
+    # La portada resume el conjunto entero (RF-OUT-01); las tarjetas, solo la elegida.
+    assert titulos[0] in escrito
+    assert titulos[1] not in escrito
+    entero = _llano(texto(exportacion.pedir("pdf").content))
+    assert titulos[0] in entero and titulos[1] in entero
+
+
+def test_cada_grafico_se_exporta_en_png_y_en_svg(
+    pantalla: Pantalla, exportacion: Exportacion
+) -> None:
+    """RF-OUT-03: cada gráfico, individualmente, en las dos representaciones."""
+    pantalla.calcular("graficos", ["Puntaje"], graficos=["histograma"])
+    figura = json.dumps({"tarjeta": 1, "variable": "Puntaje", "tipo": "histograma"})
+    png = exportacion.pedir("png", figura=figura)
+    assert png.status_code == 200, png.text
+    assert png.headers["content-type"].startswith("image/png")
+    assert png.content.startswith(b"\x89PNG\r\n\x1a\n")
+    svg = exportacion.pedir("svg", figura=figura)
+    assert svg.status_code == 200, svg.text
+    assert svg.headers["content-type"].startswith("image/svg+xml")
+    assert svg.content.lstrip().startswith(b"<svg")
+    # RF-OUT-04: la imagen dice dentro cuándo y con qué motor se generó.
+    assert ENGINE_VERSION.encode("ascii") in png.content
+    assert ENGINE_VERSION in svg.content.decode("utf-8")
+
+
+def test_el_archivo_se_descarga_con_su_nombre(pantalla: Pantalla, exportacion: Exportacion) -> None:
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
+    respuesta = exportacion.pedir("pdf")
+    disposicion = respuesta.headers["content-disposition"]
+    assert disposicion.startswith("attachment; ")
+    (nombre,) = re.findall(r'filename="([^"]+)"', disposicion)
+    assert nombre.endswith(".pdf") and nombre.isascii()
+
+
+def test_exportar_sin_tarjetas_no_se_lleva_por_delante_el_lienzo(exportacion: Exportacion) -> None:
+    """La barra envía a otra pestaña: un fallo se explica allí y la pantalla sigue intacta."""
+    respuesta = exportacion.pedir("pdf")
+    assert respuesta.status_code == 409
+    assert _t("exportacion_sin_tarjetas") in respuesta.text
+    assert _t("exportacion_no_generada") in respuesta.text
+
+
+# ─────────────────────────────── lo que lleva cada formato ───────────────────────────────
+
+
+def test_el_pdf_lleva_portada_datos_de_origen_convenios_tablas_y_graficos(
+    pantalla: Pantalla, exportacion: Exportacion
+) -> None:
+    """RF-OUT-01 de principio a fin, sobre el conjunto de la sesión."""
+    pantalla.calcular("frecuencias", ["Puntaje"], ["tabla_frecuencias"])
+    pantalla.calcular("graficos", ["Puntaje"], graficos=["histograma"])
+    respuesta = exportacion.pedir("pdf")
+    assert respuesta.status_code == 200, respuesta.text
+    escrito = _llano(texto(respuesta.content))
+    assert _e("titulo") in escrito
+    assert _e("datos_de_origen") in escrito
+    assert _e("convenios_aplicados") in escrito
+    assert ENGINE_VERSION in escrito
+    for clase in TABLA_38_CLASES:
+        assert clase in escrito
+    assert len(imagenes(respuesta.content)) == 1
+
+
+def test_las_explicaciones_van_en_el_pdf_si_se_piden(
+    pantalla: Pantalla, exportacion: Exportacion
+) -> None:
+    """RF-EXP-07."""
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
+    sin = _llano(texto(exportacion.pedir("pdf").content))
+    con = _llano(texto(exportacion.pedir("pdf", incluirExplicaciones="true").content))
+    assert _e("explicacion_titulo") not in sin
+    assert _e("explicacion_titulo") in con
+    assert "74.125" in con
+
+
+def test_el_libro_tiene_una_hoja_por_tabla_de_frecuencias(
+    pantalla: Pantalla, exportacion: Exportacion
+) -> None:
+    """RF-OUT-02: datos, estadísticos, una hoja por tabla y metadatos."""
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
+    pantalla.calcular("frecuencias", ["Puntaje", "Facultad"], ["tabla_frecuencias"])
+    respuesta = exportacion.pedir("xlsx")
+    libro = load_workbook(io.BytesIO(respuesta.content))
+    hojas = libro.sheetnames
+    assert hojas[0] == _e("hoja_datos")
+    assert _e("hoja_estadisticos") in hojas
+    assert hojas[-1] == _e("hoja_metadatos")
+    assert len([h for h in hojas if h.startswith(_e("hoja_frecuencias"))]) == 2
+    metadatos = {fila[0]: fila[1] for fila in libro[_e("hoja_metadatos")].iter_rows(values_only=True)}  # fmt: skip
+    assert metadatos[_e("metadato_motor")] == ENGINE_VERSION
+    assert re.fullmatch(r"[0-9a-f]{16}", str(metadatos[_e("metadato_identificador")]))
+
+
+def test_un_dato_que_parece_formula_no_lo_es_en_el_libro(
+    pantalla: Pantalla, exportacion: Exportacion
+) -> None:
+    """RF-IMP-11, desde la rejilla hasta la hoja: el texto llega intacto y no se interpreta."""
+    pantalla.editar_celda(1, 2, '=HYPERLINK("http://ejemplo")')
+    pantalla.calcular("frecuencias", ["Facultad"], ["tabla_frecuencias"])
+    respuesta = exportacion.pedir("xlsx")
+    libro = load_workbook(io.BytesIO(respuesta.content))
+    hoja = libro[_e("hoja_datos")]
+    (celda,) = [c for fila in hoja.iter_rows() for c in fila if c.value == '=HYPERLINK("http://ejemplo")']  # fmt: skip
+    assert celda.data_type == "s"
+    assert celda.quotePrefix is True
+    with zipfile.ZipFile(io.BytesIO(respuesta.content)) as archivo:
+        for nombre in archivo.namelist():
+            if nombre.startswith("xl/worksheets/"):
+                assert b"<f>" not in archivo.read(nombre), nombre
+
+
+# ─────────────────────────────── la interfaz de programación ───────────────────────────────
+
+
+def _conjunto(pantalla: Pantalla) -> str:
+    return str(por_id(pantalla.recargar(), "rejilla-estado").get("data-conjunto"))
+
+
+def _analisis(pantalla: Pantalla, medidas: list[str]) -> str:
+    respuesta = pantalla.cliente.post(
+        "/api/v1/analyses",
+        json={"conjuntoId": _conjunto(pantalla), "variables": ["Puntaje"], "medidas": medidas},
+    )
+    assert respuesta.status_code == 201, respuesta.text
+    identificador: str = respuesta.json()["id"]
+    return identificador
+
+
+@pytest.mark.parametrize(("formato", "tipo"), [("pdf", PDF), ("xlsx", XLSX)])
+def test_la_ruta_de_la_interfaz_exporta_un_analisis_registrado(
+    pantalla: Pantalla, formato: str, tipo: str
+) -> None:
+    """Tabla 14: la exportación cita análisis por su identificador."""
+    identificador = _analisis(pantalla, ["media", "tabla_frecuencias"])
+    respuesta = pantalla.cliente.post(
+        f"/api/v1/exports/{formato}",
+        json={"elementos": [{"tipo": "analisis", "analisisId": identificador}]},
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.headers["content-type"].startswith(tipo)
+    if formato == "pdf":
+        assert identificador in _llano(texto(respuesta.content))
+
+
+def test_la_ruta_de_la_interfaz_exporta_un_grafico_como_imagen(pantalla: Pantalla) -> None:
+    """RF-OUT-03 desde la interfaz: exactamente un gráfico por imagen."""
+    peticion = {
+        "elementos": [
+            {
+                "tipo": "grafico",
+                "grafico": {
+                    "conjuntoId": _conjunto(pantalla),
+                    "variable": "Puntaje",
+                    "tipo": "histograma",
+                },
+            }
+        ]
+    }
+    respuesta = pantalla.cliente.post("/api/v1/exports/png", json=peticion)
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.content.startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_un_analisis_que_no_existe_no_se_exporta(pantalla: Pantalla) -> None:
+    respuesta = pantalla.cliente.post(
+        "/api/v1/exports/pdf",
+        json={"elementos": [{"tipo": "analisis", "analisisId": "6650a1b2c3d4e5f6a7b8ca01"}]},
+    )
+    assert respuesta.status_code == 404, respuesta.text
+    assert respuesta.json()["codigo"] == "no_encontrado"
+
+
+def test_la_misma_peticion_da_el_mismo_libro(pantalla: Pantalla) -> None:
+    """RF-API-04: exportar dos veces lo mismo da el mismo archivo, salvo la hora de generación."""
+    identificador = _analisis(pantalla, ["media"])
+    peticion = {"elementos": [{"tipo": "analisis", "analisisId": identificador}]}
+    primero = pantalla.cliente.post("/api/v1/exports/xlsx", json=peticion)
+    segundo = pantalla.cliente.post("/api/v1/exports/xlsx", json=peticion)
+    assert primero.status_code == segundo.status_code == 200
+    (uno,) = re.findall(r"-([0-9a-f]{8})\.xlsx", primero.headers["content-disposition"])
+    (otro,) = re.findall(r"-([0-9a-f]{8})\.xlsx", segundo.headers["content-disposition"])
+    assert uno == otro
+
+
+def test_el_muestreo_se_exporta_con_su_caso(pantalla: Pantalla) -> None:
+    """CU-07 en el documento: el cálculo de muestreo no necesita conjunto de datos."""
+    identificador = _analisis(pantalla, ["media"])
+    respuesta = pantalla.cliente.post(
+        "/api/v1/exports/pdf",
+        json={
+            "elementos": [
+                {"tipo": "analisis", "analisisId": identificador},
+                {
+                    "tipo": "muestra",
+                    "muestra": {
+                        "calculo": "tamano_muestra",
+                        "parametro": "proporcion",
+                        "nivelConfianza": 0.95,
+                        "margenError": 0.05,
+                    },
+                },
+            ]
+        },
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    escrito = _llano(texto(respuesta.content))
+    assert _e("muestra_titulo", caso="M-1") in escrito
+    assert "385" in escrito

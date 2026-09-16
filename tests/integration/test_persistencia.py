@@ -1,0 +1,711 @@
+"""Capa de persistencia contra un MongoDB efímero (E-15, Tabla 22, RNF-BDD-01 a RNF-BDD-05).
+
+Cada prueba trabaja en una base de datos propia de un contenedor ``mongo:8.0.30`` que
+arranca ``tests/conftest.py``. Comprueban lo que exige el prompt: las seis colecciones, el
+índice TTL sobre la fecha de caducidad y su borrado efectivo, las consultas con modelos
+tipados, el volcado del catálogo sin pisar las ediciones del administrador y la copia de
+seguridad restaurada en una base vacía.
+
+Escritas antes que la implementación.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import zipfile
+from collections.abc import AsyncIterator
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+import pytest_asyncio
+from bson import ObjectId
+from pymongo import AsyncMongoClient
+from pymongo.asynchronous.database import AsyncDatabase
+
+from app.repositories.backup import BackupError, create_backup, restore_backup
+from app.repositories.catalog import load_catalog, seed_catalog
+from app.repositories.collections import (
+    ANALYSES,
+    AUDIT,
+    CATALOG,
+    COLLECTIONS,
+    DATASETS,
+    TUTORIAL,
+    USERS,
+    prepare_collections,
+)
+from app.repositories.datasets import DatasetRepository, split_into_blocks
+from app.repositories.documents import ColumnDocument, DatasetDocument, to_mongo_precision
+from app.repositories.tutorial import load_tutorial, seed_tutorial
+from app.resources.anexo_d import GLOSSARY as GLOSARIO
+from app.resources.recorrido import TOUR as RECORRIDO
+from app.services.tutorial import glossary_seed, tutorial_seed
+from core.catalog import CATALOG as NUCLEO
+from core.models import CellValue
+
+pytestmark = pytest.mark.integration
+
+Db = AsyncDatabase[dict[str, Any]]
+
+PROPIETARIO = "sesion:" + "a" * 64
+OTRO = "sesion:" + "b" * 64
+PUNTAJE = [62, 71, 68, 85, 74, 79, 91, 68, 32, 77, 83, 68, 90, 72, 64, 88, 76, 81, 70, 95, 59, 73, 86, 67]  # fmt: skip
+FACULTAD = [
+    "Administración", "Filosofía", "Ciencia y Tecnología", "Administración",
+    "Medicina", "Filosofía", "Administración", "Ciencia y Tecnología",
+    "Diseño", "Administración", "Filosofía", "Ciencia y Tecnología",
+    "Administración", "Medicina", "Filosofía", "Administración",
+    "Ciencia y Tecnología", "Filosofía", "Diseño", "Administración",
+    "Medicina", "Ciencia y Tecnología", "Administración", "Filosofía",
+]  # fmt: skip
+FILAS_B1: list[list[CellValue]] = [[p, f] for p, f in zip(PUNTAJE, FACULTAD, strict=True)]
+
+
+@pytest_asyncio.fixture
+async def base(mongo_uri: str, nombre_base: str) -> AsyncIterator[Db]:
+    cliente: AsyncMongoClient[dict[str, Any]] = AsyncMongoClient(mongo_uri, tz_aware=True)
+    try:
+        yield cliente[nombre_base]
+    finally:
+        await cliente.close()
+
+
+def _ahora() -> datetime:
+    return to_mongo_precision(datetime.now(UTC))
+
+
+def _conjunto(
+    *,
+    propietario: str = PROPIETARIO,
+    creado: datetime | None = None,
+    horas: int | None = 24,
+    n_filas: int = 24,
+    columnas: list[ColumnDocument] | None = None,
+) -> DatasetDocument:
+    creado = creado or _ahora()
+    return DatasetDocument(
+        name="Anexo B.1",
+        origin="manual",  # type: ignore[arg-type]
+        owner=propietario,
+        columns=tuple(
+            columnas
+            or [
+                ColumnDocument(name="Puntaje", scale="metrica", inferred=True),  # type: ignore[arg-type]
+                ColumnDocument(name="Facultad", scale="nominal", inferred=True),  # type: ignore[arg-type]
+            ]
+        ),
+        row_count=n_filas,
+        block_count=0,
+        created_at=creado,
+        modified_at=creado,
+        expires_at=None if horas is None else creado + timedelta(hours=horas),
+    )
+
+
+# ─────────────────────────────── colecciones e índices ───────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_la_preparacion_crea_las_seis_colecciones_de_la_tabla_22(base: Db) -> None:
+    await prepare_collections(base)
+    assert set(await base.list_collection_names()) == set(COLLECTIONS) == {
+        "catalogo_estadisticos", "contenido_tutorial", "conjuntos_datos", "analisis", "usuarios", "auditoria",
+    }  # fmt: skip
+
+
+@pytest.mark.asyncio
+async def test_el_indice_ttl_existe_sobre_la_fecha_de_caducidad_de_los_conjuntos(base: Db) -> None:
+    """RNF-BDD-01 y RF-SES-02: el prompt pide comprobar el índice y su campo."""
+    await prepare_collections(base)
+    indices = await base[DATASETS].index_information()
+    ttl = [indice for indice in indices.values() if "expireAfterSeconds" in indice]
+    assert len(ttl) == 1
+    assert (ttl[0]["key"], ttl[0]["expireAfterSeconds"]) == ([("expiraEn", 1)], 0)
+
+
+@pytest.mark.asyncio
+async def test_preparar_otra_vez_no_cambia_nada(base: Db) -> None:
+    await prepare_collections(base)
+    antes = {c: await base[c].index_information() for c in COLLECTIONS}
+    await prepare_collections(base)
+    assert {c: await base[c].index_information() for c in COLLECTIONS} == antes
+
+
+@pytest.mark.asyncio
+async def test_los_analisis_caducan_con_la_misma_politica_y_el_resto_tiene_sus_claves_unicas(
+    base: Db,
+) -> None:
+    await prepare_collections(base)
+    ttl_analisis = [
+        i for i in (await base[ANALYSES].index_information()).values() if "expireAfterSeconds" in i
+    ]
+    assert [(i["key"], i["expireAfterSeconds"]) for i in ttl_analisis] == [([("expiraEn", 1)], 0)]
+    unicos = {
+        coleccion: sorted(
+            tuple(i["key"])
+            for i in (await base[coleccion].index_information()).values()
+            if i.get("unique")
+        )
+        for coleccion in (CATALOG, TUTORIAL, USERS)
+    }
+    assert unicos == {
+        CATALOG: [(("clave", 1),)],
+        TUTORIAL: [(("tipo", 1), ("clave", 1))],
+        USERS: [(("correo", 1),)],
+    }
+    assert AUDIT in await base.list_collection_names()
+
+
+# ─────────────────────────────── caducidad (RF-SES-02) ───────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_el_indice_ttl_borra_el_conjunto_anonimo_caducado_y_respeta_el_guardado(
+    base: Db,
+) -> None:
+    """El monitor TTL del contenedor pasa cada segundo: el borrado se ve en pocos segundos."""
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base)
+    hace_25_horas = _ahora() - timedelta(hours=25)
+    caducado = await repositorio.create(_conjunto(creado=hace_25_horas), FILAS_B1)
+    guardado = await repositorio.create(_conjunto(creado=hace_25_horas, horas=None), FILAS_B1)
+
+    # Caducado aunque el monitor todavía no haya pasado: nunca se devuelve.
+    assert await repositorio.get(str(caducado), PROPIETARIO, now=_ahora()) is None
+
+    limite = asyncio.get_running_loop().time() + 30
+    while await base[DATASETS].count_documents(
+        {"$or": [{"_id": caducado}, {"conjuntoId": caducado}]}
+    ):
+        assert asyncio.get_running_loop().time() < limite, "el índice TTL no ha borrado el conjunto"
+        await asyncio.sleep(0.5)
+    assert await repositorio.get(str(guardado), PROPIETARIO, now=_ahora()) is not None
+
+
+# ─────────────────────────────── conjuntos de datos ───────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_un_conjunto_se_guarda_y_solo_lo_recupera_su_propietario(base: Db) -> None:
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base)
+    documento = _conjunto()
+    identificador = await repositorio.create(documento, FILAS_B1)
+
+    guardado = await repositorio.get(str(identificador), PROPIETARIO, now=_ahora())
+    assert guardado is not None
+    assert guardado.id == identificador
+    assert guardado.document == replace_blocks(documento, 1)
+    assert guardado.rows == tuple(tuple(fila) for fila in FILAS_B1)
+
+    assert await repositorio.get(str(identificador), OTRO, now=_ahora()) is None
+    assert await repositorio.get("no-es-un-identificador", PROPIETARIO, now=_ahora()) is None
+    assert await repositorio.get(str(ObjectId()), PROPIETARIO, now=_ahora()) is None
+
+
+def replace_blocks(documento: DatasetDocument, bloques: int) -> DatasetDocument:
+    return DatasetDocument.model_validate({**documento.to_mongo(), "nBloques": bloques})
+
+
+@pytest.mark.asyncio
+async def test_un_propietario_que_no_es_una_huella_no_llega_a_consultarse(base: Db) -> None:
+    """Consultas parametrizadas con tipos: un operador no puede ocupar el lugar del propietario."""
+    repositorio = DatasetRepository(base)
+    identificador = str(ObjectId())
+    for intruso in ({"$ne": ""}, "sesion:.*", ""):
+        with pytest.raises(ValueError, match="propietario"):
+            await repositorio.get(identificador, intruso, now=_ahora())  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_los_textos_con_operadores_se_guardan_tal_cual(base: Db) -> None:
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base)
+    columnas = [ColumnDocument(name="$where", scale="nominal", inferred=True)]  # type: ignore[arg-type]
+    documento = _conjunto(columnas=columnas, n_filas=2).model_copy()
+    documento = DatasetDocument.model_validate({**documento.to_mongo(), "nombre": '{"$ne": ""}'})
+    identificador = await repositorio.create(documento, [["{'$gt': ''}"], ["a.b"]])
+    guardado = await repositorio.get(str(identificador), PROPIETARIO, now=_ahora())
+    assert guardado is not None
+    assert (guardado.document.name, guardado.rows) == ('{"$ne": ""}', (("{'$gt': ''}",), ("a.b",)))
+
+
+@pytest.mark.asyncio
+async def test_cien_mil_filas_y_cincuenta_columnas_se_reparten_en_bloques(base: Db) -> None:
+    """RNF-REN-02: bastante más de los 16 MB que admite un documento de MongoDB."""
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base)
+    columnas = [ColumnDocument(name=f"V{j:02d}", scale="metrica", inferred=True) for j in range(50)]  # type: ignore[arg-type]
+    filas = [[i * 50 + j + 0.5 for j in range(50)] for i in range(100_000)]
+    identificador = await repositorio.create(_conjunto(columnas=columnas, n_filas=100_000), filas)
+    guardado = await repositorio.get(str(identificador), PROPIETARIO, now=_ahora())
+    assert guardado is not None
+    assert guardado.document.block_count >= 2
+    assert len(guardado.rows) == 100_000
+    assert guardado.rows[0][0] == 0.5 and guardado.rows[-1][-1] == 99_999 * 50 + 49.5
+
+
+def test_los_bloques_cubren_todas_las_filas_en_orden_y_caben_en_su_presupuesto() -> None:
+    filas: list[list[CellValue]] = [[i, "x" * (i % 7)] for i in range(1000)]
+    bloques = split_into_blocks(filas, max_bytes=2_000)
+    assert len(bloques) > 1
+    assert [fila for _, filas_bloque in bloques for fila in filas_bloque] == filas
+    assert [inicio for inicio, _ in bloques] == [
+        sum(len(b) for _, b in bloques[:k]) for k in range(len(bloques))
+    ]
+
+
+def test_una_fila_que_no_cabe_en_ningun_documento_se_rechaza() -> None:
+    with pytest.raises(ValueError, match="16 MB"):
+        split_into_blocks([["x" * (17 * 1024 * 1024)]], max_bytes=8 * 1024 * 1024)
+
+
+@pytest.mark.asyncio
+async def test_modificar_las_columnas_prorroga_la_caducidad_de_metadatos_y_bloques(
+    base: Db,
+) -> None:
+    """RF-SES-02: 24 horas desde la última modificación."""
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base, block_bytes=300)
+    hace_una_hora = _ahora() - timedelta(hours=1)
+    identificador = await repositorio.create(_conjunto(creado=hace_una_hora), FILAS_B1)
+    ahora = _ahora()
+    nuevas = (
+        ColumnDocument(name="Puntaje", scale="nominal", inferred=False),  # type: ignore[arg-type]
+        ColumnDocument(name="Facultad", scale="nominal", inferred=True),  # type: ignore[arg-type]
+    )
+    assert await repositorio.update_columns(
+        identificador,
+        PROPIETARIO,
+        nuevas,
+        modified_at=ahora,
+        expires_at=ahora + timedelta(hours=24),
+    )
+    guardado = await repositorio.get(str(identificador), PROPIETARIO, now=_ahora())
+    assert guardado is not None
+    assert (guardado.document.columns, guardado.document.modified_at) == (nuevas, ahora)
+    caducidades = {
+        d["expiraEn"]
+        async for d in base[DATASETS].find(
+            {"$or": [{"_id": identificador}, {"conjuntoId": identificador}]}
+        )
+    }
+    assert caducidades == {ahora + timedelta(hours=24)}
+    assert guardado.document.block_count > 1
+    assert not await repositorio.update_columns(
+        identificador, OTRO, nuevas, modified_at=ahora, expires_at=ahora + timedelta(hours=24)
+    )
+
+
+@pytest.mark.asyncio
+async def test_sustituir_el_contenido_reescribe_los_bloques_y_prorroga_la_caducidad(
+    base: Db,
+) -> None:
+    """E-18: la rejilla guarda cada edición en el mismo conjunto, con su identificador.
+
+    Sin transacciones, el orden hace de transacción: los bloques nuevos se escriben con otra
+    generación, los metadatos pasan a ella en una sola escritura condicionada y solo después
+    se borran los bloques de la generación anterior.
+    """
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base, block_bytes=100)
+    hace_una_hora = _ahora() - timedelta(hours=1)
+    identificador = await repositorio.create(_conjunto(creado=hace_una_hora), FILAS_B1)
+    antes = await repositorio.get(str(identificador), PROPIETARIO, now=_ahora())
+    assert antes is not None and antes.document.generation is None
+
+    columnas = (ColumnDocument(name="Puntaje", scale="metrica", inferred=True),)  # type: ignore[arg-type]
+    filas: list[list[CellValue]] = [[p] for p in PUNTAJE[:10]]
+    ahora = _ahora()
+    nuevo = await repositorio.replace(
+        identificador,
+        PROPIETARIO,
+        columns=columnas,
+        rows=filas,
+        expected_generation=None,
+        modified_at=ahora,
+        expires_at=ahora + timedelta(hours=24),
+    )
+    assert nuevo is not None and nuevo.generation is not None
+
+    despues = await repositorio.get(str(identificador), PROPIETARIO, now=_ahora())
+    assert despues is not None
+    assert (despues.document.columns, despues.document.row_count, despues.rows) == (
+        columnas,
+        10,
+        tuple(tuple(fila) for fila in filas),
+    )
+    assert (despues.document.created_at, despues.document.modified_at) == (hace_una_hora, ahora)
+    bloques = [d async for d in base[DATASETS].find({"conjuntoId": identificador})]
+    assert len(bloques) == despues.document.block_count > 1
+    assert {b["generacion"] for b in bloques} == {nuevo.generation}
+    assert {b["expiraEn"] for b in bloques} == {ahora + timedelta(hours=24)}
+
+
+@pytest.mark.asyncio
+async def test_sustituir_desde_una_generacion_que_ya_no_es_la_actual_no_escribe_nada(
+    base: Db,
+) -> None:
+    """Dos pestañas de la misma sesión: la segunda escritura sobre lo ya cambiado se rechaza."""
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base)
+    identificador = await repositorio.create(_conjunto(), FILAS_B1)
+    columnas = _conjunto().columns
+    ahora = _ahora()
+    primera = await repositorio.replace(
+        identificador,
+        PROPIETARIO,
+        columns=columnas,
+        rows=FILAS_B1[:5],
+        expected_generation=None,
+        modified_at=ahora,
+        expires_at=ahora + timedelta(hours=24),
+    )
+    assert primera is not None
+    segunda = await repositorio.replace(
+        identificador,
+        PROPIETARIO,
+        columns=columnas,
+        rows=FILAS_B1[:3],
+        expected_generation=None,
+        modified_at=ahora,
+        expires_at=ahora + timedelta(hours=24),
+    )
+    assert segunda is None
+    ajena = await repositorio.replace(
+        identificador,
+        OTRO,
+        columns=columnas,
+        rows=FILAS_B1[:3],
+        expected_generation=primera.generation,
+        modified_at=ahora,
+        expires_at=ahora + timedelta(hours=24),
+    )
+    assert ajena is None
+    guardado = await repositorio.get(str(identificador), PROPIETARIO, now=_ahora())
+    assert guardado is not None and guardado.document.row_count == 5
+    generaciones = {
+        d["generacion"] async for d in base[DATASETS].find({"conjuntoId": identificador})
+    }
+    assert generaciones == {primera.generation}
+
+
+@pytest.mark.asyncio
+async def test_cada_sustitucion_avanza_la_fecha_de_modificacion(base: Db) -> None:
+    """Dos ediciones en el mismo milisegundo no pueden dejar la misma fecha: el identificador
+    de un análisis depende de ella (E-16)."""
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base)
+    identificador = await repositorio.create(_conjunto(), FILAS_B1)
+    ahora = _ahora()
+    generacion = None
+    fechas = []
+    for tamano in (4, 3):
+        documento = await repositorio.replace(
+            identificador,
+            PROPIETARIO,
+            columns=_conjunto().columns,
+            rows=FILAS_B1[:tamano],
+            expected_generation=generacion,
+            modified_at=ahora,
+            expires_at=ahora + timedelta(hours=24),
+        )
+        assert documento is not None
+        generacion = documento.generation
+        fechas.append(documento.modified_at)
+    assert fechas[1] == fechas[0] + timedelta(milliseconds=1)
+
+
+@pytest.mark.asyncio
+async def test_el_conjunto_de_la_rejilla_es_el_ultimo_que_ha_modificado_su_propietario(
+    base: Db,
+) -> None:
+    """RF-DAT-09: al recargar la pantalla, la rejilla muestra el conjunto más reciente de la sesión."""
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base)
+    ahora = _ahora()
+    assert await repositorio.latest(PROPIETARIO, now=ahora) is None
+    antiguo = await repositorio.create(_conjunto(creado=ahora - timedelta(hours=2)), FILAS_B1)
+    reciente = await repositorio.create(
+        _conjunto(creado=ahora - timedelta(hours=1), n_filas=2), FILAS_B1[:2]
+    )
+    await repositorio.create(_conjunto(propietario=OTRO, creado=ahora, n_filas=1), FILAS_B1[:1])
+    await repositorio.create(
+        _conjunto(creado=ahora - timedelta(hours=30), horas=24, n_filas=1), FILAS_B1[:1]
+    )
+
+    ultimo = await repositorio.latest(PROPIETARIO, now=_ahora())
+    assert ultimo is not None and (ultimo.id, len(ultimo.rows)) == (reciente, 2)
+
+    await repositorio.replace(
+        antiguo,
+        PROPIETARIO,
+        columns=_conjunto().columns,
+        rows=FILAS_B1[:3],
+        expected_generation=None,
+        modified_at=_ahora(),
+        expires_at=_ahora() + timedelta(hours=24),
+    )
+    ultimo = await repositorio.latest(PROPIETARIO, now=_ahora())
+    assert ultimo is not None and (ultimo.id, len(ultimo.rows)) == (antiguo, 3)
+
+
+@pytest.mark.asyncio
+async def test_eliminar_un_conjunto_borra_sus_bloques_y_sus_analisis(base: Db) -> None:
+    """PR-5: de forma inmediata e irreversible, con todos sus análisis."""
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base, block_bytes=300)
+    identificador = await repositorio.create(_conjunto(), FILAS_B1)
+    ajeno = await repositorio.create(_conjunto(propietario=OTRO), FILAS_B1)
+    await base[ANALYSES].insert_many(
+        [
+            {"conjuntoId": identificador, "propietario": PROPIETARIO},
+            {"conjuntoId": ajeno, "propietario": OTRO},
+        ]
+    )
+
+    assert not await repositorio.delete(str(identificador), OTRO)
+    assert await repositorio.delete(str(identificador), PROPIETARIO)
+    assert (
+        await base[DATASETS].count_documents(
+            {"$or": [{"_id": identificador}, {"conjuntoId": identificador}]}
+        )
+        == 0
+    )
+    assert await base[ANALYSES].count_documents({"conjuntoId": identificador}) == 0
+    assert await base[ANALYSES].count_documents({"conjuntoId": ajeno}) == 1
+    assert not await repositorio.delete(str(identificador), PROPIETARIO)
+
+
+# ─────────────────────────────── catálogo ───────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_el_volcado_del_catalogo_inserta_todas_las_medidas_del_nucleo(base: Db) -> None:
+    await prepare_collections(base)
+    informe = await seed_catalog(base, now=_ahora())
+    assert (informe.inserted, informe.updated, informe.kept) == (len(NUCLEO), 0, 0)
+    catalogo = await load_catalog(base)
+    assert set(catalogo) == set(NUCLEO)
+    assert catalogo["media"].definition == NUCLEO["media"].definition
+
+    otra_vez = await seed_catalog(base, now=_ahora())
+    assert (otra_vez.inserted, otra_vez.updated) == (0, 0)
+
+
+@pytest.mark.asyncio
+async def test_el_volcado_no_pisa_una_edicion_del_administrador_y_actualiza_lo_no_editado(
+    base: Db,
+) -> None:
+    await prepare_collections(base)
+    await seed_catalog(base, now=_ahora())
+    editada = "Promedio de los valores, explicado por el administrador."
+    await base[CATALOG].update_one({"clave": "media"}, {"$set": {"definicion": editada}})
+
+    # El núcleo cambia los textos de la media y de la mediana en una versión posterior.
+    nuevas = [
+        replace(entrada, definition=entrada.definition + " Texto revisado.")
+        if entrada.key in {"media", "mediana"}
+        else entrada
+        for entrada in NUCLEO.values()
+    ]
+    informe = await seed_catalog(base, entries=nuevas, now=_ahora())
+    assert (informe.inserted, informe.updated, informe.kept) == (0, 1, 1)
+    catalogo = await load_catalog(base)
+    assert catalogo["media"].definition == editada
+    assert catalogo["mediana"].definition.endswith("Texto revisado.")
+
+
+# ─────────────────────────────── copia de seguridad (RNF-BDD-04) ───────────────────────────────
+
+
+async def _con_datos(base: Db) -> ObjectId:
+    await prepare_collections(base)
+    await seed_catalog(base, now=_ahora())
+    repositorio = DatasetRepository(base, block_bytes=300)
+    identificador = await repositorio.create(_conjunto(), FILAS_B1)
+    await repositorio.create(_conjunto(horas=None), FILAS_B1)
+    await base[ANALYSES].insert_one(
+        {
+            "conjuntoId": identificador,
+            "propietario": PROPIETARIO,
+            "expiraEn": _ahora() + timedelta(hours=24),
+        }
+    )
+    await base[USERS].insert_one(
+        {
+            "correo": "docente@uazuay.edu.ec",
+            "verificado": True,
+            "rol": "administrador",
+            "altaEn": _ahora(),
+        }
+    )
+    await base[TUTORIAL].insert_one(
+        {
+            "tipo": "glosario",
+            "clave": "media",
+            "titulo": "Media",
+            "texto": "Promedio.",
+            "version": 1,
+            "actualizadoEn": _ahora(),
+        }
+    )
+    await base[AUDIT].insert_one(
+        {
+            "quien": "usuario:" + "c" * 24,
+            "accion": "modificar",
+            "coleccion": "catalogo_estadisticos",
+            "clave": "media",
+            "cuando": _ahora(),
+        }
+    )
+    return identificador
+
+
+async def _contenido(
+    base: Db, filtro: dict[str, Any] | None = None
+) -> dict[str, list[dict[str, Any]]]:
+    return {
+        c: [d async for d in base[c].find(filtro or {}, sort=[("_id", 1)])] for c in COLLECTIONS
+    }
+
+
+async def _indices(base: Db) -> dict[str, dict[str, Any]]:
+    return {c: dict(await base[c].index_information()) for c in COLLECTIONS}
+
+
+@pytest_asyncio.fixture
+async def destino(mongo_uri: str, nombre_base: str) -> AsyncIterator[Db]:
+    cliente: AsyncMongoClient[dict[str, Any]] = AsyncMongoClient(mongo_uri, tz_aware=True)
+    try:
+        yield cliente[f"{nombre_base}_restaurada"]
+    finally:
+        await cliente.close()
+
+
+@pytest.mark.asyncio
+async def test_una_copia_restaurada_es_identica_en_todo_lo_que_no_caduca(
+    base: Db, destino: Db, tmp_path: Path
+) -> None:
+    await _con_datos(base)
+    archivo = tmp_path / "copia.zip"
+    manifiesto = await create_backup(base, archivo, now=_ahora())
+    assert {c.name for c in manifiesto.collections} == set(COLLECTIONS)
+    assert sum(c.documents for c in manifiesto.collections) == await _total(base, PERMANENTE)
+
+    restaurado = await restore_backup(archivo, destino)
+    assert restaurado == manifiesto
+    assert await _contenido(destino) == await _contenido(base, PERMANENTE)
+    assert await _indices(destino) == await _indices(base)
+
+
+@pytest.mark.asyncio
+async def test_la_copia_no_lleva_nada_de_las_sesiones_anonimas(
+    base: Db, destino: Db, tmp_path: Path
+) -> None:
+    """RNF-PRI-07 y la regla 5 del proyecto (E-27): la copia se sujeta a la misma conservación.
+
+    Lo de una sesión anónima vive 24 horas en la base. Si entrara en la copia, viviría lo que
+    viva la copia —siete días por defecto—: la copia conservaría lo que la base ya borró. Lo que
+    caduca no se copia, y la copia guarda lo que la base guarda sin fecha: las cuentas, sus
+    datos y los contenidos.
+    """
+    await _con_datos(base)
+    assert await _total(base, {"expiraEn": {"$ne": None}}) > 0, (
+        "la prueba necesita algo que caduque"
+    )
+    archivo = tmp_path / "copia.zip"
+    await create_backup(base, archivo, now=_ahora())
+    await restore_backup(archivo, destino)
+
+    for coleccion in COLLECTIONS:
+        assert await destino[coleccion].count_documents({"expiraEn": {"$ne": None}}) == 0, coleccion
+
+
+PERMANENTE: dict[str, Any] = {"expiraEn": None}
+"""Lo que no caduca: en MongoDB, un campo nulo y un campo que no existe se buscan igual."""
+
+
+async def _total(base: Db, filtro: dict[str, Any] | None = None) -> int:
+    return sum([await base[c].count_documents(filtro or {}) for c in COLLECTIONS])
+
+
+@pytest.mark.asyncio
+async def test_no_se_restaura_sobre_una_base_con_datos(base: Db, tmp_path: Path) -> None:
+    await _con_datos(base)
+    archivo = tmp_path / "copia.zip"
+    await create_backup(base, archivo, now=_ahora())
+    with pytest.raises(BackupError, match="vacía"):
+        await restore_backup(archivo, base)
+
+
+@pytest.mark.asyncio
+async def test_una_copia_danada_se_detecta_antes_de_escribir_nada(
+    base: Db, destino: Db, tmp_path: Path
+) -> None:
+    await _con_datos(base)
+    archivo = tmp_path / "copia.zip"
+    await create_backup(base, archivo, now=_ahora())
+    danada = tmp_path / "danada.zip"
+    with zipfile.ZipFile(archivo) as origen, zipfile.ZipFile(danada, "w") as copia:
+        for entrada in origen.infolist():
+            contenido = origen.read(entrada)
+            if entrada.filename == f"colecciones/{CATALOG}.bson":
+                contenido = contenido[:-10] + bytes(10)
+            copia.writestr(entrada, contenido)
+    with pytest.raises(BackupError, match=CATALOG):
+        await restore_backup(danada, destino)
+    assert await destino.list_collection_names() == []
+
+
+# ─────────────────────────────── tutorial y glosario (E-24) ───────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_el_volcado_del_tutorial_siembra_el_glosario_y_el_recorrido(base: Db) -> None:
+    """RF-TUT-05: el contenido vive en la base de datos, no en el código."""
+    await prepare_collections(base)
+    informe = await seed_tutorial(base, tutorial_seed(), now=_ahora())
+    assert informe.inserted == len(GLOSARIO) + len(RECORRIDO)
+    assert (informe.updated, informe.kept) == (0, 0)
+
+    glosario = await load_tutorial(base, "glosario")
+    assert len(glosario) == 31
+    assert [entrada.title for entrada in glosario] == [t.term for t in GLOSARIO]
+    varianza = next(e for e in glosario if e.key == "varianza_muestral")
+    assert varianza.formula and varianza.example and varianza.reference
+
+    pasos = await load_tutorial(base, "paso")
+    assert [paso.key for paso in pasos] == [p.key for p in RECORRIDO]
+    assert [paso.order for paso in pasos] == list(range(1, len(RECORRIDO) + 1))
+    assert all(paso.zone for paso in pasos)
+
+    otra_vez = await seed_tutorial(base, tutorial_seed(), now=_ahora())
+    assert (otra_vez.inserted, otra_vez.updated) == (0, 0)
+
+
+@pytest.mark.asyncio
+async def test_el_volcado_del_tutorial_no_pisa_lo_que_edita_el_administrador(base: Db) -> None:
+    """RF-TUT-05, como en el catálogo: lo editado es de quien lo editó."""
+    await prepare_collections(base)
+    await seed_tutorial(base, tutorial_seed(), now=_ahora())
+    editada = "Definición reescrita por el administrador de contenidos."
+    await base[TUTORIAL].update_one(
+        {"tipo": "glosario", "clave": "contenedor"}, {"$set": {"texto": editada}}
+    )
+
+    cambiado = [
+        replace(termino, definition=termino.definition + " Texto revisado.")
+        if termino.key in {"contenedor", "openapi"}
+        else termino
+        for termino in GLOSARIO
+    ]
+    informe = await seed_tutorial(base, tutorial_seed(glossary_seed(cambiado)), now=_ahora())
+    assert (informe.inserted, informe.updated, informe.kept) == (0, 1, 1)
+
+    glosario = {entrada.key: entrada for entrada in await load_tutorial(base, "glosario")}
+    assert glosario["contenedor"].text == editada
+    assert glosario["openapi"].text.endswith("Texto revisado.")

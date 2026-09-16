@@ -1,0 +1,56 @@
+{# El aviso de privacidad (E-27, RNF-PRI-03) y desde dónde se ejercen los derechos (RNF-PRI-04). Los plazos salen de la configuración vigente, no del texto. #}
+{% extends "base.html" %}
+{% block cuerpo %}
+<header class="cabecera" id="zona-cabecera" aria-label="{{ t('titulo') }}">
+  <div class="cabecera__marca">
+    <img class="cabecera__icono" src="/static/img/icono.svg" alt="" width="32" height="32">
+    <div class="cabecera__nombre">
+      <h1 class="cabecera__titulo">{{ t('privacidad_titulo') }}</h1>
+      <p class="cabecera__institucion">{{ t('institucion') }}</p>
+    </div>
+  </div>
+  <p class="cabecera__sesion"><a class="enlace-boton" href="/">{{ t('privacidad_volver') }}</a></p>
+</header>
+<main class="pagina-texto">
+  <p class="pagina-texto__entrada">{{ t('privacidad_entrada') }}</p>
+
+  <section class="pagina-texto__seccion" aria-labelledby="privacidad-que">
+    <h2 class="zona__titulo" id="privacidad-que">{{ t('privacidad_que_titulo') }}</h2>
+    <ul class="pagina-texto__lista">
+      <li>{{ t('privacidad_que_datos') }}</li>
+      <li>{{ t('privacidad_que_cuenta') }}</li>
+      <li>{{ t('privacidad_que_cookies') }}</li>
+      <li>{{ t('privacidad_que_registro') }}</li>
+    </ul>
+  </section>
+
+  <section class="pagina-texto__seccion" aria-labelledby="privacidad-cuanto">
+    <h2 class="zona__titulo" id="privacidad-cuanto">{{ t('privacidad_cuanto_titulo') }}</h2>
+    <ul class="pagina-texto__lista">
+      <li>{{ t('privacidad_cuanto_anonima', horas=horas_caducidad) }}</li>
+      <li>{{ t('privacidad_cuanto_cuenta') }}</li>
+      <li>{{ t('privacidad_cuanto_copias') }}</li>
+    </ul>
+  </section>
+
+  <section class="pagina-texto__seccion" aria-labelledby="privacidad-para">
+    <h2 class="zona__titulo" id="privacidad-para">{{ t('privacidad_para_titulo') }}</h2>
+    <ul class="pagina-texto__lista">
+      <li>{{ t('privacidad_para_calculo') }}</li>
+      <li>{{ t('privacidad_para_nunca') }}</li>
+    </ul>
+  </section>
+
+  <section class="pagina-texto__seccion" aria-labelledby="privacidad-derechos">
+    <h2 class="zona__titulo" id="privacidad-derechos">{{ t('privacidad_derechos_titulo') }}</h2>
+    <ul class="pagina-texto__lista">
+      <li>{{ t('privacidad_derechos_acceso') }}</li>
+      <li>{{ t('privacidad_derechos_portabilidad') }}</li>
+      <li>{{ t('privacidad_derechos_eliminacion') }}</li>
+    </ul>
+    <p><a class="enlace-boton" href="/cuenta/datos" download>{{ t('privacidad_descargar') }}</a></p>
+  </section>
+
+  <p class="pagina-texto__pie">{{ t('privacidad_responsable') }}</p>
+</main>
+{% endblock %}

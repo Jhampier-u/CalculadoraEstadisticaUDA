@@ -1,0 +1,3 @@
+{# Respuesta al cerrar una tarjeta (E-20): la pantalla la quita; el lienzo lo anuncia y el foco pasa a su título, para no perderse. #}
+<p id="lienzo-estado" hx-swap-oob="innerHTML"><span class="aviso-estado">{{ estado }}</span></p>
+{% with oob = true %}{% include "fragmentos/lienzo_titulo.html" %}{% endwith %}

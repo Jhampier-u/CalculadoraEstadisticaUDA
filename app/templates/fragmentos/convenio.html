@@ -1,0 +1,6 @@
+{# Respuesta del panel de convenios: el resumen del convenio y, fuera de banda, lo que falte para aplicarlo y, si vale, el convenio vigente nuevo (E-20). #}
+{% include "fragmentos/convenio_resumen.html" %}
+<p id="convenio-aviso" hx-swap-oob="innerHTML">{{ aviso }}</p>
+{% if vigente is not none %}
+{% with oob = true %}{% include "fragmentos/convenio_vigente.html" %}{% endwith %}
+{% endif %}

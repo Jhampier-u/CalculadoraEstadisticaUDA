@@ -1,0 +1,7 @@
+{# Una celda: lo que interpreta el servidor y, si no encaja en la escala, la marca y su motivo (RF-DAT-07). #}
+<td class="rejilla__celda{% if celda.issue %} rejilla__celda--incompatible{% endif %}" id="t-{{ celda.row }}-{{ celda.column }}"{% if oob is defined and oob %} hx-swap-oob="true"{% endif %}>
+  <input class="celda" id="c-{{ celda.row }}-{{ celda.column }}" value="{{ celda.text }}" aria-labelledby="hn-{{ celda.column }} rn-{{ celda.row }}"{% if celda.issue %} aria-invalid="true" aria-describedby="m-{{ celda.row }}-{{ celda.column }}"{% endif %} autocomplete="off" spellcheck="false" data-x="{{ celda.column }}" data-y="{{ celda.row }}" tabindex="{{ '0' if celda.row == rejilla.first_row and celda.column == 1 else '-1' }}">
+  {% if celda.issue %}
+  <span class="rejilla__motivo" id="m-{{ celda.row }}-{{ celda.column }}">{{ celda.issue }}</span>
+  {% endif %}
+</td>

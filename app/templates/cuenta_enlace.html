@@ -1,0 +1,9 @@
+{# Un enlace que ya no vale, o una página de cuenta sin sesión (E-25, RF-SES-04). #}
+{% extends "base.html" %}
+{% block cuerpo %}
+<main class="cuenta-pagina">
+  <h1 class="zona__titulo">{{ t('cuenta_titulo') }}</h1>
+  <p class="tarjeta__retirada">{{ mensaje }}</p>
+  <p class="vacio__ayuda"><a class="enlace-boton" href="/">{{ t('cuenta_volver') }}</a></p>
+</main>
+{% endblock %}

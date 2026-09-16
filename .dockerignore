@@ -1,0 +1,41 @@
+# Lo que no es la aplicación no entra en el contexto de construcción: ni se copia a la
+# imagen ni se envía al demonio de Docker (RNF-POR-03).
+
+# entornos y cachés
+.venv
+venv
+env
+__pycache__
+*.py[cod]
+*.egg-info
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.hypothesis
+.cobertura
+.coverage
+.coverage.*
+htmlcov
+
+# historia, integración continua y configuración local
+.git
+.github
+.gitignore
+.gitattributes
+.env
+*.env
+.idea
+.vscode
+
+# lo que solo sirve en la máquina de desarrollo
+tests
+informes
+contratos
+Makefile
+tasks.py
+
+# el propio despliegue: la imagen no se construye a sí misma
+Dockerfile
+.dockerignore
+docker-compose*.yml
+nginx

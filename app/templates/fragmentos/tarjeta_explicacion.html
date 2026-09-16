@@ -1,0 +1,46 @@
+{# El panel «¿Cómo se calculó?» de un resultado (E-22, CU-08, RF-EXP-01 a RF-EXP-05): nombre y definición de la medida, la fórmula en notación matemática, el convenio aplicado, la sustitución numérica, la posición y los valores entre los que se interpola cuando la medida ordena, el resultado, lo que daría el convenio alternativo y la referencia. El nombre, la definición y la referencia salen del catálogo, que el administrador edita (RF-EXP-06). #}
+{% if explicacion is none %}
+<p class="explicacion__mensaje">{{ mensaje }}</p>
+{% else %}
+<dl class="explicacion__lista">
+  <dt>{{ t('explicacion_medida') }}</dt>
+  <dd>{{ explicacion.name }}</dd>
+  <dt>{{ t('explicacion_definicion') }}</dt>
+  <dd>{{ explicacion.definition }}</dd>
+  <dt>{{ t('explicacion_formula') }}</dt>
+  <dd>
+    {% if explicacion.formula_mathml %}
+    <div class="explicacion__formula">{{ explicacion.formula_mathml }}</div>
+    {% endif %}
+    <details class="explicacion__latex">
+      <summary>{{ t('explicacion_formula_latex') }}</summary>
+      <code class="explicacion__codigo">{{ explicacion.formula_latex }}</code>
+    </details>
+  </dd>
+  <dt>{{ t('explicacion_convenio') }}</dt>
+  <dd>{{ explicacion.convention }}</dd>
+  <dt>{{ t('explicacion_sustitucion') }}</dt>
+  <dd class="explicacion__sustitucion">{{ explicacion.substitution }}</dd>
+  {% if explicacion.ordering %}
+  <dt>{{ explicacion.ordering.title }}</dt>
+  <dd>
+    <dl class="explicacion__ordenacion">
+      {% for nombre, valor in explicacion.ordering.rows %}
+      <dt>{{ nombre }}</dt>
+      <dd>{{ valor }}</dd>
+      {% endfor %}
+    </dl>
+  </dd>
+  {% endif %}
+  {% if explicacion.result is not none %}
+  <dt>{{ t('explicacion_resultado') }}</dt>
+  <dd>{{ explicacion.result }}</dd>
+  {% endif %}
+  {% if explicacion.alternative is not none %}
+  <dt>{{ t('explicacion_alternativa') }}</dt>
+  <dd>{{ explicacion.alternative }}</dd>
+  {% endif %}
+  <dt>{{ t('explicacion_referencia') }}</dt>
+  <dd>{{ explicacion.reference }}</dd>
+</dl>
+{% endif %}

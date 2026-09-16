@@ -1,0 +1,28 @@
+{# Editar el contenido editorial de una medida (RF-EXP-06): lo que dice, nunca lo que calcula. #}
+{% extends "base.html" %}
+{% block cuerpo %}
+<main class="admin">
+  <h1 class="zona__titulo">{{ medida.name }}</h1>
+  {% if mensaje %}
+  <p class="aviso-estado" role="status">{{ mensaje }}</p>
+  {% endif %}
+  <form class="admin__formulario" method="post" action="/admin/catalogo/{{ medida.key }}">
+    <div class="campo">
+      <label class="campo__etiqueta" for="nombre">{{ t('admin_nombre') }}</label>
+      <input class="campo__control" id="nombre" name="nombre" value="{{ medida.name }}" maxlength="200">
+    </div>
+    <div class="campo">
+      <label class="campo__etiqueta" for="definicion">{{ t('admin_definicion') }}</label>
+      <textarea class="campo__control" id="definicion" name="definicion" rows="4" maxlength="2000">{{ medida.definition }}</textarea>
+    </div>
+    <div class="campo">
+      <label class="campo__etiqueta" for="referencia">{{ t('admin_referencia') }}</label>
+      <input class="campo__control" id="referencia" name="referencia" value="{{ medida.reference }}" maxlength="400">
+    </div>
+    <div class="admin__acciones">
+      <button class="boton boton--principal" type="submit">{{ t('admin_guardar') }}</button>
+      <a class="enlace-boton" href="/admin">{{ t('admin_volver') }}</a>
+    </div>
+  </form>
+</main>
+{% endblock %}

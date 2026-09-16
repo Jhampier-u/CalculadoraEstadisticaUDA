@@ -1,0 +1,16 @@
+{# La documentación navegable de la interfaz de programación (RF-API-01), con Swagger UI servido desde /static y sin scripts en línea (E-27). #}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ t('documentacion_titulo') }}</title>
+  <link rel="icon" href="/static/img/icono.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ swagger_css }}">
+  <script src="{{ swagger_js }}" defer></script>
+  <script src="/static/js/documentacion.js" defer></script>
+</head>
+<body>
+  <div id="swagger-ui" data-especificacion="{{ especificacion }}"></div>
+</body>
+</html>

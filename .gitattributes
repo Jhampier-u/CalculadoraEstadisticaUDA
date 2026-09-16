@@ -1,0 +1,33 @@
+# Conjuntos certificados del NIST StRD: se versionan byte a byte, con sus finales
+# de línea CRLF originales, para que sigan coincidiendo con las sumas SHA-256 de
+# tests/validation/datos/nist/FUENTE.md.
+tests/validation/datos/nist/*.dat -text
+
+# Archivos de ejemplo de la importación: su codificación, su marca de orden de bytes y
+# sus finales de línea son lo que se prueba (tests/integration/archivos/FUENTE.md).
+tests/integration/archivos/*.csv -text
+tests/integration/archivos/*.tsv -text
+tests/integration/archivos/*.xlsx binary
+
+# HTMX se sirve tal como lo publica htmx.org, byte a byte: su huella SHA-256 se comprueba en
+# tests/integration/test_pantalla.py.
+app/static/js/htmx-*.min.js -text -diff linguist-vendored
+
+# plotly.js, copiado tal cual del paquete plotly: la pantalla y las imágenes dibujan con él, y su
+# huella SHA-256 se comprueba en tests/unit/test_imagenes_graficos.py (E-21).
+app/static/js/plotly-*.min.js -text -diff linguist-vendored
+
+# El arranque de los contenedores lo ejecuta /bin/sh dentro de la imagen: con finales de
+# línea de Windows no arrancaría ninguno (E-26).
+*.sh text eol=lf
+# El fragmento de Chromium lo lee /bin/sh dentro de la imagen, como el arranque (E-27).
+scripts/chromium-sin-red text eol=lf
+scripts/chromium text eol=lf
+
+# Swagger UI, copiado tal cual de swagger-ui-dist 5.32.15: la huella SHA-256 de sus dos archivos se
+# comprueba en tests/integration/test_endurecimiento.py (E-27).
+app/static/js/swagger-ui-*.min.js -text -diff linguist-vendored
+app/static/css/swagger-ui-*.min.css -text -diff linguist-vendored
+
+# DejaVu Sans se incrusta en el PDF byte a byte (E-23).
+*.ttf binary

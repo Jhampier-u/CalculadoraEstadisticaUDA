@@ -1,0 +1,35 @@
+{# Las entradas del glosario que responden a lo buscado (E-24, RF-TUT-03, RF-TUT-04). #}
+<p class="glosario__resumen" role="status">{{ resumen }}</p>
+{% if sin_base_de_datos %}
+<p class="tarjeta__retirada">{{ t('glosario_no_disponible') }}</p>
+{% endif %}
+{% for entrada in entradas %}
+<article class="glosario__entrada" id="glosario-{{ entrada.key }}" aria-labelledby="glosario-{{ entrada.key }}-termino">
+  <h3 class="glosario__termino" id="glosario-{{ entrada.key }}-termino">{{ entrada.term }}</h3>
+  <p class="glosario__definicion">{{ entrada.definition }}</p>
+  {% if entrada.formula_latex %}
+  <div class="glosario__campo">
+    <p class="glosario__etiqueta">{{ t('glosario_formula') }}</p>
+    {% if entrada.formula_mathml %}
+    <div class="glosario__formula">{{ entrada.formula_mathml }}</div>
+    {% endif %}
+    <details class="desplegable glosario__latex">
+      <summary class="desplegable__resumen">{{ t('glosario_formula_latex') }}</summary>
+      <p><code class="glosario__codigo">{{ entrada.formula_latex }}</code></p>
+    </details>
+  </div>
+  {% endif %}
+  {% if entrada.example %}
+  <div class="glosario__campo">
+    <p class="glosario__etiqueta">{{ t('glosario_ejemplo') }}</p>
+    <p class="glosario__ejemplo">{{ entrada.example }}</p>
+  </div>
+  {% endif %}
+  {% if entrada.reference %}
+  <p class="glosario__referencia">{{ t('glosario_referencia') }}: {{ entrada.reference }}</p>
+  {% endif %}
+</article>
+{% endfor %}
+{% if not entradas and not sin_base_de_datos %}
+<p class="vacio__ayuda">{{ t('glosario_sin_resultados') }}</p>
+{% endif %}

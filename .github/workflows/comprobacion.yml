@@ -1,0 +1,52 @@
+# Comprobación continua de la Calculadora Estadística UDA (E-27).
+#
+# Lo mismo que «python tasks.py todo» en la máquina de desarrollo, en cada envío y en cada
+# petición de integración: formato, análisis estático y tipos; pruebas unitarias y de la
+# interfaz; pruebas contra un MongoDB efímero; y el análisis de vulnerabilidades conocidas de
+# las dependencias, que RNF-SEG-07 exige «en cada integración».
+#
+# La batería de validación numérica (python tasks.py validar) no va aquí: necesita R para el
+# contraste del nivel 2 del apartado 7.3.2 y tiene su propia tarea.
+
+name: comprobación
+
+on:
+  push:
+  pull_request:
+  # Un aviso nuevo puede publicarse sin que cambie una sola línea del proyecto: el análisis
+  # de vulnerabilidades se repite también cada lunes.
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  comprobar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      # Las acciones se fijan por su commit, no por su etiqueta: una etiqueta se puede mover.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Python 3.12, el que impone la ERS y el que lleva la imagen del despliegue.
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12.14"
+
+      - name: Dependencias
+        run: python tasks.py instalar-app
+
+      - name: Formato, análisis estático y tipos
+        run: python tasks.py revisar
+
+      - name: Pruebas unitarias y de la interfaz
+        run: python tasks.py probar
+
+      - name: Pruebas contra MongoDB
+        run: python tasks.py integracion
+
+      - name: Vulnerabilidades conocidas en las dependencias (RNF-SEG-07)
+        run: python tasks.py vulnerabilidades

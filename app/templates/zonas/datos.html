@@ -1,0 +1,47 @@
+{# Zona B: rejilla de datos (E-18). Todas sus peticiones van en cola, en orden, y llevan la versión del contenido que se muestra. #}
+<section class="zona zona--datos" id="zona-datos" aria-labelledby="datos-titulo" tabindex="-1" hx-sync="this:queue all" hx-include="#rejilla-estado" data-mensaje-sin-conexion="{{ t('rejilla_sin_conexion') }}" data-mensaje-error="{{ t('rejilla_error', estado='{estado}') }}">
+  <div class="zona__cabecera">
+    <h2 class="zona__titulo" id="datos-titulo">{{ t('datos') }}</h2>
+    {% if aviso_caducidad %}
+    {# RF-SES-03: visible y antes de que se carguen datos. Con una cuenta iniciada no hace falta. #}
+    <p class="aviso-caducidad" id="aviso-caducidad">{{ t('caducidad_aviso', horas=horas_caducidad) }}</p>
+    {% endif %}
+    {% if rejilla_disponible %}
+    <div class="datos__acciones">
+      <details class="menu">
+        <summary class="menu__boton">{{ t('rejilla_ejemplos') }}</summary>
+        <ul class="menu__lista">
+          {% for ejemplo in ejemplos %}
+          <li>
+            <button class="menu__opcion" type="button" hx-post="/fragmentos/rejilla/ejemplo" hx-vals='{"ejemplo": "{{ ejemplo.clave }}"}' hx-target="#rejilla" hx-swap="outerHTML">{{ ejemplo.nombre }}</button>
+          </li>
+          {% endfor %}
+        </ul>
+      </details>
+      <button class="boton" type="button" hx-post="/fragmentos/rejilla/vaciar" hx-target="#rejilla" hx-swap="outerHTML">{{ t('rejilla_vaciar') }}</button>
+    </div>
+    {% endif %}
+  </div>
+  {% if rejilla_disponible %}
+  <div class="herramientas" role="group" aria-label="{{ t('rejilla_herramientas') }}">
+    <p class="herramientas__activa" id="rejilla-activa-texto" data-plantilla="{{ t('rejilla_celda_activa', celda='{celda}') }}">{{ t('rejilla_celda_activa', celda=columnas[0].label ~ ' · ' ~ t('rejilla_fila', fila=rejilla.first_row)) }}</p>
+    <div id="rejilla-activa" hidden>
+      <input type="hidden" name="fila" value="{{ rejilla.first_row }}">
+      <input type="hidden" name="columna" value="1">
+    </div>
+    <div class="herramientas__botones">
+      <button class="boton" type="button" hx-post="/fragmentos/rejilla/filas/insertar" hx-include="#rejilla-estado, #rejilla-activa" hx-target="#rejilla" hx-swap="outerHTML">{{ t('rejilla_insertar_fila') }}</button>
+      <button class="boton" type="button" hx-post="/fragmentos/rejilla/filas/eliminar" hx-include="#rejilla-estado, #rejilla-activa" hx-target="#rejilla" hx-swap="outerHTML">{{ t('rejilla_eliminar_fila') }}</button>
+      <button class="boton" type="button" hx-post="/fragmentos/rejilla/columnas/insertar" hx-include="#rejilla-estado, #rejilla-activa" hx-target="#rejilla" hx-swap="outerHTML">{{ t('rejilla_insertar_columna') }}</button>
+      <button class="boton" type="button" hx-post="/fragmentos/rejilla/columnas/eliminar" hx-include="#rejilla-estado, #rejilla-activa" hx-target="#rejilla" hx-swap="outerHTML">{{ t('rejilla_eliminar_columna') }}</button>
+    </div>
+  </div>
+  <p class="rejilla__mensaje" id="rejilla-mensaje" role="status"></p>
+  <div class="rejilla__panel" id="rejilla-panel"></div>
+  {% include "fragmentos/rejilla.html" %}
+  {% else %}
+  <div class="vacio">
+    <p class="vacio__titulo">{{ t('rejilla_sin_base_de_datos') }}</p>
+  </div>
+  {% endif %}
+</section>

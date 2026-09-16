@@ -1,0 +1,1115 @@
+"""Lienzo de resultados de la zona F: cada análisis, en su tarjeta (E-20), y sus gráficos (E-21).
+
+Tabla 13 (zona F), RF-CAL-02, RF-CAL-05, RF-CAL-09, RNF-FIA-03 y los casos de uso CU-04 y CU-06.
+
+- **Una tarjeta por selección.** Lo que se pide en la zona D se calcula como un análisis de la
+  interfaz de programación, registrado en la sesión con su convenio y la versión del motor
+  (CU-04), y la tarjeta lo presenta: la tabla de medidas de cada variable o sus tablas de
+  frecuencias, con el convenio aplicado y los valores válidos y omitidos.
+- **Los gráficos no se construyen aquí.** Cada figura de una tarjeta de gráficos es la que da el
+  servicio de ``POST /api/v1/charts`` para lo mismo (RF-GRA-06): la pantalla la dibuja tal cual,
+  y de ella salen también las imágenes. Lo que se ajusta en la tarjeta, el título, los ejes y
+  «Otros», se pide a ese servicio, que lo escribe en la especificación (RF-GRA-07, CU-06 3b).
+- **La tarjeta no redondea.** Cada valor es el texto que presenta la interfaz de programación
+  (``valorPresentado``), el mismo que llevarán las exportaciones (RF-OUT-05). Lo único que se
+  presenta aquí, la marca de clase, pasa por la misma función
+  (:func:`app.services.presentation.present_number`).
+- **Nada se pierde en silencio.** Una medida que no se puede calcular, que la escala no admite o
+  que ha fallado dice por qué, en su fila (RNF-FIA-03); una variable que ya no está en los datos
+  se dice en la tarjeta (RF-TIP-04).
+- **La receta viaja con la tarjeta.** Lo que se pidió va en la propia tarjeta, en la pantalla, y
+  vuelve con cada petición del lienzo: el servidor no guarda el lienzo. Cuando cambian el
+  convenio o los datos, la tarjeta se vuelve a calcular con su receta (CU-04 6a), y la huella de
+  sus resultados dice si el recálculo la ha cambiado, para señalarlo.
+- **El panel «¿Cómo se calculó?»** (E-22, CU-08) reúne lo que el núcleo ya explicó: la fórmula en
+  notación matemática, el convenio, la sustitución, la posición de las medidas que ordenan
+  (RF-EXP-04) y el resultado. El nombre, la definición y la referencia son los del catálogo de la
+  base de datos, que el administrador edita sin tocar el código (RF-EXP-06).
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import hashlib
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from types import MappingProxyType
+from typing import Annotated, Any, Final, Literal, get_args
+
+from markupsafe import Markup
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
+
+from app.errors import ApiError, validation_message
+from app.resources import text
+from app.schemas.analyses import (
+    Analysis,
+    BoxPlotResult,
+    FrequencyMode,
+    FrequencyTableResult,
+    MeasureComputed,
+    MeasureFailed,
+    MeasureNotAdmitted,
+    MeasureNotComputable,
+    OrdinalBoxPlotResult,
+    VariableAnalysis,
+)
+from app.schemas.charts import Chart, ChartRequest, LineOrder
+from app.schemas.common import (
+    RESOURCE_ID_PATTERN,
+    ChartKind,
+    ExplanationBlock,
+    MeasurementScale,
+    OrdinalQuantileBlock,
+    QuantileInterpolationBlock,
+)
+from app.services.catalog import Editorial
+from app.services.charts import chart_response
+from app.services.conventions import Conventions
+from app.services.formulas import formula_mathml
+from app.services.presentation import present_number
+from app.services.selection import MEASURE_GROUPS
+from core.catalog import measure_info
+from core.compatibility import PIE_CATEGORY_LIMIT
+from core.explain import format_number
+from core.scales import TypedVariable, category_text
+from core.version import ENGINE_VERSION
+
+__all__ = [
+    "CARD_MODULES",
+    "LABEL_MAX_LENGTH",
+    "CanvasError",
+    "CardModule",
+    "CardView",
+    "Editorial",
+    "ExplainedResult",
+    "ExplanationView",
+    "FigureSettings",
+    "FigureView",
+    "FrequencyRowView",
+    "FrequencyTableView",
+    "MeasureRow",
+    "OrderingView",
+    "Recalculation",
+    "Recipe",
+    "ResultState",
+    "VariableBlock",
+    "build_card",
+    "build_chart_card",
+    "card_from_analysis",
+    "card_title",
+    "explanation_view",
+    "next_card_number",
+    "parse_recipe",
+    "recalculation_summary",
+]
+
+LABEL_MAX_LENGTH: Final = 200
+"""Largo máximo de un título o de una etiqueta de eje ajustados en una tarjeta."""
+
+CardModule = Literal["descriptivos", "frecuencias", "graficos"]
+CARD_MODULES: Final[tuple[CardModule, ...]] = get_args(CardModule)
+"""Los módulos que añaden tarjetas: descriptivos y frecuencias (E-20) y gráficos (E-21)."""
+
+Recalculation = Literal["convenios", "datos"]
+"""Por qué se recalculan las tarjetas: un convenio nuevo (CU-04 6a) o datos nuevos (RF-TIP-04)."""
+
+ResultState = Literal["calculada", "no_calculable", "no_admitida", "fallida"]
+
+_SEPARATOR: Final = "; "
+"""Entre los valores de un resultado con varios, como las modas empatadas (RF-CAL-07)."""
+
+
+class CanvasError(ValueError):
+    """Una receta de tarjeta que no se puede leer."""
+
+
+_NO_EDITORIAL: Final[Mapping[str, Editorial]] = MappingProxyType({})
+"""Sin catálogo editado: la explicación usa los textos con los que se calculó."""
+
+
+# ─────────────────────────────── la receta ───────────────────────────────
+
+
+_Label = Annotated[str, StringConstraints(min_length=1, max_length=LABEL_MAX_LENGTH)]
+
+
+class _FigureFields(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    variable: Annotated[str, StringConstraints(min_length=1)]
+    tipo: ChartKind
+    titulo: _Label | None
+    etiquetaEjeX: _Label | None  # noqa: N815 — el nombre publicado de ``ChartRequest``
+    etiquetaEjeY: _Label | None  # noqa: N815
+    agruparOtros: bool  # noqa: N815
+
+
+class _RecipeFields(BaseModel):
+    """La receta tal como viaja en la pantalla, en JSON y con los nombres en español."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False, strict=True)
+
+    tarjeta: int = Field(ge=1)
+    modulo: CardModule
+    variables: list[Annotated[str, StringConstraints(min_length=1)]] = Field(min_length=1)
+    medidas: list[str] = Field(default_factory=list)
+    percentiles: list[Annotated[float, Field(ge=0, le=100)]] = Field(default_factory=list)
+    graficos: list[ChartKind] = Field(default_factory=list)
+    agruparEnIntervalos: bool = False  # noqa: N815
+    criterioOrden: LineOrder | None = None  # noqa: N815
+    variableOrden: Annotated[str, StringConstraints(min_length=1)] | None = None  # noqa: N815
+    figuras: list[_FigureFields] = Field(default_factory=list)
+    huella: Annotated[str, StringConstraints(pattern=r"^(?:[0-9a-f]{64})?$")]
+    analisis: Annotated[str, StringConstraints(pattern=RESOURCE_ID_PATTERN)] | None
+
+    @field_validator("medidas")
+    @classmethod
+    def _offered_by_the_selector(cls, measures: list[str]) -> list[str]:
+        if any(key not in MEASURE_GROUPS for key in measures):
+            raise ValueError("una medida de la receta no es del selector de variables")
+        return measures
+
+    @field_validator("percentiles", mode="before")
+    @classmethod
+    def _orders_as_numbers(cls, orders: object) -> object:
+        # En JSON, 25 y 25.0 son el mismo número; el modo estricto solo acepta el segundo.
+        if isinstance(orders, list):
+            return [float(order) if isinstance(order, int) else order for order in orders]
+        return orders
+
+    @model_validator(mode="after")
+    def _what_the_module_draws(self) -> _RecipeFields:
+        charts = self.modulo == "graficos"
+        if charts != bool(self.graficos) or charts == bool(self.medidas):
+            raise ValueError(
+                "una tarjeta de gráficos dibuja gráficos, y las demás calculan medidas"
+            )
+        if any(
+            figure.tipo not in self.graficos or figure.variable not in self.variables
+            for figure in self.figuras
+        ):
+            raise ValueError("una figura de la receta no es de sus variables y sus gráficos")
+        return self
+
+
+@dataclass(frozen=True, slots=True)
+class FigureSettings:
+    """Lo ajustado en una figura de su tarjeta: rótulos (RF-GRA-07) y «Otros» (CU-06 3b)."""
+
+    variable: str
+    chart: str
+    title: str | None = None
+    x_label: str | None = None
+    y_label: str | None = None
+    group_others: bool = False
+
+    @property
+    def is_default(self) -> bool:
+        return not self.labelled and not self.group_others
+
+    @property
+    def labelled(self) -> bool:
+        """Si tiene algún rótulo propio."""
+        return (self.title, self.x_label, self.y_label) != (None, None, None)
+
+    def without_labels(self) -> FigureSettings:
+        return dataclasses.replace(self, title=None, x_label=None, y_label=None)
+
+    def beyond(self, title: str, x_label: str, y_label: str) -> FigureSettings:
+        """Solo los rótulos que no son los automáticos: lo que no se cambió sigue siéndolo."""
+        return dataclasses.replace(
+            self,
+            title=None if self.title == title else self.title,
+            x_label=None if self.x_label == x_label else self.x_label,
+            y_label=None if self.y_label == y_label else self.y_label,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class Recipe:
+    """Lo que pidió una tarjeta, con lo necesario para recalcularla y saber si ha cambiado."""
+
+    number: int
+    """Su número en el lienzo, desde 1: no se reutiliza mientras la tarjeta esté en él."""
+
+    module: CardModule
+    variables: tuple[str, ...]
+    measures: tuple[str, ...]
+    percentiles: tuple[float, ...] = ()
+    charts: tuple[str, ...] = ()
+    """Los gráficos de cada variable, en una tarjeta de gráficos (E-21)."""
+
+    grouped: bool = False
+    """Si se aceptó agrupar en intervalos las variables métricas de barras y pastel (CU-06 2a)."""
+
+    line_order: str | None = None
+    """Qué ordena el eje del gráfico de líneas (CU-06 3a)."""
+
+    order_variable: str | None = None
+    figures: tuple[FigureSettings, ...] = ()
+    """Lo ajustado en sus figuras; las que no se han ajustado no figuran."""
+
+    fingerprint: str = ""
+    """La huella SHA-256 de sus resultados; vacía si aún no se ha calculado."""
+
+    analysis_id: str | None = None
+    """El análisis registrado que presenta; ``None`` si no hay ninguno."""
+
+    def settings_for(self, variable: str, chart: str) -> FigureSettings:
+        """Lo ajustado en una figura, o lo de siempre si no se ha ajustado."""
+        return next(
+            (s for s in self.figures if (s.variable, s.chart) == (variable, chart)),
+            FigureSettings(variable, chart),
+        )
+
+    def with_settings(self, settings: FigureSettings) -> Recipe:
+        """La receta con los ajustes de una figura en el lugar de los que tuviera.
+
+        Los de siempre no se guardan: una figura sin nada ajustado no figura en la receta.
+        """
+        key = (settings.variable, settings.chart)
+        kept = () if settings.is_default else (settings,)
+        figures: list[FigureSettings] = []
+        for current in self.figures:
+            figures.extend(kept if (current.variable, current.chart) == key else (current,))
+        if all((current.variable, current.chart) != key for current in self.figures):
+            figures.extend(kept)
+        return dataclasses.replace(self, figures=tuple(figures))
+
+    def to_json(self) -> str:
+        return json.dumps(
+            {
+                "tarjeta": self.number,
+                "modulo": self.module,
+                "variables": list(self.variables),
+                "medidas": list(self.measures),
+                "percentiles": list(self.percentiles),
+                "graficos": list(self.charts),
+                "agruparEnIntervalos": self.grouped,
+                "criterioOrden": self.line_order,
+                "variableOrden": self.order_variable,
+                "figuras": [
+                    {
+                        "variable": s.variable,
+                        "tipo": s.chart,
+                        "titulo": s.title,
+                        "etiquetaEjeX": s.x_label,
+                        "etiquetaEjeY": s.y_label,
+                        "agruparOtros": s.group_others,
+                    }
+                    for s in self.figures
+                ],
+                "huella": self.fingerprint,
+                "analisis": self.analysis_id,
+            },
+            ensure_ascii=False,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+
+
+def parse_recipe(written: str) -> Recipe:
+    """La receta de una tarjeta, leída de la pantalla.
+
+    Raises:
+        CanvasError: si no es una receta válida.
+    """
+    try:
+        fields = _RecipeFields.model_validate_json(written)
+    except ValidationError as error:
+        raise CanvasError(str(error)) from None
+    return Recipe(
+        number=fields.tarjeta,
+        module=fields.modulo,
+        variables=tuple(fields.variables),
+        measures=tuple(fields.medidas),
+        percentiles=tuple(fields.percentiles),
+        charts=tuple(chart.value for chart in fields.graficos),
+        grouped=fields.agruparEnIntervalos,
+        line_order=None if fields.criterioOrden is None else fields.criterioOrden.value,
+        order_variable=fields.variableOrden,
+        figures=tuple(
+            FigureSettings(
+                variable=figure.variable,
+                chart=figure.tipo.value,
+                title=figure.titulo,
+                x_label=figure.etiquetaEjeX,
+                y_label=figure.etiquetaEjeY,
+                group_others=figure.agruparOtros,
+            )
+            for figure in fields.figuras
+        ),
+        fingerprint=fields.huella,
+        analysis_id=fields.analisis,
+    )
+
+
+def next_card_number(recipes: Sequence[Recipe]) -> int:
+    """El número de una tarjeta nueva: el siguiente al mayor de las que hay en el lienzo."""
+    return max((recipe.number for recipe in recipes), default=0) + 1
+
+
+def card_title(module: CardModule, variables: Sequence[str]) -> str:
+    return text(
+        "pantalla",
+        "tarjeta_titulo",
+        modulo=text("pantalla", f"modulo_{module}"),
+        variables=", ".join(variables),
+    )
+
+
+def recalculation_summary(reason: Recalculation, *, changed: int, total: int) -> str:
+    """Lo que anuncia el lienzo tras recalcular sus tarjetas."""
+    return text("pantalla", f"lienzo_recalculadas_{reason}", cambian=changed, total=total)
+
+
+# ─────────────────────────────── la tarjeta ───────────────────────────────
+
+
+@dataclass(frozen=True, slots=True)
+class MeasureRow:
+    """Una fila de la tabla de medidas de una variable."""
+
+    key: str
+    order: float | None
+    label: str
+    state: ResultState
+    value: str | None
+    """El valor presentado, en las calculadas."""
+
+    reason: str | None
+    """Por qué no hay valor, en las demás."""
+
+    warnings: tuple[str, ...]
+    result_index: int
+    """Su posición en los resultados de la variable, para pedir su explicación."""
+
+    explained: bool
+
+    @property
+    def order_text(self) -> str | None:
+        return None if self.order is None else category_text(self.order)
+
+
+@dataclass(frozen=True, slots=True)
+class FrequencyRowView:
+    label: str
+    midpoint: str | None
+    absolute: int
+    relative: str
+    cumulative_absolute: int
+    cumulative_relative: str
+
+
+@dataclass(frozen=True, slots=True)
+class FrequencyTableView:
+    """La tabla de frecuencias de una variable (RF-FRE-01 a RF-FRE-07)."""
+
+    label: str
+    by_interval: bool
+    rows: tuple[FrequencyRowView, ...]
+    total_absolute: int
+    total_relative: str
+    rounding_note: str | None
+    warnings: tuple[str, ...]
+    result_index: int
+    explained: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class ExplainedResult:
+    """Un resultado que tiene explicación: su posición y cómo se nombra."""
+
+    result_index: int
+    label: str
+
+
+@dataclass(frozen=True, slots=True)
+class VariableBlock:
+    """Los resultados de una variable en la tarjeta."""
+
+    name: str
+    scale: MeasurementScale
+    valid_n: int
+    missing_n: int
+    position: int
+    """Su posición en el análisis, para pedir la explicación de sus resultados."""
+
+    measures: tuple[MeasureRow, ...] = ()
+    tables: tuple[FrequencyTableView, ...] = ()
+
+    @property
+    def explained(self) -> tuple[ExplainedResult, ...]:
+        rows = [
+            ExplainedResult(row.result_index, row.label) for row in self.measures if row.explained
+        ]
+        tables = [ExplainedResult(table.result_index, table.label) for table in self.tables]
+        return tuple(sorted(rows + tables, key=lambda result: result.result_index))
+
+
+@dataclass(frozen=True, slots=True)
+class CardView:
+    """Lo que muestra una tarjeta del lienzo."""
+
+    recipe: Recipe
+    title: str
+    convention: str
+    engine_version: str | None
+    blocks: tuple[VariableBlock, ...] = ()
+    figures: tuple[FigureView, ...] = ()
+    """Los gráficos de una tarjeta de gráficos: los de cada variable, en el orden de la receta."""
+
+    absent: tuple[str, ...] = ()
+    """Las variables de la receta que ya no están en los datos."""
+
+    without_data: bool = False
+    failure: str | None = None
+    changed: bool = False
+    reason: Recalculation | None = None
+
+    @property
+    def notice(self) -> str | None:
+        """La señal de una tarjeta que un recálculo ha cambiado (CU-04 6a).
+
+        Una tarjeta que no se ha podido recalcular no lo está: lo dice su fallo.
+        """
+        if not self.changed or self.reason is None or self.failure is not None:
+            return None
+        return text("pantalla", f"tarjeta_recalculada_{self.reason}")
+
+
+def _label(key: str, order: float | None, labels: Mapping[str, str]) -> str:
+    label = labels.get(key, measure_info(key).label)
+    if order is None:
+        return label
+    return text("pantalla", "medida_con_orden", etiqueta=label, orden=category_text(order))
+
+
+def _value(presented: str | list[str]) -> str:
+    if isinstance(presented, str):
+        return presented
+    return _SEPARATOR.join(presented) if presented else text("pantalla", "sin_moda")
+
+
+def _measure_row(item: object, index: int, labels: Mapping[str, str]) -> MeasureRow | None:
+    if isinstance(item, MeasureComputed):
+        return MeasureRow(
+            key=item.key,
+            order=item.order,
+            label=_label(item.key, item.order, labels),
+            state="calculada",
+            value=_value(item.presented),
+            reason=None,
+            warnings=tuple(item.warnings),
+            result_index=index,
+            explained=True,
+        )
+    if isinstance(item, MeasureNotComputable):
+        state: ResultState = "no_calculable"
+        warnings = tuple(item.warnings)
+    elif isinstance(item, MeasureNotAdmitted):
+        state, warnings = "no_admitida", ()
+    elif isinstance(item, MeasureFailed):
+        state, warnings = "fallida", ()
+    else:
+        return None
+    return MeasureRow(
+        key=item.key,
+        order=item.order,
+        label=_label(item.key, item.order, labels),
+        state=state,
+        value=None,
+        reason=item.reason,
+        warnings=warnings,
+        result_index=index,
+        explained=state == "no_calculable",
+    )
+
+
+def _frequency_table(
+    table: FrequencyTableResult, index: int, decimals: int, labels: Mapping[str, str]
+) -> FrequencyTableView:
+    return FrequencyTableView(
+        label=_label(table.key, None, labels),
+        by_interval=table.mode is FrequencyMode.BY_INTERVAL,
+        rows=tuple(
+            FrequencyRowView(
+                label=row.label,
+                midpoint=None if row.midpoint is None else present_number(row.midpoint, decimals),
+                absolute=row.absolute,
+                relative=row.relative_presented,
+                cumulative_absolute=row.cumulative_absolute,
+                cumulative_relative=row.cumulative_relative_presented,
+            )
+            for row in table.classes
+        ),
+        total_absolute=table.valid_n,
+        total_relative=table.total_relative_presented,
+        rounding_note=table.rounding_note,
+        # La nota de redondeo también llega como advertencia: se dice una vez, bajo la tabla.
+        warnings=tuple(warning for warning in table.warnings if warning != table.rounding_note),
+        result_index=index,
+    )
+
+
+def _block(
+    variable: VariableAnalysis, position: int, decimals: int, labels: Mapping[str, str]
+) -> VariableBlock:
+    measures: list[MeasureRow] = []
+    tables: list[FrequencyTableView] = []
+    for index, item in enumerate(variable.results):
+        if isinstance(item, FrequencyTableResult):
+            tables.append(_frequency_table(item, index, decimals, labels))
+        elif (row := _measure_row(item, index, labels)) is not None:
+            measures.append(row)
+    return VariableBlock(
+        name=variable.name,
+        scale=variable.scale,
+        valid_n=variable.valid_n,
+        missing_n=variable.missing_n,
+        position=position,
+        measures=tuple(measures),
+        tables=tuple(tables),
+    )
+
+
+def _stable(variable: VariableAnalysis) -> dict[str, Any]:
+    """Los resultados de una variable sin lo que cambia en cada petición aunque no cambie nada.
+
+    Una medida fallida lleva el identificador de la petición en su motivo.
+    """
+    data: dict[str, Any] = variable.model_dump(mode="json", by_alias=True)
+    for written, item in zip(data["resultados"], variable.results, strict=True):
+        if isinstance(item, MeasureFailed):
+            written.pop("motivo")
+    return data
+
+
+def _digest(content: Mapping[str, Any]) -> str:
+    canonical = json.dumps(
+        content, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _fingerprint(
+    analysis: Analysis | None, absent: Sequence[str], without_data: bool, failed: bool
+) -> str:
+    return _digest(
+        {
+            "variables": None if analysis is None else [_stable(v) for v in analysis.variables],
+            "ausentes": list(absent),
+            "sinDatos": without_data,
+            "fallo": failed,
+        }
+    )
+
+
+def build_card(
+    recipe: Recipe,
+    analysis: Analysis | None,
+    *,
+    labels: Mapping[str, str],
+    convention: str,
+    absent: Sequence[str] = (),
+    without_data: bool = False,
+    failure: str | None = None,
+    reason: Recalculation | None = None,
+) -> CardView:
+    """La tarjeta de una receta con lo que ha dado su análisis.
+
+    Args:
+        recipe: lo que pidió la tarjeta, con la huella de lo que mostraba si ya se había
+            calculado.
+        analysis: el análisis de las variables de la receta que siguen en los datos; ``None``
+            si no queda ninguna, si no hay datos o si la tarjeta no se ha podido calcular.
+        labels: el nombre de cada medida en el catálogo; lo que falte se nombra como en el
+            núcleo.
+        convention: el convenio vigente, como lo resume la zona E.
+        absent: las variables de la receta que ya no están en los datos.
+        without_data: si ya no hay ningún conjunto de datos.
+        failure: por qué no se ha podido calcular la tarjeta, si ha fallado entera.
+        reason: por qué se recalcula, si se recalcula.
+    """
+    fingerprint = _fingerprint(analysis, absent, without_data, failure is not None)
+    blocks: tuple[VariableBlock, ...] = ()
+    if analysis is not None:
+        decimals = analysis.options.decimals
+        blocks = tuple(
+            _block(variable, position, decimals, labels)
+            for position, variable in enumerate(analysis.variables)
+        )
+    return CardView(
+        recipe=dataclasses.replace(
+            recipe,
+            fingerprint=fingerprint,
+            analysis_id=None if analysis is None else analysis.id,
+        ),
+        title=card_title(recipe.module, recipe.variables),
+        convention=convention,
+        engine_version=None if analysis is None else analysis.engine_version,
+        blocks=blocks,
+        absent=tuple(absent),
+        without_data=without_data,
+        failure=failure,
+        changed=bool(recipe.fingerprint) and recipe.fingerprint != fingerprint,
+        reason=reason,
+    )
+
+
+def card_from_analysis(
+    analysis: Analysis,
+    *,
+    number: int,
+    labels: Mapping[str, str],
+    convention: str | None = None,
+) -> CardView:
+    """La tarjeta de un análisis registrado, sin pasar por la pantalla (E-23).
+
+    La usa la exportación de la interfaz de programación, que cita análisis por su
+    identificador en lugar de llevar recetas: así lo que se exporta se presenta exactamente
+    igual que en el lienzo (RF-OUT-05).
+    """
+    keys = tuple(
+        dict.fromkeys(result.key for variable in analysis.variables for result in variable.results)
+    )
+    module: CardModule = "frecuencias" if set(keys) <= {"tabla_frecuencias"} else "descriptivos"
+    recipe = Recipe(
+        number=number,
+        module=module,
+        variables=tuple(variable.name for variable in analysis.variables),
+        measures=keys,
+    )
+    return build_card(
+        recipe,
+        analysis,
+        labels=labels,
+        convention=analysis.convention if convention is None else convention,
+    )
+
+
+# ─────────────────────────────── la explicación ───────────────────────────────
+
+
+@dataclass(frozen=True, slots=True)
+class OrderingView:
+    """Lo que el panel muestra aparte en las medidas basadas en la ordenación (RF-EXP-04).
+
+    Filas de nombre y valor ya escritas, con los números como en la sustitución.
+    """
+
+    title: str
+    rows: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ExplanationView:
+    """El panel «¿Cómo se calculó?» de un resultado (CU-08, RF-EXP-02).
+
+    Nombre, definición y referencia son los del catálogo editable; fórmula, convenio,
+    sustitución, ordenación, resultado y alternativa, los del cálculo tal como se registró.
+    """
+
+    name: str
+    definition: str
+    formula_latex: str
+    formula_mathml: Markup | None
+    """La fórmula en notación matemática; ``None`` si no se ha podido representar."""
+
+    convention: str
+    substitution: str
+    ordering: OrderingView | None
+    result: str | None
+    alternative: str | None
+    reference: str
+
+
+def explanation_view(
+    analysis: Analysis,
+    variable: int,
+    result: int,
+    *,
+    editorial: Mapping[str, Editorial] = _NO_EDITORIAL,
+) -> ExplanationView | None:
+    """La explicación de un resultado de un análisis registrado, si lo hay y tiene explicación."""
+    if not 0 <= variable < len(analysis.variables):
+        return None
+    results = analysis.variables[variable].results
+    if not 0 <= result < len(results):
+        return None
+    item = results[result]
+    if isinstance(item, MeasureComputed):
+        shown: str | None = _value(item.presented)
+        order = item.order
+    elif isinstance(item, MeasureNotComputable):
+        shown, order = item.reason, item.order
+    elif isinstance(item, FrequencyTableResult):
+        shown, order = None, None
+    else:
+        return None
+    return _explanation(item.explanation, shown, key=item.key, order=order, editorial=editorial)
+
+
+def _explanation(
+    explanation: ExplanationBlock,
+    shown: str | None,
+    *,
+    key: str,
+    order: float | None,
+    editorial: Mapping[str, Editorial],
+) -> ExplanationView:
+    edited = editorial.get(key)
+    name = measure_info(key).label if edited is None else edited.name
+    return ExplanationView(
+        name=name if order is None else _label(key, order, {key: name}),
+        definition=explanation.definition if edited is None else edited.definition,
+        formula_latex=explanation.formula_latex,
+        formula_mathml=formula_mathml(explanation.formula_latex),
+        convention=explanation.convention,
+        substitution=explanation.substitution,
+        ordering=_ordering(explanation.quantile_step),
+        result=shown,
+        alternative=explanation.alternative,
+        reference=explanation.reference if edited is None else edited.reference,
+    )
+
+
+def _ordering(
+    step: QuantileInterpolationBlock | OrdinalQuantileBlock | None,
+) -> OrderingView | None:
+    """La posición y los valores de un cuantil, en filas para el panel (RF-EXP-04)."""
+    if isinstance(step, OrdinalQuantileBlock):
+        rows = [
+            (text("pantalla", "explicacion_posicion_ordinal"), str(step.position)),
+            (
+                text("pantalla", "explicacion_categoria_alcanza"),
+                text(
+                    "pantalla",
+                    "explicacion_alcanza_valor",
+                    categoria=step.category,
+                    frecuencia=format_number(step.cumulative_relative),
+                    orden=format_number(step.order),
+                ),
+            ),
+        ]
+        if step.boundary_with is not None:
+            rows.append(
+                (
+                    text("pantalla", "explicacion_limite"),
+                    text(
+                        "pantalla",
+                        "explicacion_limite_valor",
+                        categoria=step.category,
+                        siguiente=step.boundary_with,
+                    ),
+                )
+            )
+        return OrderingView(text("pantalla", "explicacion_ordenacion_ordinal"), tuple(rows))
+    if step is None:
+        return None
+    position = (
+        text(
+            "pantalla",
+            "explicacion_posicion_recortada",
+            formula=format_number(step.formula_position),
+            posicion=format_number(step.position),
+        )
+        if step.formula_position != step.position
+        else text("pantalla", "explicacion_posicion_valor", posicion=format_number(step.position))
+    )
+    rows = [(text("pantalla", "explicacion_posicion"), position)]
+    if step.fraction == 0:
+        rows.append(
+            (
+                text("pantalla", "explicacion_valor_en_posicion"),
+                text(
+                    "pantalla",
+                    "explicacion_valor_exacto",
+                    rango=step.lower_rank,
+                    valor=format_number(step.lower_value),
+                ),
+            )
+        )
+    else:
+        rows += [
+            (
+                text("pantalla", "explicacion_valores_interpolados"),
+                text(
+                    "pantalla",
+                    "explicacion_valores_entre",
+                    inferior=step.lower_rank,
+                    valor_inferior=format_number(step.lower_value),
+                    superior=step.upper_rank,
+                    valor_superior=format_number(step.upper_value),
+                ),
+            ),
+            (text("pantalla", "explicacion_fraccion"), format_number(step.fraction)),
+        ]
+    return OrderingView(text("pantalla", "explicacion_ordenacion"), tuple(rows))
+
+
+# ─────────────────────────────── los gráficos ───────────────────────────────
+
+
+@dataclass(frozen=True, slots=True)
+class FigureView:
+    """Un gráfico de una tarjeta de gráficos (E-21, CU-06).
+
+    La tarjeta no construye figuras (RF-GRA-06): la especificación es la que da
+    ``POST /api/v1/charts`` para lo mismo, y de ella salen la vista del navegador y las imágenes.
+    """
+
+    settings: FigureSettings
+    title: str
+    x_label: str | None = None
+    y_label: str | None = None
+    case_count: int | None = None
+    specification: str | None = None
+    """La especificación de la figura, en JSON; ``None`` si el gráfico no se ha generado."""
+
+    alt_text: str | None = None
+    warnings: tuple[str, ...] = ()
+    table: FrequencyTableView | None = None
+    """La tabla de frecuencias que se dibuja: histograma, barras, pastel y líneas por categorías."""
+
+    box: tuple[tuple[str, str], ...] = ()
+    """Lo que dibuja un diagrama de caja, con sus valores ya presentados (RF-GRA-05)."""
+
+    data_label: str | None = None
+    """El nombre de lo que se dibuja, la tabla de frecuencias o el diagrama de caja, en el catálogo."""
+
+    explanation: ExplanationView | None = None
+    offers_others: bool = False
+    """Si es un pastel de más de 8 sectores que puede reunir los menores en «Otros» (CU-06 3b)."""
+
+    groups_others: bool = False
+    error: str | None = None
+    """Por qué no se ha generado: la Tabla 18 no lo admite o no hay valores (CU-06 E1)."""
+
+    @property
+    def variable(self) -> str:
+        return self.settings.variable
+
+    @property
+    def chart(self) -> str:
+        return self.settings.chart
+
+
+_UNSTABLE_CHART_FIELDS: Final = frozenset({"convention", "engine_version", "png", "svg"})
+"""Lo que no dice si una figura ha cambiado: el resumen del convenio lo cambia cualquier convenio,
+aunque no toque la figura, y la versión del motor se declara aparte."""
+
+
+def _chart_request(
+    recipe: Recipe, settings: FigureSettings, dataset_id: str, conventions: Conventions
+) -> ChartRequest:
+    """Lo que se pide a ``POST /api/v1/charts`` para una figura de la tarjeta."""
+    kind = settings.chart
+    lines = kind == ChartKind.LINE
+    return ChartRequest.model_validate(
+        {
+            "conjuntoId": dataset_id,
+            "variable": settings.variable,
+            "tipo": kind,
+            "opciones": conventions.options,
+            "intervalos": conventions.intervals,
+            "agruparEnIntervalos": recipe.grouped and kind in (ChartKind.BAR, ChartKind.PIE),
+            "criterioOrden": recipe.line_order if lines else None,
+            "variableOrden": (
+                recipe.order_variable if lines and recipe.line_order == LineOrder.VARIABLE else None
+            ),
+            "agruparOtros": settings.group_others and kind == ChartKind.PIE,
+            "titulo": settings.title,
+            "etiquetaEjeX": settings.x_label,
+            "etiquetaEjeY": settings.y_label,
+        }
+    )
+
+
+def _box_rows(
+    data: BoxPlotResult | OrdinalBoxPlotResult, labels: Mapping[str, str]
+) -> tuple[tuple[str, str], ...]:
+    def name(key: str) -> str:
+        return labels.get(key, measure_info(key).label)
+
+    whiskers = (
+        text("pantalla", "caja_bigote_inferior"),
+        text("pantalla", "caja_bigote_superior"),
+    )
+    if isinstance(data, OrdinalBoxPlotResult):
+        # Sin RIC, vallados ni atípicos: todos exigen restar categorías (Anexo A.5).
+        return (
+            (name("q1"), data.q1),
+            (name("mediana"), data.median),
+            (name("q3"), data.q3),
+            (whiskers[0], data.lower_whisker),
+            (whiskers[1], data.upper_whisker),
+        )
+    presented = data.presented
+    rows = [
+        (name("q1"), presented.q1),
+        (name("mediana"), presented.median),
+        (name("q3"), presented.q3),
+        (name("ric"), presented.iqr),
+    ]
+    fences = [
+        (text("graficos", key), fence)
+        for key, fence in (
+            ("vallado_inferior", presented.lower_fence),
+            ("vallado_superior", presented.upper_fence),
+        )
+        if fence is not None
+    ]
+    rows += [
+        *fences,
+        (whiskers[0], presented.lower_whisker),
+        (whiskers[1], presented.upper_whisker),
+    ]
+    if fences:
+        outliers = _SEPARATOR.join(presented.outliers) or text("pantalla", "caja_sin_atipicos")
+        rows.append((text("graficos", "atipicos"), outliers))
+    return tuple(rows)
+
+
+def _figure(
+    settings: FigureSettings,
+    chart: Chart,
+    decimals: int,
+    labels: Mapping[str, str],
+    editorial: Mapping[str, Editorial],
+) -> FigureView:
+    data = chart.data
+    table = None
+    box: tuple[tuple[str, str], ...] = ()
+    if isinstance(data, FrequencyTableResult):
+        table = _frequency_table(data, 0, decimals, labels)
+    elif data is not None:
+        box = _box_rows(data, labels)
+    pie = settings.chart == ChartKind.PIE
+    return FigureView(
+        settings=settings,
+        title=chart.title,
+        x_label=chart.x_label,
+        y_label=chart.y_label,
+        case_count=chart.case_count,
+        specification=json.dumps(
+            chart.specification, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+        ),
+        alt_text=chart.alt_text,
+        warnings=tuple(chart.warnings),
+        table=table,
+        box=box,
+        data_label=None if data is None else _label(data.key, None, labels),
+        explanation=None
+        if data is None
+        else _explanation(data.explanation, None, key=data.key, order=None, editorial=editorial),
+        offers_others=(
+            pie
+            and not settings.group_others
+            and table is not None
+            and len(table.rows) > PIE_CATEGORY_LIMIT
+        ),
+        groups_others=pie and settings.group_others,
+    )
+
+
+def _not_drawn(settings: FigureSettings, reason: str) -> FigureView:
+    title = settings.title or text(
+        "graficos", f"titulo_{settings.chart}", variable=settings.variable
+    )
+    return FigureView(settings=settings, title=title, error=reason)
+
+
+def build_chart_card(
+    recipe: Recipe,
+    variables: Mapping[str, TypedVariable],
+    *,
+    dataset_id: str,
+    conventions: Conventions,
+    labels: Mapping[str, str],
+    convention: str,
+    editorial: Mapping[str, Editorial] = _NO_EDITORIAL,
+    reason: Recalculation | None = None,
+) -> CardView:
+    """La tarjeta de gráficos de una receta, con los datos y el convenio de ahora (CU-06).
+
+    Cada figura la da el servicio de gráficos de la interfaz de programación
+    (:func:`app.services.charts.chart_response`), con lo mismo que se le pediría allí: la tarjeta
+    no construye ni retoca figuras (RF-GRA-06). Un gráfico que no se puede generar dice por qué
+    en su lugar, sin impedir los demás (RF-GRA-02, CU-06 E1).
+
+    Args:
+        recipe: lo que pidió la tarjeta, con la huella de lo que mostraba si ya se había dibujado.
+        variables: las variables del conjunto que usa la receta, con la que ordena las líneas;
+            las de la receta que falten ya no están en los datos.
+        dataset_id: el conjunto de datos del que salen.
+        conventions: el convenio vigente, con el que se calculan los datos de cada figura.
+        labels: el nombre de cada medida en el catálogo, para los datos de cada figura.
+        convention: el convenio vigente, como lo resume la zona E.
+        editorial: lo editado en el catálogo, para la explicación de los datos de cada figura.
+        reason: por qué se recalcula, si se recalcula.
+    """
+    absent = tuple(name for name in recipe.variables if name not in variables)
+    decimals = conventions.options.decimals
+
+    def draw(settings: FigureSettings) -> Chart:
+        return chart_response(_chart_request(recipe, settings, dataset_id, conventions), variables)
+
+    figures: list[FigureView] = []
+    drawn: list[dict[str, Any]] = []
+    adjusted = recipe
+    for name in recipe.variables:
+        if name in absent:
+            continue
+        for kind in recipe.charts:
+            settings = recipe.settings_for(name, kind)
+            chart: Chart | None = None
+            try:
+                chart = draw(settings)
+                if settings.labelled:
+                    # El formulario llega prellenado: un rótulo igual al automático no es propio.
+                    automatic = draw(settings.without_labels())
+                    settings = settings.beyond(
+                        automatic.title, automatic.x_label, automatic.y_label
+                    )
+                    adjusted = adjusted.with_settings(settings)
+            except ApiError as error:
+                figure = _not_drawn(
+                    settings, error.details[0].message if error.details else error.message
+                )
+            except ValidationError as error:
+                (first, *_) = error.errors(include_url=False)
+                figure = _not_drawn(settings, validation_message(first))
+            else:
+                figure = _figure(settings, chart, decimals, labels, editorial)
+            figures.append(figure)
+            drawn.append(
+                {
+                    "variable": name,
+                    "tipo": kind,
+                    "grafico": None
+                    if chart is None
+                    else chart.model_dump(mode="json", exclude=set(_UNSTABLE_CHART_FIELDS)),
+                    "error": figure.error,
+                }
+            )
+    fingerprint = _digest({"figuras": drawn, "ausentes": list(absent)})
+    return CardView(
+        recipe=dataclasses.replace(adjusted, fingerprint=fingerprint, analysis_id=None),
+        title=card_title(recipe.module, recipe.variables),
+        convention=convention,
+        engine_version=ENGINE_VERSION if any(f.error is None for f in figures) else None,
+        figures=tuple(figures),
+        absent=absent,
+        changed=bool(recipe.fingerprint) and recipe.fingerprint != fingerprint,
+        reason=reason,
+    )

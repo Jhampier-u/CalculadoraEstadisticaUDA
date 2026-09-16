@@ -1,0 +1,4 @@
+{# Copiar una tabla de resultados al portapapeles (E-23, RF-OUT-06). Copia el texto que la tabla ya muestra, en dos versiones: con tabuladores, que una hoja de cálculo pega en celdas, y como tabla, que un procesador de textos pega como tabla. Lo que anuncia el resultado es la región de estado del lienzo. #}
+<p class="tabla-acciones">
+  <button class="enlace-boton" type="button" data-copiar="{{ tabla_id }}" data-aviso="lienzo-estado" data-copiado="{{ t('tabla_copiada') }}" data-fallo="{{ t('tabla_no_copiada') }}">{{ t('copiar_tabla') }}</button>
+</p>

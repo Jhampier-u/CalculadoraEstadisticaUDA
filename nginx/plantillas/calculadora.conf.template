@@ -1,0 +1,108 @@
+# Proxy inverso de la Calculadora Estadística UDA (E-26, Tabla 24, Tabla 25).
+#
+# Aquí se resuelve, en un punto único, lo que la aplicación no tiene por qué resolver:
+# la terminación de TLS (RF-COM-01), las cabeceras de seguridad (RF-COM-03) y el límite de
+# tamaño de la subida (RNF-REN-02).
+#
+# El archivo es una plantilla: el arranque de la imagen de Nginx sustituye las variables
+# ${CE_...} por las del entorno del servicio, de modo que también esta configuración sale
+# del entorno y no del código (RNF-POR-02). Las variables de Nginx ($host, $request_uri…)
+# no se tocan, porque no existen como variables de entorno.
+
+server_tokens off;
+
+# Registros sin datos del usuario (RNF-FIA-04, RNF-PRI-01, E-27).
+#
+# El formato de serie de la imagen empieza por la dirección del cliente y sigue con la línea
+# entera de la petición. La dirección identifica a una persona, y la línea lleva el enlace de
+# un solo uso de /cuenta/verificar en la consulta y los nombres que el usuario da a sus
+# variables en la ruta. Aquí se anota lo que hace falta para operar el servicio —cuándo,
+# qué código, cuánto tardó— y el identificador de correlación, que es el mismo que anota la
+# aplicación: con él se encuentra en su registro la plantilla de la ruta, que no lleva datos.
+log_format calculadora escape=json
+    '{"event":"proxy","timestamp":"$time_iso8601","request_id":"$request_id",'
+    '"method":"$request_method","status":$status,"bytes":$body_bytes_sent,'
+    '"duration_s":$request_time,"upstream_s":"$upstream_response_time",'
+    '"protocol":"$server_protocol"}';
+
+# Por debajo de «crit», Nginx añade a cada error la dirección del cliente y la línea de la
+# petición, sin forma de quitarlas. Lo que se deja de ver aquí sigue en el registro de
+# accesos: un 413 o un 502 quedan con su código, su duración y su identificador.
+error_log /dev/stderr crit;
+
+# El 80 existe solo para llevar a la gente al 443 (RF-COM-01).
+server {
+    listen      80;
+    listen      [::]:80;
+    server_name _;
+    access_log  /dev/stdout calculadora;
+
+    # La sonda del propio contenedor, que no puede seguir una redirección a un certificado
+    # que todavía no ha validado. Solo responde desde dentro (RNF-FIA-02).
+    location = /estado-del-proxy {
+        allow      127.0.0.1;
+        allow      ::1;
+        deny       all;
+        access_log off;
+        return     200 "vivo\n";
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen      443 ssl;
+    listen      [::]:443 ssl;
+    http2       on;
+    server_name ${CE_SERVIDOR_NOMBRE};
+    access_log  /dev/stdout calculadora;
+
+    # El certificado lo deja el arranque de la aplicación en el volumen compartido: uno
+    # propio si no hay ninguno, y el de la Universidad si se ha montado sobre él.
+    ssl_certificate     /tls/certificado.pem;
+    ssl_certificate_key /tls/clave.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_session_cache   shared:TLS:10m;
+    ssl_session_timeout 1h;
+
+    # RF-COM-03, con los cuatro nombres que da la ERS. «always» para que las lleven también
+    # las respuestas de error, que es justo cuando importan.
+    #
+    # La política no admite nada de fuera: todo el JavaScript, los estilos y las fuentes se
+    # sirven desde /static, sin redes de distribución de terceros (RNF-PRI-05). Y «script-src
+    # 'self'» a secas, sin 'unsafe-inline' ni 'unsafe-eval': es la directiva que de verdad
+    # impide ejecutar un script inyectado.
+    #
+    # La excepción es 'unsafe-inline' en los estilos, y tiene un motivo concreto: plotly.js
+    # inserta su propia hoja de estilos al dibujar cada figura. Sin esa palabra, el navegador
+    # la bloquea, la consola se llena de «Cannot addRelatedStyleRule» y la figura pierde el
+    # estilo de sus etiquetas emergentes y de su barra de herramientas. Las plantillas del
+    # proyecto no llevan ni un atributo style ni un bloque <style> propio, y hay pruebas que
+    # lo comprueban, así que lo que esta palabra permite es exactamente lo que Plotly hace.
+    add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "same-origin" always;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+    # RNF-REN-02: el mismo límite que aplica la aplicación, de la misma variable. Quien
+    # suba un archivo mayor recibe la negativa aquí, sin ocupar la aplicación con ello.
+    client_max_body_size ${CE_MAX_MB_ARCHIVO}m;
+
+    location / {
+        proxy_pass         http://app:8000;
+        proxy_http_version 1.1;
+        proxy_set_header   Host              $host;
+        # La dirección que ve el proxy, y solo esa. Añadirla a lo que ya traiga la petición
+        # dejaría al cliente escribir la suya, y el límite de RF-API-05, que cuenta por
+        # dirección de origen, se saltaría cambiándola en cada petición (E-27).
+        proxy_set_header   X-Real-IP         $remote_addr;
+        proxy_set_header   X-Forwarded-For   $remote_addr;
+        proxy_set_header   X-Forwarded-Proto https;
+        # El mismo identificador en el registro del proxy y en el de la aplicación.
+        proxy_set_header   X-Request-ID      $request_id;
+        # Una exportación a PDF de un análisis grande puede tardar unos segundos (E-23).
+        proxy_read_timeout 120s;
+    }
+}

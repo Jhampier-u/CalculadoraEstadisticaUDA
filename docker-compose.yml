@@ -1,0 +1,199 @@
+# Despliegue de la Calculadora Estadística UDA (E-26, Tabla 25).
+#
+#   docker compose up -d --build
+#
+# Eso es todo lo que hace falta en una máquina limpia con Docker (RNF-POR-01). No hay que
+# crear ningún archivo antes: cada variable trae aquí su valor por defecto y los secretos
+# que falten los genera el arranque de la imagen, al azar y dentro del volumen de estado.
+# Para el despliegue de la Universidad se escribe un .env al lado de este archivo, que
+# docker compose lee por su cuenta, y sus valores sustituyen a los de aquí.
+#
+# Los valores por defecto son los del entorno de producción. Los otros dos entornos de la
+# Tabla 26 son este mismo archivo con una superposición encima, con la misma imagen:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.desarrollo.yml up -d
+#   docker compose -f docker-compose.yml -f docker-compose.pruebas.yml up -d
+#
+# Las copias programadas son un perfil, porque solo la fila de producción de la Tabla 26
+# las pide:
+#
+#   docker compose --profile copias up -d
+
+name: calculadora-estadistica-uda
+
+# La configuración de la aplicación, que comparten el servicio web y el de las copias: la
+# misma imagen con la misma configuración, ejecutando órdenes distintas.
+x-configuracion: &configuracion
+  CE_ENTORNO: ${CE_ENTORNO:-produccion}
+  CE_HOST: 0.0.0.0
+  CE_PUERTO: "8000"
+  CE_URL_BASE: ${CE_URL_BASE:-https://localhost}
+  CE_MONGO_URI: ${CE_MONGO_URI:-mongodb://mongo:27017}
+  CE_MONGO_BD: ${CE_MONGO_BD:-ce_uda}
+  CE_MONGO_USUARIO: ${CE_MONGO_USUARIO:-}
+  CE_MONGO_CLAVE: ${CE_MONGO_CLAVE:-}
+  CE_MONGO_TIMEOUT_MS: ${CE_MONGO_TIMEOUT_MS:-2000}
+  CE_MAX_MB_ARCHIVO: ${CE_MAX_MB_ARCHIVO:-10}
+  CE_MAX_FILAS: ${CE_MAX_FILAS:-100000}
+  CE_MAX_COLUMNAS: ${CE_MAX_COLUMNAS:-50}
+  CE_HORAS_CADUCIDAD_SESION: ${CE_HORAS_CADUCIDAD_SESION:-24}
+  CE_CLAVE_SESION: ${CE_CLAVE_SESION:-}
+  CE_REGISTRO_ACTIVO: ${CE_REGISTRO_ACTIVO:-false}
+  CE_SMTP_URL: ${CE_SMTP_URL:-}
+  CE_CORREO_REMITENTE: ${CE_CORREO_REMITENTE:-calculadora@uazuay.edu.ec}
+  CE_CLAVE_ADMIN: ${CE_CLAVE_ADMIN:-}
+  CE_ADMIN_CORREO: ${CE_ADMIN_CORREO:-contenidos@uazuay.edu.ec}
+  CE_PETICIONES_POR_MINUTO: ${CE_PETICIONES_POR_MINUTO:-120}
+  CE_NIVEL_LOG: ${CE_NIVEL_LOG:-INFO}
+  CE_CLAVE_COPIAS: ${CE_CLAVE_COPIAS:-}
+  CE_COPIAS_DIRECTORIO: /copias
+  CE_COPIAS_HORA: ${CE_COPIAS_HORA:-3}
+  CE_COPIAS_DIAS: ${CE_COPIAS_DIAS:-7}
+  # Dónde tiene montado cada servicio su volumen de estado. El arranque solo escribe los
+  # secretos que falten donde se le diga, y nunca en un contenedor que no lo declare
+  # (scripts/entrada.sh).
+  CE_DIRECTORIO_ESTADO: /estado
+
+# RNF-FIA-04: los registros salen por la salida estándar, y de ahí los recoge quien opere
+# el sistema. Sin rotación no acabarían nunca de crecer.
+x-registro: &registro
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  # ── proxy: TLS, cabeceras y límite de subida (Tabla 25) ──
+  proxy:
+    image: nginx:1.31.6-alpine3.24
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      CE_SERVIDOR_NOMBRE: ${CE_SERVIDOR_NOMBRE:-localhost}
+      CE_MAX_MB_ARCHIVO: ${CE_MAX_MB_ARCHIVO:-10}
+    volumes:
+      - ./nginx/plantillas:/etc/nginx/templates:ro
+      - ce-tls:/tls:ro
+    networks:
+      - borde
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--output-document=/dev/null", "http://127.0.0.1/estado-del-proxy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging: *registro
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+
+  # ── app: la aplicación FastAPI (Tabla 25) ──
+  app:
+    build: .
+    image: ce-uda:0.1.0
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      <<: *configuracion
+      # Solo la aplicación tiene montado el volumen del certificado, así que es la única
+      # que lo genera si falta. Ningún otro contenedor crea una clave que no va a usar.
+      CE_DIRECTORIO_TLS: /tls
+      # Uvicorn solo cree la dirección de origen que le pase 127.0.0.1, y el proxy es otro
+      # contenedor: sin esto, todos los usuarios llegarían con la dirección del proxy y el
+      # límite de RF-API-05 sería uno solo para toda la Universidad. Es seguro porque el 8000
+      # no se publica: a la aplicación solo llega el proxy, que escribe la dirección real
+      # (RF-COM-02, E-27).
+      FORWARDED_ALLOW_IPS: "*"
+    volumes:
+      - ce-estado:/estado
+      - ce-tls:/tls
+    networks:
+      - borde
+      - datos
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=8)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 45s
+    logging: *registro
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 1G
+
+  # ── mongo: la base de datos, sin ningún puerto publicado (RF-COM-02, Tabla 25) ──
+  mongo:
+    image: mongo:8.0.30
+    restart: unless-stopped
+    command: ["mongod", "--bind_ip_all"]
+    environment:
+      MONGO_INITDB_DATABASE: ${CE_MONGO_BD:-ce_uda}
+    volumes:
+      - ce-datos:/data/db
+    networks:
+      - datos
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    logging: *registro
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 1G
+
+  # ── copias: las copias programadas y cifradas de la fila de producción (Tabla 26) ──
+  # La misma imagen que la aplicación con otra orden. Arranca después de ella para que los
+  # dos usen el mismo CE_CLAVE_COPIAS del volumen de estado.
+  copias:
+    build: .
+    image: ce-uda:0.1.0
+    profiles: ["copias"]
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    command: ["python", "scripts/copia_seguridad.py", "programar"]
+    environment: *configuracion
+    # La comprobación de la imagen pregunta por la aplicación, que aquí no se ejecuta. Este
+    # servicio no atiende peticiones: su señal de vida es que el proceso siga en pie.
+    healthcheck:
+      disable: true
+    volumes:
+      - ce-estado:/estado
+      - ce-copias:/copias
+    networks:
+      - datos
+    logging: *registro
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+
+networks:
+  # Lo que da la cara. Solo el proxy publica puertos en ella.
+  borde:
+  # Los datos. Nada de aquí sale a ninguna parte (RF-COM-02).
+  datos:
+    internal: true
+
+volumes:
+  ce-datos:   # la base de datos
+  ce-estado:  # los secretos generados en el primer arranque
+  ce-tls:     # el certificado del proxy
+  ce-copias:  # las copias de seguridad cifradas

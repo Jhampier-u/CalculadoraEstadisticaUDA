@@ -1,0 +1,39 @@
+{# El registro de cambios de contenido (Tabla 22): quién, qué y cuándo. Nada de los usuarios. #}
+{% extends "base.html" %}
+{% block cuerpo %}
+<main class="admin">
+  <div class="zona__cabecera">
+    <h1 class="zona__titulo">{{ t('admin_auditoria') }}</h1>
+    <a class="enlace-boton" href="/admin">{{ t('admin_volver') }}</a>
+  </div>
+  {% if cambios %}
+  <div class="tabla-marco">
+    <table class="medidas">
+      <caption class="visualmente-oculto">{{ t('admin_auditoria') }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{{ t('admin_columna_cuando') }}</th>
+          <th scope="col">{{ t('admin_columna_quien') }}</th>
+          <th scope="col">{{ t('admin_columna_accion') }}</th>
+          <th scope="col">{{ t('admin_columna_contenido') }}</th>
+          <th scope="col">{{ t('admin_columna_clave') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for cambio in cambios %}
+        <tr>
+          <td>{{ cambio.cuando }}</td>
+          <td>{{ cambio.quien }}</td>
+          <td>{{ cambio.accion }}</td>
+          <td>{{ cambio.coleccion }}</td>
+          <td>{{ cambio.clave }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="vacio__ayuda">{{ t('admin_sin_cambios') }}</p>
+  {% endif %}
+</main>
+{% endblock %}

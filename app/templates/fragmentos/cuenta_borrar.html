@@ -1,0 +1,5 @@
+{# Segunda de las tres acciones de RF-SES-08: se pide confirmación, sin preguntar por qué. #}
+<div class="cuenta__borrar" id="cuenta-borrar">
+  <p class="tarjeta__retirada">{{ t('cuenta_borrar_confirmar') }}</p>
+  <button class="boton boton--destructivo" type="button" hx-post="/fragmentos/cuenta/borrar" hx-vals='{"confirmado": "true"}' hx-target="#cuenta-borrar" hx-swap="outerHTML">{{ t('cuenta_borrar_ahora') }}</button>
+</div>

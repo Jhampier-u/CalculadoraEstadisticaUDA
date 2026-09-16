@@ -1,0 +1,30 @@
+{# Los análisis guardados de la cuenta (RF-SES-05). Solo los ve su dueño (RF-SES-10). #}
+<div class="cuenta__guardados" id="cuenta-guardados">
+  {% if mensaje is defined and mensaje %}
+  <p class="cuenta__mensaje" role="status">{{ mensaje }}</p>
+  {% endif %}
+  {% if guardados %}
+  <ul class="cuenta__lista">
+    {% for guardado in guardados %}
+    <li class="cuenta__guardado">
+      <div class="cuenta__guardado-datos">
+        <p class="cuenta__nombre">{{ guardado.name }}</p>
+        <p class="cuenta__detalle">{{ t('cuenta_guardado_detalle', variables=guardado.variables, fecha=guardado.created_on) }}</p>
+        {% if guardado.outdated %}
+        <p class="cuenta__aviso">{{ t('cuenta_otro_motor', guardado=guardado.engine_version, vigente=motor_vigente) }}</p>
+        {% endif %}
+      </div>
+      <div class="cuenta__acciones">
+        <button class="boton" type="button" name="analisis" value="{{ guardado.id }}" hx-post="/fragmentos/cuenta/abrir" hx-vals='{"analisis": "{{ guardado.id }}"}' hx-target="#tarjetas" hx-swap="afterbegin">{{ t('cuenta_abrir') }}</button>
+        {% if guardado.outdated %}
+        <button class="boton" type="button" hx-post="/fragmentos/cuenta/recalcular" hx-vals='{"analisis": "{{ guardado.id }}"}' hx-target="#tarjetas" hx-swap="afterbegin">{{ t('cuenta_recalcular') }}</button>
+        {% endif %}
+        <button class="boton boton--discreto" type="button" hx-post="/fragmentos/cuenta/eliminar-analisis" hx-vals='{"analisis": "{{ guardado.id }}"}' hx-target="#cuenta-guardados" hx-swap="outerHTML">{{ t('cuenta_eliminar_analisis') }}</button>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="vacio__ayuda">{{ t('cuenta_sin_guardados') }}</p>
+  {% endif %}
+</div>

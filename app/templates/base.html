@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="{{ t('descripcion') }}">
+  <meta name="htmx-config" content="{{ htmx_config }}">
+  <title>{{ t('titulo') }}</title>
+  <link rel="icon" href="/static/img/icono.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/estilos.css">
+  <script src="/static/js/htmx-2.0.10.min.js" defer></script>
+  <script src="/static/js/rejilla.js" defer></script>
+  <script src="/static/js/graficos.js" defer></script>
+  <script src="/static/js/portapapeles.js" defer></script>
+</head>
+<body>
+{% block cuerpo %}{% endblock %}
+</body>
+</html>

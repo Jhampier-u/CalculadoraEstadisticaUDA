@@ -1,0 +1,2 @@
+{# El título del lienzo, que recibe el foco cuando se cierra una tarjeta (E-20). #}
+<h2 class="zona__titulo" id="resultados-titulo" tabindex="-1"{% if oob is defined and oob %} autofocus hx-swap-oob="true"{% endif %}>{{ t('resultados') }}</h2>

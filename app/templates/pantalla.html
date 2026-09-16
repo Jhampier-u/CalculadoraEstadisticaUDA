@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block cuerpo %}
+<a class="salto" href="#zona-datos">{{ t('saltar_datos') }}</a>
+<a class="salto" href="#zona-resultados">{{ t('saltar_resultados') }}</a>
+{% include "zonas/cabecera.html" %}
+<main class="trabajo">
+  {% include "zonas/datos.html" %}
+  <div class="controles">
+    {% include "zonas/modulos.html" %}
+    {% include "zonas/variables.html" %}
+    {% include "zonas/convenios.html" %}
+  </div>
+  {% include "zonas/resultados.html" %}
+  {# El recorrido guiado se superpone a la pantalla, sin ocupar el lugar de ninguna zona (E-24). #}
+  <div id="recorrido-panel">
+    {% include "fragmentos/recorrido.html" %}
+  </div>
+</main>
+{% endblock %}

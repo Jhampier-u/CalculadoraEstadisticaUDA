@@ -1,0 +1,26 @@
+{# El recorrido guiado (E-24, RF-TUT-01, RF-TUT-02): un paso cada vez, superpuesto a la pantalla real y señalando la zona de la que habla. No sustituye a nada: se puede seguir trabajando con él abierto. #}
+{% if recorrido_invitacion %}
+<aside class="recorrido recorrido--invitacion" id="recorrido" role="region" aria-label="{{ t('recorrido') }}">
+  <p class="recorrido__texto">{{ t('recorrido_invitacion', total=recorrido_total) }}</p>
+  <div class="recorrido__acciones">
+    <button class="boton boton--principal" type="button" hx-post="/fragmentos/recorrido/empezar" hx-target="#recorrido-panel" hx-swap="innerHTML">{{ t('recorrido_empezar') }}</button>
+    <button class="boton boton--discreto" type="button" hx-post="/fragmentos/recorrido/salir" hx-target="#recorrido-panel" hx-swap="innerHTML">{{ t('recorrido_ahora_no') }}</button>
+  </div>
+</aside>
+{% elif recorrido %}
+<aside class="recorrido" id="recorrido" data-zona="{{ recorrido.step.zone }}" role="region" aria-label="{{ t('recorrido') }}" aria-live="polite">
+  <p class="recorrido__posicion">{{ t('recorrido_posicion', paso=recorrido.position, total=recorrido.total) }}</p>
+  <h2 class="recorrido__titulo">{{ recorrido.step.title }}</h2>
+  <p class="recorrido__texto">{{ recorrido.step.text }}</p>
+  <div class="recorrido__acciones">
+    <a class="enlace-boton" href="#{{ recorrido.step.zone }}">{{ t('recorrido_ir') }}</a>
+    <button class="boton" type="button" hx-post="/fragmentos/recorrido/paso" hx-vals='{"direccion": -1}' hx-target="#recorrido-panel" hx-swap="innerHTML"{% if recorrido.first %} disabled{% endif %}>{{ t('recorrido_anterior') }}</button>
+    <button class="boton boton--principal" type="button" hx-post="/fragmentos/recorrido/paso" hx-vals='{"direccion": 1}' hx-target="#recorrido-panel" hx-swap="innerHTML">{{ t('recorrido_terminar') if recorrido.last else t('recorrido_siguiente') }}</button>
+    <button class="boton boton--discreto" type="button" hx-post="/fragmentos/recorrido/salir" hx-target="#recorrido-panel" hx-swap="innerHTML">{{ t('recorrido_salir') }}</button>
+  </div>
+</aside>
+{% endif %}
+{% if recorrido_cargar_ejemplo %}
+{# El ejemplo lo carga la propia rejilla, con su misma acción, y solo si no hay datos que pisar. #}
+<div hidden hx-post="/fragmentos/rejilla/ejemplo" hx-trigger="load" hx-vals='{"ejemplo": "{{ ejemplo }}"}' hx-include="#rejilla-estado" hx-target="#rejilla" hx-swap="outerHTML"></div>
+{% endif %}

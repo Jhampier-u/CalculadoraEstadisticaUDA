@@ -1,0 +1,281 @@
+#!/usr/bin/env python
+"""Ejecutor de tareas del proyecto, sin dependencias externas.
+
+Se usa igual en Windows, macOS y Linux, que es el motivo de que no sea un
+Makefile: en Windows no hay ``make`` de serie. El Makefile del repositorio
+existe por comodidad en entornos POSIX y se limita a delegar aquí.
+
+    python tasks.py instalar
+    python tasks.py probar
+    python tasks.py todo
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent
+PY = sys.executable
+
+# La consola de Windows usa cp1252 por defecto y no sabe escribir acentos ni
+# caracteres de dibujo. Se fuerza UTF-8; si el flujo no lo admite, se degrada a
+# sustitución en lugar de romper la tarea.
+for _flujo in (sys.stdout, sys.stderr):
+    with contextlib.suppress(AttributeError, OSError):  # depende de la consola
+        _flujo.reconfigure(encoding="utf-8", errors="replace")
+
+_COLOR = sys.stdout.isatty()
+
+
+def _c(codigo: str) -> str:
+    """Devuelve la secuencia de color solo si la salida es una terminal."""
+    return codigo if _COLOR else ""
+
+
+VERDE = _c("\033[92m")
+ROJO = _c("\033[91m")
+AZUL = _c("\033[94m")
+GRIS = _c("\033[90m")
+FIN = _c("\033[0m")
+REGLA = "-" * 3
+
+
+def _corre(orden: Sequence[str], variables: Mapping[str, str] | None = None) -> int:
+    print(f"{GRIS}$ {' '.join(orden)}{FIN}", flush=True)
+    # Los procesos hijos heredan la página de códigos de la consola, que en
+    # Windows es cp1252. Sin esto, los mensajes de error en español salen con
+    # los acentos rotos, justo cuando más falta hace leerlos.
+    entorno = {**os.environ, **(variables or {}), "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
+    return subprocess.run(orden, cwd=RAIZ, env=entorno, check=False).returncode
+
+
+def instalar() -> int:
+    """Instala el núcleo de cálculo en modo editable con las herramientas de desarrollo."""
+    return _corre([PY, "-m", "pip", "install", "-e", ".", "--group", "dev"])
+
+
+def instalar_app() -> int:
+    """Añade las dependencias de la capa web, que la suite de pruebas necesita desde el E-11."""
+    return _corre([PY, "-m", "pip", "install", "-e", ".[app]", "--group", "dev"])
+
+
+def formatear() -> int:
+    """Aplica el formateador y corrige lo que se pueda corregir solo."""
+    codigo = _corre([PY, "-m", "ruff", "format", "."])
+    return codigo or _corre([PY, "-m", "ruff", "check", ".", "--fix"])
+
+
+def revisar() -> int:
+    """Formato, análisis estático y tipos. No modifica nada."""
+    codigo = _corre([PY, "-m", "ruff", "format", "--check", "."])
+    codigo = _corre([PY, "-m", "ruff", "check", "."]) or codigo
+    return _corre([PY, "-m", "mypy"]) or codigo
+
+
+#: Marcador de la batería de validación. La batería tarda más que el resto de
+#: las pruebas y necesita R, así que tiene su propia tarea.
+SIN_VALIDACION = ["-m", "not validation"]
+
+#: Las pruebas contra MongoDB (marcador integration) arrancan un contenedor efímero: necesitan
+#: Docker y la imagen mongo:8.0.30, así que también tienen su propia tarea.
+SIN_SERVICIOS = ["-m", "not validation and not integration"]
+
+#: Informe que deja la batería de validación (tests/validation/informe.py).
+INFORME_VALIDACION = RAIZ / "informes" / "validacion-numerica.md"
+
+
+def probar() -> int:
+    """Pruebas unitarias y de la interfaz, sin la batería de validación ni MongoDB."""
+    return _corre([PY, "-m", "pytest", *SIN_SERVICIOS])
+
+
+def integracion() -> int:
+    """Pruebas contra un MongoDB efímero en Docker: persistencia, TTL, copias y rutas."""
+    return _corre([PY, "-m", "pytest", "-m", "integration"])
+
+
+def validar() -> int:
+    """Batería de validación numérica: NIST, SciPy y R, Anexo B, propiedades y casos límite."""
+    codigo = _corre([PY, "-m", "pytest", "-m", "validation"])
+    if INFORME_VALIDACION.exists():
+        print(f"\n{GRIS}Informe de la batería en {INFORME_VALIDACION}{FIN}")
+    return codigo
+
+
+#: Cobertura mínima exigida por capa (RNF-MAN-01 y RNF-MAN-02 de la ERS).
+UMBRALES: dict[str, float] = {"core": 90.0, "app": 70.0}
+
+
+def cobertura() -> int:
+    """Pruebas con medición de cobertura y umbrales por capa."""
+    informe = RAIZ / ".cobertura" / "cobertura.json"
+    codigo = _corre(
+        [
+            PY,
+            "-m",
+            "pytest",
+            *SIN_VALIDACION,
+            "--cov=core",
+            "--cov=app",
+            "--cov-report=term-missing",
+            "--cov-report=html:.cobertura",
+            f"--cov-report=json:{informe}",
+        ]
+    )
+    if codigo:
+        return codigo
+    return _comprueba_umbrales(informe)
+
+
+def _comprueba_umbrales(informe: Path) -> int:
+    """Verifica la cobertura de cada capa por separado.
+
+    pytest-cov solo sabe imponer un umbral global, y un umbral global permite
+    que un núcleo mal cubierto se esconda detrás de una capa web bien cubierta.
+    Aquí se comprueba capa por capa.
+    """
+    if not informe.exists():
+        print(f"{ROJO}No se ha generado {informe}{FIN}")
+        return 1
+
+    datos = json.loads(informe.read_text(encoding="utf-8"))
+    por_capa: dict[str, list[int]] = {capa: [0, 0] for capa in UMBRALES}
+    for ruta, medida in datos["files"].items():
+        capa = Path(ruta).parts[0]
+        if capa in por_capa:
+            resumen = medida["summary"]
+            por_capa[capa][0] += resumen["covered_lines"] + resumen["covered_branches"]
+            por_capa[capa][1] += resumen["num_statements"] + resumen["num_branches"]
+
+    fallos = 0
+    print()
+    for capa, minimo in UMBRALES.items():
+        cubierto, total = por_capa[capa]
+        if total == 0:
+            print(f"  {GRIS}{capa:<6} sin código todavía; umbral {minimo:.0f} % no aplicable{FIN}")
+            continue
+        pct = 100.0 * cubierto / total
+        if pct + 1e-9 >= minimo:
+            print(f"  {VERDE}{capa:<6} {pct:6.2f} %  (mínimo {minimo:.0f} %){FIN}")
+        else:
+            fallos += 1
+            print(f"  {ROJO}{capa:<6} {pct:6.2f} %  (mínimo {minimo:.0f} %){FIN}")
+
+    print(f"\n{GRIS}Informe navegable en {informe.parent / 'index.html'}{FIN}")
+    return 1 if fallos else 0
+
+
+#: Especificación OpenAPI revisada. Las pruebas del contrato fallan si la que publica
+#: la aplicación no coincide con ella, de modo que ningún cambio del contrato pasa
+#: sin verse (tests/integration/test_contratos.py).
+CONTRATO = RAIZ / "contratos" / "openapi-v1.json"
+
+_GENERA_CONTRATO = """\
+import json, sys
+from pathlib import Path
+from app.main import create_app
+destino = Path(sys.argv[1])
+destino.parent.mkdir(exist_ok=True)
+esquema = json.dumps(create_app().openapi(), ensure_ascii=False, indent=2)
+destino.write_text(esquema + "\\n", encoding="utf-8")
+"""
+
+
+def contrato() -> int:
+    """Regenera contratos/openapi-v1.json, la especificación OpenAPI revisada."""
+    codigo = _corre([PY, "-c", _GENERA_CONTRATO, str(CONTRATO)], _variables_de_ejemplo())
+    if codigo == 0:
+        print(f"\n{GRIS}Contrato en {CONTRATO}. Revise la diferencia antes de aceptarla.{FIN}")
+    return codigo
+
+
+def _variables_de_ejemplo() -> dict[str, str]:
+    """Las variables de .env.example: la aplicación no se construye sin configuración."""
+    ejemplo = (RAIZ / ".env.example").read_text(encoding="utf-8")
+    return {
+        nombre: valor.strip()
+        for nombre, valor in re.findall(r"^(CE_[A-Z_]+)=([^#\n]*)", ejemplo, flags=re.MULTILINE)
+    }
+
+
+def vulnerabilidades() -> int:
+    """Busca vulnerabilidades conocidas en las dependencias instaladas y en las del navegador."""
+    return _corre([PY, str(RAIZ / "scripts" / "vulnerabilidades.py")])
+
+
+def limpiar() -> int:
+    """Borra artefactos de construcción y de pruebas."""
+    objetivos = [
+        ".pytest_cache",
+        ".ruff_cache",
+        ".mypy_cache",
+        ".hypothesis",
+        ".cobertura",
+        "dist",
+        "build",
+    ]
+    for nombre in objetivos:
+        ruta = RAIZ / nombre
+        if ruta.exists():
+            shutil.rmtree(ruta, ignore_errors=True)
+            print(f"{GRIS}borrado {nombre}{FIN}")
+    for cache in RAIZ.rglob("__pycache__"):
+        shutil.rmtree(cache, ignore_errors=True)
+    return 0
+
+
+def todo() -> int:
+    """Revisión completa: lo que debe pasar antes de dar una tarea por terminada."""
+    # El análisis de vulnerabilidades va en cada integración (RNF-SEG-07): necesita red, y si
+    # no la hay falla, porque un análisis que no se ha hecho no es un análisis limpio.
+    for tarea in (revisar, probar, integracion, vulnerabilidades):
+        codigo = tarea()
+        if codigo:
+            return codigo
+    return 0
+
+
+TAREAS: dict[str, Callable[[], int]] = {
+    "instalar": instalar,
+    "instalar-app": instalar_app,
+    "formatear": formatear,
+    "revisar": revisar,
+    "probar": probar,
+    "integracion": integracion,
+    "validar": validar,
+    "cobertura": cobertura,
+    "contrato": contrato,
+    "vulnerabilidades": vulnerabilidades,
+    "limpiar": limpiar,
+    "todo": todo,
+}
+
+
+def main(argv: Sequence[str]) -> int:
+    if len(argv) != 1 or argv[0] not in TAREAS:
+        print("Tareas disponibles:\n")
+        ancho = max(len(n) for n in TAREAS)
+        for nombre, funcion in TAREAS.items():
+            doc = (funcion.__doc__ or "").strip().splitlines()[0]
+            print(f"  {AZUL}{nombre:<{ancho}}{FIN}  {doc}")
+        print("\nUso: python tasks.py <tarea>")
+        return 0 if not argv else 2
+
+    nombre = argv[0]
+    print(f"{AZUL}{REGLA} {nombre} {REGLA}{FIN}")
+    codigo = TAREAS[nombre]()
+    marca = f"{VERDE}correcto{FIN}" if codigo == 0 else f"{ROJO}fallo (código {codigo}){FIN}"
+    print(f"{AZUL}{REGLA} {nombre}: {marca}{FIN}")
+    return codigo
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

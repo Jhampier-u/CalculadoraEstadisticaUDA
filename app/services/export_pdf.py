@@ -1,0 +1,384 @@
+"""El PDF de una exportación (E-23, RF-OUT-01, RF-OUT-04, RF-OUT-05, RF-EXP-07).
+
+Lo escribe reportlab en el propio proceso: **no hace falta ofimática instalada en el servidor**,
+ni ningún proceso externo, ni red.
+
+- **Portada** con la fecha y la hora de generación, la versión del motor, los análisis que
+  contiene y el identificador de la exportación (RF-OUT-04), el resumen de los datos de origen y
+  los convenios aplicados (RF-OUT-01).
+- **Una sección por tarjeta**, con las tablas de medidas y de frecuencias tal como las muestra el
+  lienzo y los gráficos ya dibujados (RF-OUT-01). Ninguna cifra se calcula ni se redondea aquí:
+  se escribe el texto que la pantalla muestra (RF-OUT-05).
+- **Las explicaciones** solo si se piden (RF-EXP-07). Se escriben con la fórmula en LaTeX, tal
+  como la enseña el panel en su desplegable: el PDF no compone notación matemática.
+- **Una fuente incrustada con cobertura matemática.** Las explicaciones usan Σ, x̄, subíndices y
+  los corchetes de parte entera, que las fuentes básicas de PDF no tienen; se incrusta DejaVu
+  Sans, que sí, para que ningún carácter salga como un hueco.
+"""
+
+from __future__ import annotations
+
+import io
+from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
+from types import MappingProxyType
+from typing import Any, Final
+from xml.sax.saxutils import escape
+
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_LEFT
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.units import mm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import (
+    Image,
+    KeepTogether,
+    PageBreak,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
+
+from app.resources import text
+from app.services.canvas import CardView, ExplanationView, FigureView, FrequencyTableView
+from app.services.exports import CardExport, ExportDocument, SamplingView, card_explanations
+
+__all__ = ["PDF_FONTS", "build_pdf"]
+
+_FONT_DIR: Final = Path(__file__).resolve().parents[1] / "resources" / "fuentes"
+
+PDF_FONTS: Final[Mapping[str, Path]] = MappingProxyType(
+    {
+        "DejaVuSans": _FONT_DIR / "DejaVuSans-2.37.ttf",
+        "DejaVuSans-Bold": _FONT_DIR / "DejaVuSans-Bold-2.37.ttf",
+    }
+)
+"""Las fuentes que se incrustan, por el nombre con el que se registran."""
+
+_REGULAR: Final = "DejaVuSans"
+_BOLD: Final = "DejaVuSans-Bold"
+
+_INK: Final = colors.HexColor("#1a1a1a")
+_SOFT: Final = colors.HexColor("#555555")
+_RULE: Final = colors.HexColor("#b0b0b0")
+_BAND: Final = colors.HexColor("#f2f2f2")
+
+_MARGIN: Final = 18 * mm
+_PAGE_WIDTH: Final = A4[0] - 2 * _MARGIN
+_FIGURE_RATIO: Final = 600 / 960
+"""La proporción de las figuras que dibuja el servidor: 960 × 600 píxeles (E-21)."""
+
+_registered = False
+
+
+def _register_fonts() -> None:
+    global _registered
+    if _registered:
+        return
+    for name, path in PDF_FONTS.items():
+        pdfmetrics.registerFont(TTFont(name, str(path)))
+    pdfmetrics.registerFontFamily(_REGULAR, normal=_REGULAR, bold=_BOLD, italic=_REGULAR, boldItalic=_BOLD)  # fmt: skip
+    _registered = True
+
+
+def _style(name: str, size: float, **options: Any) -> ParagraphStyle:
+    defaults: dict[str, Any] = {
+        "fontName": _REGULAR,
+        "fontSize": size,
+        "leading": size * 1.35,
+        "textColor": _INK,
+        "alignment": TA_LEFT,
+    }
+    return ParagraphStyle(name, **{**defaults, **options})
+
+
+_LETTERHEAD: Final = _style("membrete", 9, fontName=_BOLD, textColor=_SOFT, spaceAfter=2)
+_TITLE: Final = _style("titulo", 22, fontName=_BOLD, spaceAfter=10)
+_SECTION: Final = _style("seccion", 14, fontName=_BOLD, spaceBefore=12, spaceAfter=5)
+_SUBSECTION: Final = _style("subseccion", 11, fontName=_BOLD, spaceBefore=9, spaceAfter=3)
+_ITEM: Final = _style("apartado", 10, fontName=_BOLD, spaceBefore=7, spaceAfter=2)
+_BODY: Final = _style("cuerpo", 9.5, spaceAfter=3)
+_NOTE: Final = _style("nota", 8.5, textColor=_SOFT, spaceAfter=3)
+_CELL: Final = _style("celda", 8.5, leading=11)
+_CELL_HEAD: Final = _style("celda_cabecera", 8.5, fontName=_BOLD, leading=11)
+_FORMULA: Final = _style("formula", 9, leading=12, leftIndent=8, spaceAfter=3)
+
+_TABLE_STYLE: Final = TableStyle(
+    [
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ("LEFTPADDING", (0, 0), (-1, -1), 5),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+        ("BACKGROUND", (0, 0), (-1, 0), _BAND),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.7, _RULE),
+        ("LINEBELOW", (0, 1), (-1, -2), 0.25, _RULE),
+        ("LINEBELOW", (0, -1), (-1, -1), 0.7, _RULE),
+    ]
+)
+
+
+def _p(written: str, style: ParagraphStyle = _BODY) -> Paragraph:
+    return Paragraph(escape(written), style)
+
+
+def _table(header: Sequence[str], rows: Iterable[Sequence[str]], widths: Sequence[float]) -> Table:
+    data = [[_p(cell, _CELL_HEAD) for cell in header]]
+    data += [[_p(cell, _CELL) for cell in row] for row in rows]
+    table = Table(data, colWidths=list(widths), repeatRows=1, hAlign="LEFT")
+    table.setStyle(_TABLE_STYLE)
+    return table
+
+
+def _pairs(rows: Sequence[tuple[str, str]], header: tuple[str, str]) -> Table:
+    return _table(header, rows, (0.34 * _PAGE_WIDTH, 0.66 * _PAGE_WIDTH))
+
+
+# ─────────────────────────────── la portada ───────────────────────────────
+
+
+def _cover(document: ExportDocument) -> list[Any]:
+    parts: list[Any] = [
+        _p(text("exportacion", "membrete"), _LETTERHEAD),
+        _p(text("exportacion", "titulo"), _TITLE),
+        _pairs(
+            list(document.metadata),
+            (text("exportacion", "columna_dato"), text("exportacion", "columna_valor")),
+        ),
+    ]
+    if document.sources:
+        parts.append(_p(text("exportacion", "datos_de_origen"), _SECTION))
+    for source in document.sources:
+        parts.append(
+            _p(
+                text(
+                    "exportacion",
+                    "origen_resumen",
+                    nombre=source.name,
+                    origen=source.origin,
+                    filas=source.row_count,
+                    variables=len(source.variables),
+                )
+            )
+        )
+        parts.append(
+            _table(
+                (text("exportacion", "columna_variable"), text("exportacion", "columna_escala")),
+                source.variables,
+                (0.5 * _PAGE_WIDTH, 0.5 * _PAGE_WIDTH),
+            )
+        )
+    if document.convention:
+        parts += [
+            _p(text("exportacion", "convenios_aplicados"), _SECTION),
+            _p(document.convention),
+        ]
+    return parts
+
+
+# ─────────────────────────────── las tarjetas ───────────────────────────────
+
+
+def _frequency_table(table: FrequencyTableView) -> list[Any]:
+    header = [
+        text("pantalla", "frecuencias_clase")
+        if table.by_interval
+        else text("pantalla", "frecuencias_categoria")
+    ]
+    if table.by_interval:
+        header.append(text("pantalla", "frecuencias_marca"))
+    header += [text("pantalla", f"frecuencias_{column}") for column in ("fi", "hi", "fa", "ha")]
+    rows = [
+        [
+            row.label,
+            *([row.midpoint or ""] if table.by_interval else []),
+            str(row.absolute),
+            row.relative,
+            str(row.cumulative_absolute),
+            row.cumulative_relative,
+        ]
+        for row in table.rows
+    ]
+    rows.append(
+        [
+            text("pantalla", "frecuencias_total"),
+            *([""] if table.by_interval else []),
+            str(table.total_absolute),
+            table.total_relative,
+            "",
+            "",
+        ]
+    )
+    first = 0.34 if table.by_interval else 0.4
+    rest = (1 - first) / (len(header) - 1)
+    parts: list[Any] = [
+        _p(table.label, _ITEM),
+        _table(header, rows, [first * _PAGE_WIDTH] + [rest * _PAGE_WIDTH] * (len(header) - 1)),
+    ]
+    if table.rounding_note:
+        parts.append(_p(table.rounding_note, _NOTE))
+    parts += [_p(warning, _NOTE) for warning in table.warnings]
+    return parts
+
+
+def _measures(card: CardView) -> list[Any]:
+    parts: list[Any] = []
+    for block in card.blocks:
+        parts.append(_p(block.name, _SUBSECTION))
+        parts.append(
+            _p(
+                text(
+                    "pantalla",
+                    "tarjeta_recuentos",
+                    escala=text("pantalla", f"escala_{block.scale.value}"),
+                    validos=block.valid_n,
+                    omitidos=block.missing_n,
+                ),
+                _NOTE,
+            )
+        )
+        if block.measures:
+            rows = []
+            for row in block.measures:
+                value = row.value if row.value is not None else _unavailable(row.state, row.reason)
+                rows.append([row.label, "  ".join((value, *row.warnings)).strip()])
+            parts.append(
+                _pairs(
+                    [(name, value) for name, value in rows],
+                    (
+                        text("pantalla", "tabla_medidas_medida"),
+                        text("pantalla", "tabla_medidas_valor"),
+                    ),
+                )
+            )
+        for table in block.tables:
+            parts += _frequency_table(table)
+    return parts
+
+
+def _unavailable(state: str, reason: str | None) -> str:
+    return " ".join(part for part in (text("pantalla", f"resultado_{state}"), reason) if part)
+
+
+def _figure(figure: FigureView, image: bytes | None) -> list[Any]:
+    parts: list[Any] = [_p(figure.title, _SUBSECTION)]
+    if figure.error is not None:
+        parts.append(_p(figure.error, _NOTE))
+        return parts
+    if figure.case_count is not None:
+        parts.append(_p(text("pantalla", "grafico_casos", casos=figure.case_count), _NOTE))
+    if image is not None:
+        width = _PAGE_WIDTH
+        parts.append(Image(io.BytesIO(image), width=width, height=width * _FIGURE_RATIO))
+    if figure.alt_text:
+        parts.append(_p(figure.alt_text, _NOTE))
+    parts += [_p(warning, _NOTE) for warning in figure.warnings]
+    if figure.table is not None:
+        parts += _frequency_table(figure.table)
+    elif figure.box:
+        parts += [
+            _p(figure.data_label or "", _ITEM),
+            _pairs(
+                list(figure.box),
+                (
+                    text("pantalla", "tabla_medidas_medida"),
+                    text("pantalla", "tabla_medidas_valor"),
+                ),
+            ),
+        ]
+    return parts
+
+
+def _explanation(label: str, variable: str, view: ExplanationView) -> list[Any]:
+    heading = (
+        text("exportacion", "explicacion_de", medida=label, variable=variable)
+        if variable
+        else label
+    )
+    parts: list[Any] = [
+        _p(heading, _ITEM),
+        _p(view.definition),
+        _p(view.formula_latex, _FORMULA),
+        _p(text("exportacion", "explicacion_convenio", convenio=view.convention), _NOTE),
+        _p(view.substitution, _FORMULA),
+    ]
+    if view.ordering is not None:
+        parts.append(_p(view.ordering.title, _NOTE))
+        parts += [_p(f"{name}: {value}", _NOTE) for name, value in view.ordering.rows]
+    if view.result:
+        parts.append(_p(text("exportacion", "explicacion_resultado", valor=view.result), _NOTE))
+    if view.alternative:
+        parts.append(_p(view.alternative, _NOTE))
+    parts.append(_p(view.reference, _NOTE))
+    return [KeepTogether(parts)]
+
+
+def _card(card: CardExport, document: ExportDocument) -> list[Any]:
+    view = card.view
+    parts: list[Any] = [_p(view.title, _SECTION), _p(view.convention, _NOTE)]
+    if view.failure:
+        parts.append(_p(view.failure, _NOTE))
+    if view.without_data:
+        parts.append(_p(text("pantalla", "tarjeta_sin_datos"), _NOTE))
+    parts += [_p(text("pantalla", "tarjeta_variable_ausente", variable=name), _NOTE) for name in view.absent]  # fmt: skip
+    parts += _measures(view)
+    for figure in view.figures:
+        parts += _figure(figure, card.images.get((figure.variable, figure.chart)))
+    if document.explanations:
+        explained = list(card_explanations(card, editorial=document.editorial))
+        if explained:
+            parts.append(_p(text("exportacion", "explicacion_titulo"), _SUBSECTION))
+            for result in explained:
+                parts += _explanation(result.label, result.variable, result.view)
+    return parts
+
+
+def _sampling(sampling: SamplingView, document: ExportDocument) -> list[Any]:
+    parts: list[Any] = [
+        _p(sampling.title, _SECTION),
+        _pairs(
+            list(sampling.rows),
+            (text("exportacion", "columna_dato"), text("exportacion", "columna_valor")),
+        ),
+    ]
+    parts += [_p(warning, _NOTE) for warning in sampling.warnings]
+    if document.explanations:
+        parts.append(_p(text("exportacion", "explicacion_titulo"), _SUBSECTION))
+        parts += _explanation(sampling.title, "", sampling.explanation)
+    return parts
+
+
+def build_pdf(document: ExportDocument) -> bytes:
+    """El documento PDF de una exportación, en memoria.
+
+    No lanza ningún proceso ni consulta nada: escribe lo que ya trae ``document``.
+    """
+    _register_fonts()
+    buffer = io.BytesIO()
+    template = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        leftMargin=_MARGIN,
+        rightMargin=_MARGIN,
+        topMargin=_MARGIN,
+        bottomMargin=_MARGIN,
+        title=text("exportacion", "titulo"),
+        author=text("exportacion", "membrete"),
+        subject=document.identifier,
+        creator=text("exportacion", "membrete"),
+        # Sin fecha ni identificador aleatorios: la misma exportación da el mismo archivo.
+        invariant=1,
+    )
+    story: list[Any] = _cover(document)
+    for card in document.cards:
+        story += [PageBreak(), *_card(card, document)]
+    for sampling in document.samplings:
+        story += [PageBreak(), *_sampling(sampling, document)]
+    if not document.cards and not document.samplings:
+        story += [Spacer(1, 6), _p(text("exportacion", "sin_resultados"), _NOTE)]
+    template.build(story)
+    return buffer.getvalue()

@@ -1,0 +1,7 @@
+{# Por qué no se ofrece una medida o un gráfico: el motivo que escribe la matriz de compatibilidad, uno por variable (RF-IUS-04). #}
+<p class="no-disponibles__titulo">{{ etiqueta }}</p>
+{% for motivo in motivos %}
+<p class="no-disponibles__texto">{{ motivo }}</p>
+{% else %}
+<p class="no-disponibles__texto">{{ t('seleccion_se_ofrece') if disponible else t('variables_sin_base_de_datos') }}</p>
+{% endfor %}

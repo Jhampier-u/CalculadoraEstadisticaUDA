@@ -1,0 +1,805 @@
+"""Importación de archivos por la interfaz: ``POST /api/v1/datasets/import`` (E-13).
+
+Con los archivos de ``tests/integration/archivos``: el Anexo B.1 en las tres
+codificaciones y con los tres delimitadores, un decimal con coma, un decimal ambiguo y
+dos archivos dañados. Los libros XLSX se construyen pieza a pieza en la prueba, para
+que se vea qué contiene cada celda: una fórmula con su valor guardado, un error, un
+valor lógico.
+
+Escritas antes que la implementación.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+import tempfile
+import zipfile
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from starlette.types import Message, Receive, Scope, Send
+
+from app.config import Settings
+from app.main import create_app
+from app.middleware import UPLOAD_FORM_ALLOWANCE, UploadSizeLimitMiddleware
+from app.services.health import DependencyCheck
+
+ARCHIVOS = Path(__file__).with_name("archivos")
+MIB = 1024 * 1024
+
+AJUSTES: dict[str, object] = {
+    "CE_ENTORNO": "pruebas",
+    "CE_HOST": "127.0.0.1",
+    "CE_PUERTO": 8000,
+    "CE_URL_BASE": "http://localhost:8000",
+    "CE_MONGO_URI": "mongodb://mongo.invalid:27017",
+    "CE_MONGO_BD": "ce_uda_pruebas",
+    "CE_MONGO_USUARIO": "",
+    "CE_MONGO_CLAVE": "",
+    "CE_MONGO_TIMEOUT_MS": 200,
+    "CE_MAX_MB_ARCHIVO": 10,
+    "CE_MAX_FILAS": 100_000,
+    "CE_MAX_COLUMNAS": 50,
+    "CE_HORAS_CADUCIDAD_SESION": 24,
+    "CE_CLAVE_SESION": "clave-de-pruebas-de-32-caracteres!",
+    "CE_REGISTRO_ACTIVO": True,
+    "CE_SMTP_URL": "",
+    "CE_CORREO_REMITENTE": "calculadora@uazuay.edu.ec",
+    "CE_CLAVE_ADMIN": "clave-de-administracion-de-32-caracteres!",
+    "CE_ADMIN_CORREO": "contenidos@uazuay.edu.ec",
+    "CE_PETICIONES_POR_MINUTO": 100_000,
+    "CE_NIVEL_LOG": "WARNING",
+}
+
+# Tabla 35, casos 1 a 24.
+PUNTAJE = [62, 71, 68, 85, 74, 79, 91, 68, 32, 77, 83, 68, 90, 72, 64, 88, 76, 81, 70, 95, 59, 73, 86, 67]  # fmt: skip
+FACULTAD = [
+    "Administración", "Filosofía", "Ciencia y Tecnología", "Administración",
+    "Medicina", "Filosofía", "Administración", "Ciencia y Tecnología",
+    "Diseño", "Administración", "Filosofía", "Ciencia y Tecnología",
+    "Administración", "Medicina", "Filosofía", "Administración",
+    "Ciencia y Tecnología", "Filosofía", "Diseño", "Administración",
+    "Medicina", "Ciencia y Tecnología", "Administración", "Filosofía",
+]  # fmt: skip
+PRIMERAS_20 = [[p, f] for p, f in zip(PUNTAJE, FACULTAD, strict=True)][:20]
+
+Json = dict[str, Any]
+
+
+async def _responde() -> None:
+    return None
+
+
+def _cliente(**cambios: object) -> TestClient:
+    app = create_app(
+        settings=Settings.model_validate({**AJUSTES, **cambios}),
+        checks=[DependencyCheck(name="mongodb", probe=_responde)],
+        prepare_database=False,
+    )
+    return TestClient(app, base_url="https://testserver", raise_server_exceptions=False)
+
+
+@pytest.fixture
+def cliente() -> Iterator[TestClient]:
+    with _cliente() as client:
+        yield client
+
+
+@pytest.fixture
+def creados(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Las rutas de los directorios temporales que se crean durante la prueba."""
+    rutas: list[str] = []
+    original = tempfile.mkdtemp
+
+    def espia(*args: Any, **kwargs: Any) -> str:
+        ruta: str = original(*args, **kwargs)
+        rutas.append(ruta)
+        return ruta
+
+    monkeypatch.setattr(tempfile, "mkdtemp", espia)
+    return rutas
+
+
+def _importar(cliente: TestClient, nombre: str, contenido: bytes, **campos: str) -> Any:
+    return cliente.post(
+        "/api/v1/datasets/import",
+        files={"archivo": (nombre, contenido, "application/octet-stream")},
+        data=campos,
+    )
+
+
+def _archivo(nombre: str) -> bytes:
+    return (ARCHIVOS / nombre).read_bytes()
+
+
+def _vista(respuesta: Any) -> Json:
+    assert respuesta.status_code == 200, respuesta.text
+    cuerpo: Json = respuesta.json()
+    return cuerpo
+
+
+def _detalles(respuesta: Any, estado: int = 422) -> list[Json]:
+    assert respuesta.status_code == estado, respuesta.text
+    detalles: list[Json] = respuesta.json()["detalles"]
+    return detalles
+
+
+# ─────────────────────────────── codificaciones y delimitadores ───────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("nombre", "formato", "codificacion", "delimitador"),
+    [
+        ("anexo_b1_utf8_coma.csv", "csv", "utf-8", "coma"),
+        ("anexo_b1_utf8_bom_punto_y_coma.csv", "csv", "utf-8-bom", "punto_y_coma"),
+        ("anexo_b1_windows1252_tabulador.tsv", "tsv", "windows-1252", "tabulador"),
+    ],
+)
+def test_el_anexo_b1_se_importa_igual_en_cada_codificacion_y_delimitador(
+    cliente: TestClient, nombre: str, formato: str, codificacion: str, delimitador: str
+) -> None:
+    vista = _vista(_importar(cliente, nombre, _archivo(nombre)))
+    assert (vista["formato"], vista["codificacion"], vista["delimitador"]) == (
+        formato,
+        codificacion,
+        delimitador,
+    )
+    assert (vista["nombre"], vista["nFilas"], vista["encabezado"]) == (Path(nombre).stem, 24, True)
+    assert vista["separadorDecimal"] is None
+    assert (vista["hojas"], vista["hoja"], vista["confirmacionesPendientes"]) == ([], None, [])
+    assert vista["columnas"] == [
+        {
+            "nombre": "Puntaje",
+            "escalaInferida": "metrica",
+            "identificador": False,
+            "nOmitido": 0,
+            "nNoInterpretable": 0,
+        },
+        {
+            "nombre": "Facultad",
+            "escalaInferida": "nominal",
+            "identificador": False,
+            "nOmitido": 0,
+            "nNoInterpretable": 0,
+        },
+    ]
+    # RF-IMP-07: las 20 primeras filas, con las tildes intactas en las tres codificaciones.
+    assert vista["filas"] == PRIMERAS_20
+
+
+def test_el_usuario_puede_corregir_el_delimitador(cliente: TestClient) -> None:
+    """RF-IMP-02: con punto y coma, el archivo separado por comas es una sola columna."""
+    vista = _vista(
+        _importar(
+            cliente, "anexo_b1.csv", _archivo("anexo_b1_utf8_coma.csv"), delimitador="punto_y_coma"
+        )
+    )
+    assert [c["nombre"] for c in vista["columnas"]] == ["Puntaje,Facultad"]
+    assert vista["delimitador"] == "punto_y_coma"
+
+
+def test_el_usuario_puede_corregir_la_codificacion(cliente: TestClient) -> None:
+    """RF-IMP-03: leído como UTF-8, el Windows-1252 deja ilegibles las celdas con tilde."""
+    vista = _vista(
+        _importar(
+            cliente,
+            "anexo_b1.tsv",
+            _archivo("anexo_b1_windows1252_tabulador.tsv"),
+            codificacion="utf-8",
+        )
+    )
+    facultad = vista["columnas"][1]
+    assert vista["codificacion"] == "utf-8"
+    assert facultad["nNoInterpretable"] == sum(1 for f in FACULTAD if f != "Medicina")
+
+
+def test_sin_encabezado_la_primera_fila_es_de_datos(cliente: TestClient) -> None:
+    """RF-IMP-04. «Puntaje» pasa a ser un dato de texto, así que la columna ya no es métrica."""
+    vista = _vista(
+        _importar(cliente, "anexo_b1.csv", _archivo("anexo_b1_utf8_coma.csv"), encabezado="false")
+    )
+    assert [c["nombre"] for c in vista["columnas"]] == ["Columna 1", "Columna 2"]
+    assert vista["nFilas"] == 25
+    assert vista["filas"][0] == ["Puntaje", "Facultad"]
+    assert vista["columnas"][0]["escalaInferida"] == "nominal"
+
+
+# ─────────────────────────────── separador decimal ───────────────────────────────
+
+
+def test_la_coma_decimal_se_decide_con_la_columna_completa(cliente: TestClient) -> None:
+    vista = _vista(_importar(cliente, "sobre_10.csv", _archivo("anexo_b1_decimal_coma.csv")))
+    assert vista["separadorDecimal"] == "coma"
+    assert vista["confirmacionesPendientes"] == []
+    assert [fila[1] for fila in vista["filas"]] == [p / 10 for p in PUNTAJE[:20]]
+    assert vista["columnas"][1]["escalaInferida"] == "metrica"
+
+
+def test_el_separador_decimal_ambiguo_no_se_decide_y_pide_confirmacion(cliente: TestClient) -> None:
+    """RF-IMP-05: «1,550» puede ser 1550 o 1.55, y ninguna celda lo resuelve."""
+    vista = _vista(_importar(cliente, "ponderado.csv", _archivo("anexo_b1_decimal_ambiguo.csv")))
+    assert vista["separadorDecimal"] is None
+    (pendiente,) = vista["confirmacionesPendientes"]
+    assert (pendiente["tipo"], pendiente["columna"], pendiente["opciones"]) == (
+        "separador_decimal_ambiguo",
+        "Puntaje ponderado",
+        ["punto", "coma"],
+    )
+    # Mientras no se decide, los valores se enseñan tal como están escritos.
+    assert vista["filas"][0] == [1, "1,550"]
+
+
+def test_confirmar_con_la_ambiguedad_pendiente_se_rechaza_en_su_campo(cliente: TestClient) -> None:
+    respuesta = _importar(
+        cliente, "ponderado.csv", _archivo("anexo_b1_decimal_ambiguo.csv"), confirmar="true"
+    )
+    (detalle,) = _detalles(respuesta)
+    assert respuesta.json()["codigo"] == "importacion"
+    assert (detalle["ubicacion"], detalle["columna"], detalle["tipo"]) == (
+        ["body", "separadorDecimal"],
+        "Puntaje ponderado",
+        "separador_decimal_ambiguo",
+    )
+
+
+@pytest.mark.parametrize(
+    ("separador", "esperados"),
+    [
+        ("punto", [p * 25 for p in PUNTAJE[:20]]),
+        ("coma", [p * 25 / 1000 if p * 25 >= 1000 else p * 25 for p in PUNTAJE[:20]]),
+    ],
+)
+def test_la_eleccion_del_usuario_resuelve_la_ambiguedad(
+    cliente: TestClient, separador: str, esperados: list[float]
+) -> None:
+    vista = _vista(
+        _importar(
+            cliente,
+            "ponderado.csv",
+            _archivo("anexo_b1_decimal_ambiguo.csv"),
+            separadorDecimal=separador,
+        )
+    )
+    assert vista["separadorDecimal"] == separador
+    assert vista["confirmacionesPendientes"] == []
+    assert [fila[1] for fila in vista["filas"]] == esperados
+
+
+# ─────────────────────────────── celdas ───────────────────────────────
+
+
+def test_las_celdas_vacias_son_ausentes_nunca_cero(cliente: TestClient) -> None:
+    """RF-DAT-06, con el Anexo B.8: el caso 5 de Satisfacción está vacío."""
+    satisfaccion = [
+        "Alta",
+        "Media",
+        "Muy alta",
+        "Baja",
+        "",
+        "Alta",
+        "Muy baja",
+        "Media",
+        "Alta",
+        "Baja",
+        "Muy alta",
+        "Media",
+        "Alta",
+    ]
+    contenido = ("Satisfacción\n" + "\n".join(satisfaccion) + "\n").encode()
+    vista = _vista(_importar(cliente, "anexo_b8.csv", contenido))
+    assert vista["filas"][4] == [None]
+    assert vista["columnas"] == [
+        {
+            "nombre": "Satisfacción",
+            "escalaInferida": "nominal",
+            "identificador": False,
+            "nOmitido": 1,
+            "nNoInterpretable": 0,
+        }
+    ]
+
+
+def test_un_byte_ilegible_cuenta_como_valor_no_interpretable_sin_descartar_el_archivo(
+    cliente: TestClient,
+) -> None:
+    """RF-IMP-09: el caso 9 lleva «Diseño» con su eñe en Windows-1252 dentro de un UTF-8."""
+    contenido = _archivo("anexo_b1_utf8_coma.csv").replace("32,Diseño".encode(), b"32,Dise\xf1o")
+    vista = _vista(_importar(cliente, "anexo_b1.csv", contenido))
+    assert vista["codificacion"] == "utf-8"
+    assert vista["columnas"][1]["nNoInterpretable"] == 1
+    assert vista["filas"][8] == [32, None]
+    assert vista["filas"][0] == [62, "Administración"]
+
+
+def test_un_texto_en_una_columna_numerica_la_hace_categorica(cliente: TestClient) -> None:
+    """RF-TIP-02 al pie de la letra: la columna es métrica solo si todos sus valores son números."""
+    contenido = _archivo("anexo_b1_utf8_coma.csv").replace(b"\n32,", b"\nN/A,")
+    puntaje = _vista(_importar(cliente, "anexo_b1.csv", contenido))["columnas"][0]
+    assert (puntaje["escalaInferida"], puntaje["identificador"]) == ("nominal", True)
+
+
+def test_mas_de_15_textos_distintos_se_marcan_como_identificador(cliente: TestClient) -> None:
+    filas = "\n".join(f"Estudiante {i:02d},{p}" for i, p in enumerate(PUNTAJE, 1))
+    vista = _vista(_importar(cliente, "estudiantes.csv", f"Estudiante,Puntaje\n{filas}\n".encode()))
+    assert [(c["nombre"], c["escalaInferida"], c["identificador"]) for c in vista["columnas"]] == [
+        ("Estudiante", "nominal", True),
+        ("Puntaje", "metrica", False),
+    ]
+
+
+# ─────────────────────────────── archivos dañados y rechazos ───────────────────────────────
+
+
+def test_un_csv_danado_se_rechaza_indicando_la_fila_donde_falla_la_lectura(
+    cliente: TestClient,
+) -> None:
+    """CU-02, E2: la comilla del caso 5 no se cierra nunca."""
+    respuesta = _importar(cliente, "anexo_b1.csv", _archivo("anexo_b1_danado_comillas.csv"))
+    (detalle,) = _detalles(respuesta)
+    assert respuesta.json()["codigo"] == "importacion"
+    assert (detalle["ubicacion"], detalle["fila"], detalle["tipo"]) == (
+        ["body", "archivo"],
+        5,
+        "archivo_danado",
+    )
+    assert "5" in detalle["mensaje"]
+
+
+def test_un_xlsx_danado_se_rechaza(cliente: TestClient) -> None:
+    (detalle,) = _detalles(_importar(cliente, "anexo_b1.xlsx", _archivo("anexo_b1_danado.xlsx")))
+    assert (detalle["ubicacion"], detalle["tipo"]) == (["body", "archivo"], "archivo_danado")
+
+
+def test_un_formato_no_admitido_se_rechaza_con_415(cliente: TestClient) -> None:
+    respuesta = _importar(cliente, "anexo_b1.txt", _archivo("anexo_b1_utf8_coma.csv"))
+    assert (respuesta.status_code, respuesta.json()["codigo"]) == (415, "formato_no_admitido")
+
+
+def test_un_archivo_sin_datos_no_crea_ningun_conjunto(cliente: TestClient) -> None:
+    """CU-02, E3."""
+    (detalle,) = _detalles(_importar(cliente, "vacio.csv", b"Puntaje,Facultad\n,\n\n"))
+    assert detalle["tipo"] == "sin_datos"
+
+
+# ─────────────────────────────── límites ───────────────────────────────
+
+
+def test_mas_filas_que_el_limite_se_rechazan_indicando_el_limite_y_las_filas() -> None:
+    """RF-IMP-08, con el límite configurado a 10 filas."""
+    with _cliente(CE_MAX_FILAS=10) as cliente:
+        (detalle,) = _detalles(
+            _importar(cliente, "anexo_b1.csv", _archivo("anexo_b1_utf8_coma.csv"))
+        )
+    assert detalle["tipo"] == "demasiadas_filas"
+    assert "24" in detalle["mensaje"] and "10" in detalle["mensaje"]
+
+
+def test_mas_columnas_que_el_limite_se_rechazan() -> None:
+    with _cliente(CE_MAX_COLUMNAS=1) as cliente:
+        (detalle,) = _detalles(
+            _importar(cliente, "anexo_b1.csv", _archivo("anexo_b1_utf8_coma.csv"))
+        )
+    assert detalle["tipo"] == "demasiadas_columnas"
+
+
+def _csv_de(tamano: int) -> bytes:
+    """Un CSV de al menos ``tamano`` bytes, con menos filas que el límite por defecto."""
+    linea = "62,Ciencia y Tecnología: Escuela de Ingeniería de Sistemas y Telemática\n".encode()
+    return b"Puntaje,Facultad\n" + linea * (tamano // len(linea) + 1)
+
+
+def test_un_archivo_mayor_que_el_limite_se_rechaza_sin_llegar_a_procesarse(
+    creados: list[str],
+) -> None:
+    """RF-IMP-08 y RNF-REN-04: el tamaño declarado basta para rechazarlo, antes de leerlo."""
+    with _cliente(CE_MAX_MB_ARCHIVO=1) as cliente:
+        respuesta = _importar(cliente, "grande.csv", _csv_de(int(1.5 * MIB)))
+    assert (respuesta.status_code, respuesta.json()["codigo"]) == (413, "archivo_demasiado_grande")
+    assert "1.5" in respuesta.json()["mensaje"] and "1 MB" in respuesta.json()["mensaje"]
+    assert "x-request-id" in respuesta.headers
+    assert not [ruta for ruta in creados if "ce-uda-importacion-" in ruta]
+
+
+def test_un_archivo_que_apenas_supera_el_limite_se_rechaza_con_su_tamano_exacto() -> None:
+    with _cliente(CE_MAX_MB_ARCHIVO=1) as cliente:
+        respuesta = _importar(cliente, "grande.csv", _csv_de(MIB + 10 * 1024))
+    assert respuesta.status_code == 413
+    assert "1.01 MB" in respuesta.json()["mensaje"]
+
+
+def _subida_por_trozos(ruta: str, trozos: int, max_mb: int) -> tuple[int, int, list[Message]]:
+    """Sube sin ``Content-Length`` a través del middleware, en trozos de 64 KB.
+
+    Devuelve cuántos trozos se han leído del cliente, cuántos bytes ha recibido la
+    aplicación y los mensajes de respuesta enviados.
+    """
+    trozo = bytes(64 * 1024)
+    leidos = 0
+    entregados = 0
+    enviados: list[Message] = []
+
+    async def receive() -> Message:
+        nonlocal leidos
+        leidos += 1
+        return {"type": "http.request", "body": trozo, "more_body": leidos < trozos}
+
+    async def send(mensaje: Message) -> None:
+        enviados.append(mensaje)
+
+    async def aplicacion(scope: Scope, receive: Receive, send: Send) -> None:
+        """Lee el cuerpo hasta el final o hasta la desconexión, y responde como FastAPI."""
+        nonlocal entregados
+        while True:
+            mensaje = await receive()
+            if mensaje["type"] == "http.disconnect":
+                estado = 400  # «There was an error parsing the body»
+                break
+            entregados += len(mensaje["body"])
+            if not mensaje["more_body"]:
+                estado = 200
+                break
+        await send({"type": "http.response.start", "status": estado, "headers": []})
+        await send({"type": "http.response.body", "body": b"{}"})
+
+    middleware = UploadSizeLimitMiddleware(
+        aplicacion, path="/api/v1/datasets/import", max_mb=max_mb
+    )
+    scope = {"type": "http", "method": "POST", "path": ruta, "headers": []}
+    asyncio.run(middleware(scope, receive, send))
+    return leidos, entregados, enviados
+
+
+def test_una_subida_sin_tamano_declarado_se_corta_al_pasar_el_limite() -> None:
+    """Sin ``Content-Length``, el cuerpo deja de leerse en cuanto supera el límite.
+
+    El límite del cuerpo es el del archivo más el margen del formulario; los 40 trozos
+    ocuparían 2.5 MB, pero del cliente no se lee ni uno más del que lo supera.
+    """
+    maximo = MIB + UPLOAD_FORM_ALLOWANCE
+    leidos, entregados, enviados = _subida_por_trozos(
+        "/api/v1/datasets/import", trozos=40, max_mb=1
+    )
+    assert leidos == maximo // (64 * 1024) + 1
+    assert entregados <= maximo
+    inicio, cuerpo = enviados
+    assert inicio["status"] == 413
+    error = json.loads(cuerpo["body"])
+    assert error["codigo"] == "archivo_demasiado_grande"
+    assert "1 MB" in error["mensaje"]
+
+
+def test_el_limite_de_subida_solo_se_aplica_a_la_importacion() -> None:
+    leidos, entregados, enviados = _subida_por_trozos("/api/v1/datasets", trozos=40, max_mb=1)
+    assert (leidos, entregados, enviados[0]["status"]) == (40, 40 * 64 * 1024, 200)
+
+
+def test_si_la_aplicacion_no_responde_tras_cortar_la_subida_responde_el_middleware() -> None:
+    """Y la aplicación sigue viendo una desconexión por mucho que vuelva a leer."""
+    enviados: list[Message] = []
+    despues: list[str] = []
+
+    async def receive() -> Message:
+        return {"type": "http.request", "body": bytes(64 * 1024), "more_body": True}
+
+    async def send(mensaje: Message) -> None:
+        enviados.append(mensaje)
+
+    async def aplicacion(scope: Scope, receive: Receive, send: Send) -> None:
+        while (await receive())["type"] != "http.disconnect":
+            pass
+        despues.append((await receive())["type"])
+
+    middleware = UploadSizeLimitMiddleware(aplicacion, path="/api/v1/datasets/import", max_mb=1)
+    scope = {"type": "http", "method": "POST", "path": "/api/v1/datasets/import", "headers": []}
+    asyncio.run(middleware(scope, receive, send))
+    assert despues == ["http.disconnect"]
+    assert [(m["type"], m.get("status")) for m in enviados] == [
+        ("http.response.start", 413),
+        ("http.response.body", None),
+    ]
+
+
+# ─────────────────────────────── temporales ───────────────────────────────
+
+
+@pytest.fixture
+def temporales(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """Directorio temporal del sistema durante la prueba, para ver qué queda en él."""
+    directorio = tmp_path / "temporales"
+    directorio.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(directorio))
+    return directorio
+
+
+def test_ningun_archivo_temporal_sobrevive_a_la_peticion(
+    temporales: Path, creados: list[str]
+) -> None:
+    """RNF-SEG-03: ni el directorio de la importación ni la copia de la subida, vaya bien o mal.
+
+    El archivo grande supera el megabyte a partir del cual Starlette guarda la subida en
+    disco, así que también se comprueba esa copia. Los tres libros fallan con openpyxl a
+    medio leer: al abrir el libro, al recorrer sus filas y en una fila que se rechaza
+    mientras la hoja sigue abierta. En Windows, un archivo abierto no se puede borrar.
+    """
+    with _cliente() as cliente:
+        casos = [
+            ("anexo_b1.csv", _archivo("anexo_b1_utf8_coma.csv"), 200),
+            ("anexo_b1.csv", _archivo("anexo_b1_danado_comillas.csv"), 422),
+            ("anexo_b1.xlsx", _archivo("anexo_b1_danado.xlsx"), 422),
+            ("rota_al_abrir.xlsx", _libro({"Hoja": _hoja_rota(1, dimension=False)}), 422),
+            ("rota_al_recorrer.xlsx", _libro({"Hoja": _hoja_rota(10)}), 422),
+            ("fila_de_mas.xlsx", _libro({"Hoja": _hoja([["Puntaje"], [62, "sobra"], [71]])}), 422),
+            ("grande.csv", _csv_de(2 * MIB), 200),
+        ]
+        for nombre, contenido, estado in casos:
+            respuesta = _importar(cliente, nombre, contenido)
+            assert respuesta.status_code == estado, (nombre, respuesta.text)
+            assert list(temporales.iterdir()) == [], nombre
+    importaciones = [ruta for ruta in creados if Path(ruta).name.startswith("ce-uda-importacion-")]
+    assert len(importaciones) == len(casos)
+    assert not any(Path(ruta).exists() for ruta in importaciones)
+
+
+# ─────────────────────────────── XLSX ───────────────────────────────
+
+
+@dataclass(frozen=True)
+class Formula:
+    expresion: str
+    guardado: object | None
+
+
+@dataclass(frozen=True)
+class Error:
+    codigo: str
+
+
+def _celda(referencia: str, valor: object) -> str:
+    if valor is None:
+        return ""
+    if isinstance(valor, Formula):
+        if valor.guardado is None:
+            return f'<c r="{referencia}"><f>{valor.expresion}</f></c>'
+        tipo = ' t="str"' if isinstance(valor.guardado, str) else ""
+        return f'<c r="{referencia}"{tipo}><f>{valor.expresion}</f><v>{valor.guardado}</v></c>'
+    if isinstance(valor, Error):
+        return f'<c r="{referencia}" t="e"><v>{valor.codigo}</v></c>'
+    if isinstance(valor, bool):
+        return f'<c r="{referencia}" t="b"><v>{int(valor)}</v></c>'
+    if isinstance(valor, int | float):
+        return f'<c r="{referencia}"><v>{valor}</v></c>'
+    return f'<c r="{referencia}" t="inlineStr"><is><t>{valor}</t></is></c>'
+
+
+def _hoja(
+    filas: Sequence[Sequence[object]], prologo: str = "", dimension: bool | str = True
+) -> str:
+    """El XML de una hoja. Con ``dimension``, declara su rango al principio, como Excel.
+
+    ``dimension`` puede ser también un rango escrito a mano, aunque no sea el real.
+    """
+    xml_filas = "".join(
+        f'<row r="{i}">'
+        + "".join(_celda(f"{chr(65 + j)}{i}", v) for j, v in enumerate(fila))
+        + "</row>"
+        for i, fila in enumerate(filas, 1)
+    )
+    if dimension is True:
+        dimension = f"A1:{chr(64 + max(len(fila) for fila in filas))}{len(filas)}"
+    rango = f'<dimension ref="{dimension}"/>' if dimension else ""
+    return (
+        f'<?xml version="1.0" encoding="UTF-8"?>{prologo}'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        f"{rango}<sheetData>{xml_filas}</sheetData></worksheet>"
+    )
+
+
+def _hoja_rota(filas_correctas: int, *, dimension: bool = True) -> str:
+    """Una hoja cuyo XML se rompe tras ``filas_correctas`` filas de datos bien formadas.
+
+    Con el rango declarado, openpyxl descubre el error al recorrer las filas; sin él, al
+    abrir el libro, porque entonces analiza la hoja entera para saber su tamaño.
+    """
+    datos: list[list[object]] = [[62] for _ in range(filas_correctas)]
+    filas: list[list[object]] = [["Puntaje"], *datos, ["ROTO"]]
+    return _hoja(filas, dimension=dimension).replace("<t>ROTO</t>", "<t>ROTO")
+
+
+def _libro(hojas: dict[str, str], extra: dict[str, bytes] | None = None) -> bytes:
+    """Un XLSX mínimo, con las hojas dadas en XML."""
+    relaciones = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    tipos = "".join(
+        f'<Override PartName="/xl/worksheets/sheet{i}.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        for i in range(1, len(hojas) + 1)
+    )
+    salida = io.BytesIO()
+    with zipfile.ZipFile(salida, "w", zipfile.ZIP_DEFLATED) as libro:
+        libro.writestr(
+            "[Content_Types].xml",
+            '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            '<Default Extension="xml" ContentType="application/xml"/>'
+            '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+            f"{tipos}</Types>",
+        )
+        libro.writestr(
+            "_rels/.rels",
+            '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            f'<Relationship Id="rId1" Type="{relaciones}/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+        )
+        libro.writestr(
+            "xl/workbook.xml",
+            f'<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="{relaciones}"><sheets>'
+            + "".join(
+                f'<sheet name="{nombre}" sheetId="{i}" r:id="rId{i}"/>'
+                for i, nombre in enumerate(hojas, 1)
+            )
+            + "</sheets></workbook>",
+        )
+        libro.writestr(
+            "xl/_rels/workbook.xml.rels",
+            '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            + "".join(
+                f'<Relationship Id="rId{i}" Type="{relaciones}/worksheet" Target="worksheets/sheet{i}.xml"/>'
+                for i in range(1, len(hojas) + 1)
+            )
+            + "</Relationships>",
+        )
+        for i, xml in enumerate(hojas.values(), 1):
+            libro.writestr(f"xl/worksheets/sheet{i}.xml", xml)
+        for nombre, contenido in (extra or {}).items():
+            libro.writestr(nombre, contenido)
+    return salida.getvalue()
+
+
+def test_de_un_xlsx_solo_se_leen_los_valores_guardados_sin_ejecutar_formulas(
+    cliente: TestClient,
+) -> None:
+    """RF-IMP-10: una fórmula aporta el valor que guardó la hoja de cálculo, nunca se evalúa.
+
+    La de «Consulta» llamaría a un servicio externo si se ejecutara; la de «Pendiente» no
+    tiene valor guardado, así que es una celda vacía. Un error de la hoja no es un valor
+    (RF-IMP-09) y un valor lógico es una categoría.
+    """
+    filas: list[list[object]] = [
+        ["Puntaje", "Facultad", "Doble", "Consulta", "Cociente", "Aprobado", "Pendiente"],
+        [
+            62,
+            "Administración",
+            Formula("A2*2", 124),
+            Formula('WEBSERVICE("http://ejemplo.invalid")', "sin conexión"),
+            Error("#DIV/0!"),
+            True,
+            Formula("A2+1", None),
+        ],
+        [
+            71,
+            "Filosofía",
+            Formula("A3*2", 142),
+            Formula('WEBSERVICE("http://ejemplo.invalid")', "sin conexión"),
+            35.5,
+            False,
+            72,
+        ],
+        [
+            68,
+            "Ciencia y Tecnología",
+            Formula("A4*2", 136),
+            Formula('WEBSERVICE("http://ejemplo.invalid")', "sin conexión"),
+            34,
+            True,
+            69,
+        ],
+    ]
+    vista = _vista(_importar(cliente, "anexo_b1.xlsx", _libro({"Anexo B.1": _hoja(filas)})))
+    assert (vista["formato"], vista["codificacion"], vista["delimitador"]) == ("xlsx", None, None)
+    assert (vista["hojas"], vista["hoja"], vista["nFilas"]) == (["Anexo B.1"], "Anexo B.1", 3)
+    assert vista["filas"] == [
+        [62, "Administración", 124, "sin conexión", None, "VERDADERO", None],
+        [71, "Filosofía", 142, "sin conexión", 35.5, "FALSO", 72],
+        [68, "Ciencia y Tecnología", 136, "sin conexión", 34, "VERDADERO", 69],
+    ]
+    por_nombre = {c["nombre"]: c for c in vista["columnas"]}
+    assert por_nombre["Doble"]["escalaInferida"] == "metrica"
+    assert (
+        por_nombre["Cociente"]["escalaInferida"],
+        por_nombre["Cociente"]["nNoInterpretable"],
+    ) == ("metrica", 1)
+    assert (por_nombre["Pendiente"]["nOmitido"], por_nombre["Aprobado"]["escalaInferida"]) == (
+        1,
+        "nominal",
+    )
+
+
+def test_un_libro_con_varias_hojas_pide_elegir_una(cliente: TestClient) -> None:
+    """RF-IMP-06 y CU-02, 3a."""
+    hojas = {
+        "Anexo B.1": _hoja([["Puntaje"], *[[p] for p in PUNTAJE]]),
+        "Notas": _hoja([["Facultad"], *[[f] for f in FACULTAD]]),
+    }
+    libro = _libro(hojas)
+    vista = _vista(_importar(cliente, "libro.xlsx", libro))
+    assert (vista["hojas"], vista["hoja"], vista["columnas"], vista["filas"]) == (
+        ["Anexo B.1", "Notas"],
+        None,
+        [],
+        [],
+    )
+    (pendiente,) = vista["confirmacionesPendientes"]
+    assert (pendiente["tipo"], pendiente["opciones"]) == ("hoja_sin_elegir", ["Anexo B.1", "Notas"])
+
+    notas = _vista(_importar(cliente, "libro.xlsx", libro, hoja="Notas"))
+    assert (notas["hoja"], notas["nFilas"], notas["columnas"][0]["nombre"]) == (
+        "Notas",
+        24,
+        "Facultad",
+    )
+
+    (detalle,) = _detalles(_importar(cliente, "libro.xlsx", libro, confirmar="true"))
+    assert (detalle["ubicacion"], detalle["tipo"]) == (["body", "hoja"], "hoja_sin_elegir")
+
+    (detalle,) = _detalles(_importar(cliente, "libro.xlsx", libro, hoja="Resumen"))
+    assert (detalle["ubicacion"], detalle["tipo"]) == (["body", "hoja"], "hoja_inexistente")
+
+
+@pytest.mark.parametrize(
+    ("dimension", "fila"), [(True, 1), (False, None)], ids=["con_rango_como_excel", "sin_rango"]
+)
+def test_una_bomba_de_entidades_xml_se_rechaza_sin_expandirse(
+    cliente: TestClient, dimension: bool, fila: int | None
+) -> None:
+    """El «billion laughs»: diez niveles de entidades que multiplican por diez cada uno.
+
+    Con el rango declarado al principio de la hoja, como lo escribe Excel, openpyxl no
+    analiza la hoja hasta recorrer sus filas, y el rechazo indica la fila. Sin él, la
+    analiza entera al abrir el libro. Son dos caminos distintos hasta el mismo rechazo.
+    """
+    entidades = '<!ENTITY r0 "risa">' + "".join(
+        f'<!ENTITY r{i} "{"".join(f"&r{i - 1};" for _ in range(10))}">' for i in range(1, 10)
+    )
+    hoja = _hoja(
+        [["Texto"], ["&r9;"]], prologo=f"<!DOCTYPE worksheet [{entidades}]>", dimension=dimension
+    )
+    (detalle,) = _detalles(_importar(cliente, "bomba.xlsx", _libro({"Hoja": hoja})))
+    assert (detalle["tipo"], detalle["fila"]) == ("archivo_danado", fila)
+
+
+def test_una_hoja_que_se_rompe_a_medio_leer_se_rechaza_indicando_la_fila(
+    cliente: TestClient,
+) -> None:
+    """CU-02, E2, en un libro: las 2000 filas anteriores se leen y la 2001 no."""
+    (detalle,) = _detalles(_importar(cliente, "rota.xlsx", _libro({"Hoja": _hoja_rota(2000)})))
+    assert (detalle["tipo"], detalle["fila"]) == ("archivo_danado", 2001)
+
+
+def test_un_rango_declarado_erroneo_no_recorta_los_datos(cliente: TestClient) -> None:
+    """Hay exportadores que declaran el rango «A1» sea cual sea el tamaño de la hoja.
+
+    openpyxl, en modo de solo lectura, se fía del rango: sin corregirlo, del Anexo B.1 se
+    importaría una sola celda.
+    """
+    filas: list[list[object]] = [["Puntaje", "Facultad"], *PRIMERAS_20]
+    vista = _vista(
+        _importar(cliente, "anexo_b1.xlsx", _libro({"Hoja": _hoja(filas, dimension="A1")}))
+    )
+    assert (vista["nFilas"], [c["nombre"] for c in vista["columnas"]]) == (
+        20,
+        ["Puntaje", "Facultad"],
+    )
+    assert vista["filas"] == PRIMERAS_20
+
+
+def test_un_libro_que_se_descomprime_en_exceso_se_rechaza_antes_de_abrirlo() -> None:
+    """Una bomba de descompresión: pocos kilobytes que ocuparían 25 MB."""
+    libro = _libro({"Hoja": _hoja([["Puntaje"], [62]])}, extra={"xl/relleno.bin": bytes(25 * MIB)})
+    assert len(libro) < MIB
+    with _cliente(CE_MAX_MB_ARCHIVO=1) as cliente:
+        (detalle,) = _detalles(_importar(cliente, "bomba.xlsx", libro))
+    assert detalle["tipo"] == "contenido_demasiado_grande"

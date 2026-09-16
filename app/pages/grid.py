@@ -1,0 +1,999 @@
+"""Rejilla de datos de la zona B: sus rutas y lo que pintan (E-18, RF-DAT-01 a RF-DAT-09).
+
+**El servidor decide y la rejilla muestra.** Cada edición llega a una ruta de
+``/fragmentos/rejilla``: el servicio de la rejilla (:mod:`app.services.grid`) la aplica sobre el
+contenido del conjunto de la sesión, el repositorio lo guarda, y la respuesta es el HTML que
+cambia. La rejilla no valida nada por su cuenta. Una escala, un nombre repetido o una celda
+incompatible los decide el servidor, con las reglas y los mensajes de la interfaz de
+programación.
+
+**El conjunto de la rejilla** es el último que ha modificado la sesión. Cada edición se guarda
+en el acto y con el mismo identificador (:meth:`DatasetRepository.replace`), así que una
+recarga accidental no pierde nada (RF-DAT-09), y lo que se ve es lo que devuelve
+``GET /api/v1/datasets/{id}``. Estas rutas no calculan ni forman parte de la Tabla 14. Hacen
+lo que haría un cliente de la interfaz con ``POST`` y ``PATCH``, pero sin volver a crear el
+conjunto en cada edición, lo que borraría sus análisis.
+
+**Versión.** La rejilla envía con cada petición la versión del contenido que muestra. Si ya no
+es la guardada, porque otra pestaña de la misma sesión se ha adelantado, la edición no se
+aplica: la respuesta es un 409 con el contenido actual.
+
+**Acciones destructivas** (RNF-USA-03). Eliminar una fila o una columna con datos, pegar sobre
+celdas con datos, cargar un ejemplo sobre datos y vaciar la rejilla piden confirmación
+explícita. La primera respuesta es un panel que dice qué se pierde, y solo su botón confirma.
+Si no hay datos que perder, la acción se aplica directamente.
+
+**Respuestas.** Una celda cambia con sustituciones fuera de banda (``hx-swap-oob``) de las
+celdas y cabeceras que cambian. Si cambia la forma de la rejilla, o tras pegar, insertar o
+eliminar, vuelve la rejilla entera. Los mensajes van a una región de estado que nunca se
+sustituye, para que los lectores de pantalla los anuncien.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass, replace
+from typing import Annotated, Any, Final, Literal
+
+from fastapi import APIRouter, Form, Query, Request, Response
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pymongo.errors import ConnectionFailure
+
+from app.api.dependencies import Owner, account_owner, database_of, now, request_id_of, settings_of
+from app.config import Settings
+from app.errors import ApiError
+from app.logging_config import exception_summary, get_logger
+from app.pages.templating import t, templates
+from app.repositories.datasets import DatasetRepository, StoredDataset
+from app.repositories.documents import DatasetDocument
+from app.resources import text
+from app.schemas.common import MeasurementScale
+from app.schemas.datasets import DataOrigin, VariableUpdate, VariableUpdateResult
+from app.services import grid as edits
+from app.services.datasets import expiry
+from app.services.grid import EXAMPLES, GridContent, GridLimits
+from app.services.grid_view import CellView, ColumnView, GridView, grid_view
+from app.sessions import SESSION_COOKIE, cookie_options, is_valid_token, owner_id
+from core.catalog import measure_info
+
+__all__ = ["DATA_CHANGED", "ScreenGrid", "existing_owner", "router", "work_screen_grid"]
+
+_logger = get_logger(__name__)
+
+router = APIRouter(prefix="/fragmentos/rejilla", include_in_schema=False)
+
+CELL_MAX_LENGTH: Final = 32_767
+"""Lo que cabe en una celda de una hoja de cálculo: más no puede venir de pegar una."""
+
+DATA_CHANGED: Final = "datos-cambiados"
+"""El evento con el que la rejilla avisa de que ha guardado un cambio en los datos (E-19).
+
+Lo escucha la zona D, que vuelve a pintar las variables con lo que tenga elegido.
+"""
+
+_VERSION_PATTERN: Final = r"^([0-9a-f]{24}([0-9a-f]{24})?)?$"
+_SHOWN_VALUES: Final = 8
+"""Valores de una fila que nombra la confirmación antes de abreviar."""
+
+
+# ─────────────────────────────── formularios ───────────────────────────────
+
+
+class _Form(BaseModel):
+    # HTMX envía también el estado de la rejilla y la celda activa, que no todas las rutas usan.
+    model_config = ConfigDict(extra="ignore")
+
+
+class GridState(_Form):
+    """Lo que la rejilla envía siempre: la versión del contenido que muestra y su página."""
+
+    version: str = Field(default="", pattern=_VERSION_PATTERN)
+    page: int = Field(default=1, alias="pagina", ge=1)
+
+
+class CellForm(GridState):
+    row: int = Field(alias="fila", ge=1)
+    column: int = Field(alias="columna", ge=1)
+    value: str = Field(default="", alias="valor", max_length=CELL_MAX_LENGTH)
+
+
+class PasteForm(GridState):
+    row: int = Field(default=1, alias="fila", ge=1)
+    column: int = Field(alias="columna", ge=1)
+    target: Literal["datos", "nombres"] = Field(default="datos", alias="destino")
+    text: str = Field(alias="texto")
+    confirmed: bool = Field(default=False, alias="confirmado")
+
+
+class NameForm(GridState):
+    column: int = Field(alias="columna", ge=1)
+    name: str = Field(default="", alias="nombre", max_length=CELL_MAX_LENGTH)
+
+
+class ScaleForm(GridState):
+    column: int = Field(alias="columna", ge=1)
+    scale: MeasurementScale = Field(alias="escala")
+    categories: list[str] = Field(default_factory=list, alias="categoria")
+
+
+class OrderForm(_Form):
+    column: int = Field(alias="columna", ge=1)
+    categories: list[str] = Field(default_factory=list, alias="categoria")
+    move: int = Field(alias="mover", ge=0)
+    offset: int = Field(alias="desplazamiento", ge=-1, le=1)
+
+
+class RowForm(GridState):
+    row: int = Field(alias="fila", ge=1)
+    confirmed: bool = Field(default=False, alias="confirmado")
+
+
+class ColumnForm(GridState):
+    column: int = Field(alias="columna", ge=1)
+    confirmed: bool = Field(default=False, alias="confirmado")
+
+
+class ExampleForm(GridState):
+    example: str = Field(alias="ejemplo")
+    confirmed: bool = Field(default=False, alias="confirmado")
+
+    @field_validator("example")
+    @classmethod
+    def _known(cls, example: str) -> str:
+        if example not in EXAMPLES:
+            raise ValueError("no es un ejemplo de la rejilla")
+        return example
+
+
+class ClearForm(GridState):
+    confirmed: bool = Field(default=False, alias="confirmado")
+
+
+class IdentifierForm(GridState):
+    column: int = Field(alias="columna", ge=1)
+
+
+# ─────────────────────────────── la rejilla guardada ───────────────────────────────
+
+
+class _StaleGridError(Exception):
+    """El conjunto ha cambiado desde que la rejilla lo mostró."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Grid:
+    """La rejilla de una sesión, tal como está guardada."""
+
+    repository: DatasetRepository
+    owner: str
+    stored: StoredDataset | None
+
+    @property
+    def content(self) -> GridContent:
+        return GridContent.of(self.stored)
+
+    @property
+    def version(self) -> str:
+        return _version(self.stored)
+
+
+def _version(stored: StoredDataset | None) -> str:
+    """Identificador y generación del contenido: cambia con cada edición guardada."""
+    if stored is None:
+        return ""
+    generation = stored.document.generation
+    return f"{stored.id}{'' if generation is None else generation}"
+
+
+def _limits(settings: Settings) -> GridLimits:
+    return GridLimits(max_rows=settings.max_rows, max_columns=settings.max_columns)
+
+
+async def _open(request: Request, owner: str) -> _Grid:
+    repository = DatasetRepository(await database_of(request))
+    return _Grid(repository, owner, await repository.latest(owner, now=now()))
+
+
+async def _save(
+    request: Request, grid: _Grid, content: GridContent, *, name: str | None = None
+) -> StoredDataset | None:
+    """Guarda el contenido como el conjunto de la rejilla y dice cómo queda.
+
+    Sin columnas no queda conjunto: el que hubiera se elimina, con sus análisis.
+
+    Raises:
+        _StaleGridError: si otra escritura se ha adelantado.
+    """
+    if grid.stored is not None and content == grid.content:
+        return grid.stored
+    _mark_changed(request)
+    moment = now()
+    expires = expiry(grid.owner, moment, settings_of(request))
+    if grid.stored is None:
+        if not content.columns:
+            return None
+        document = DatasetDocument.model_validate(
+            {
+                "nombre": name or t("rejilla_nombre_conjunto"),
+                "origen": DataOrigin.MANUAL,
+                "propietario": grid.owner,
+                "columnas": [column.to_mongo() for column in content.columns],
+                "nFilas": content.row_count,
+                "nBloques": 0,
+                "creadoEn": moment,
+                "modificadoEn": moment,
+                "expiraEn": expires,
+            }
+        )
+        dataset_id = await grid.repository.create(document, content.rows)
+        return await grid.repository.get(str(dataset_id), grid.owner, now=moment)
+    if not content.columns:
+        await _delete(request, grid)
+        return None
+    updated = await grid.repository.replace(
+        grid.stored.id,
+        grid.owner,
+        columns=content.columns,
+        rows=content.rows,
+        expected_generation=grid.stored.document.generation,
+        modified_at=moment,
+        expires_at=expires,
+    )
+    if updated is None:
+        raise _StaleGridError
+    return StoredDataset(id=grid.stored.id, document=updated, rows=content.rows)
+
+
+def _mark_changed(request: Request) -> None:
+    """Anota que la petición cambia los datos: su respuesta lo avisa con :data:`DATA_CHANGED`."""
+    request.state.data_changed = True
+
+
+async def _delete(request: Request, grid: _Grid) -> None:
+    if grid.stored is not None:
+        _mark_changed(request)
+        await grid.repository.delete(str(grid.stored.id), grid.owner)
+
+
+async def _replace_with_example(request: Request, grid: _Grid, key: str) -> StoredDataset | None:
+    """El conjunto de ejemplo sustituye al de la rejilla, que se elimina (RF-DAT-08)."""
+    name, content = edits.example_content(key)
+    await _delete(request, grid)
+    return await _save(request, replace(grid, stored=None), content, name=name)
+
+
+# ─────────────────────────────── lo que se pinta ───────────────────────────────
+
+
+def _scales() -> tuple[tuple[str, str], ...]:
+    return tuple((scale.value, t(f"escala_{scale.value}")) for scale in MeasurementScale)
+
+
+def _examples() -> tuple[dict[str, str], ...]:
+    return tuple({"clave": key, "nombre": t(f"rejilla_ejemplo_{key}")} for key in EXAMPLES)
+
+
+def _grid_context(
+    stored: StoredDataset | None, view: GridView, *, invalid_names: dict[int, str] | None = None
+) -> dict[str, Any]:
+    """Lo que pintan las plantillas de la rejilla.
+
+    Un nombre rechazado se deja escrito en su campo, señalado, para corregirlo; la columna
+    sigue llamándose como está guardada, y así la nombran sus celdas y su desplegable.
+    """
+    return {
+        "rejilla": view,
+        "columnas": view.columns,
+        "nombres_propuestos": dict(invalid_names or {}),
+        "escalas": _scales(),
+        "version": _version(stored),
+        "conjunto": "" if stored is None else str(stored.id),
+        "resumen": t("rejilla_resumen", filas=view.data_rows, variables=view.variables),
+        "pagina_texto": t(
+            "rejilla_pagina_de",
+            pagina=view.page,
+            paginas=view.page_count,
+            primera=view.first_row,
+            ultima=view.last_row,
+        ),
+        "pagina_anterior": view.page - 1 if view.page > 1 else None,
+        "pagina_siguiente": view.page + 1 if view.page < view.page_count else None,
+    }
+
+
+@dataclass(frozen=True, slots=True)
+class _Message:
+    text: str = ""
+    error: bool = False
+
+
+_NO_MESSAGE: Final = _Message()
+
+
+@dataclass(frozen=True, slots=True)
+class _Panel:
+    """Un panel que pide confirmar una acción destructiva (RNF-USA-03)."""
+
+    text: str
+    action: str
+    confirm: str
+    fields: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _OrderPanel:
+    """El panel que pide el orden de las categorías de una variable ordinal (RF-TIP-03)."""
+
+    column: int
+    name: str
+    categories: tuple[str, ...]
+    focus: tuple[int, Literal["subir", "bajar"]] | None = None
+    """El botón que conserva el foco tras mover una categoría: el de la categoría movida."""
+
+
+def _respond(
+    request: Request,
+    context: dict[str, Any],
+    *,
+    session: Response | None = None,
+    status: int = 200,
+    headers: dict[str, str] | None = None,
+) -> HTMLResponse:
+    response = templates.TemplateResponse(
+        request, "fragmentos/rejilla_respuesta.html", context, status_code=status, headers=headers
+    )
+    if getattr(request.state, "data_changed", False):
+        response.headers["HX-Trigger"] = DATA_CHANGED
+    # Una respuesta devuelta tal cual no recoge la cookie de sesión que fija la dependencia.
+    if session is not None and status < 400:
+        for cookie in session.headers.getlist("set-cookie"):
+            response.headers.append("set-cookie", cookie)
+    return response
+
+
+def _base(message: _Message) -> dict[str, Any]:
+    return {
+        "completa": False,
+        "estado": False,
+        "celdas": (),
+        "cabeceras": (),
+        "titulo": False,
+        "panel": None,
+        "orden": None,
+        "vaciar_panel": False,
+        "panel_principal": False,
+        "mensaje": message.text,
+        "mensaje_error": message.error,
+        "con_mensaje": True,
+    }
+
+
+def _full(
+    request: Request,
+    stored: StoredDataset | None,
+    *,
+    page: int,
+    message: _Message = _NO_MESSAGE,
+    session: Response | None = None,
+    status: int = 200,
+    retarget: bool = False,
+) -> HTMLResponse:
+    """La rejilla entera, con su mensaje y sin panel."""
+    view = grid_view(GridContent.of(stored), page=page)
+    context = {
+        **_base(message),
+        **_grid_context(stored, view),
+        "completa": True,
+        "vaciar_panel": True,
+    }
+    headers = {"HX-Retarget": "#rejilla", "HX-Reswap": "outerHTML"} if retarget else None
+    return _respond(request, context, session=session, status=status, headers=headers)
+
+
+def _panel(
+    request: Request,
+    panel: _Panel | _OrderPanel,
+    *,
+    session: Response | None = None,
+    status: int = 200,
+) -> HTMLResponse:
+    """Un panel en lugar de la acción, sin cambiar nada todavía."""
+    context = {
+        **_base(_Message()),
+        "con_mensaje": False,
+        "panel": panel if isinstance(panel, _Panel) else None,
+        "orden": panel if isinstance(panel, _OrderPanel) else None,
+    }
+    headers = {"HX-Retarget": "#rejilla-panel", "HX-Reswap": "outerHTML"}
+    return _respond(request, context, session=session, status=status, headers=headers)
+
+
+def _message(request: Request, message: _Message, *, status: int) -> HTMLResponse:
+    return _respond(request, _base(message), status=status)
+
+
+def _changes(
+    request: Request,
+    before: GridContent,
+    stored: StoredDataset | None,
+    *,
+    page: int,
+    edited: tuple[int, int] | None,
+    message: _Message = _NO_MESSAGE,
+    session: Response | None = None,
+    invalid_names: dict[int, str] | None = None,
+    status: int = 200,
+    close_panel: bool = False,
+) -> HTMLResponse:
+    """Solo lo que cambia: las celdas y las cabeceras, fuera de banda.
+
+    Si cambia la forma de la rejilla, que gana una fila, una columna o una página, vuelve
+    entera, en lugar de la rejilla que se está mostrando.
+    """
+    old = grid_view(before, page=page)
+    new = grid_view(GridContent.of(stored), page=page)
+    shape = (len(old.rows), len(old.columns), old.page, old.page_count)
+    if shape != (len(new.rows), len(new.columns), new.page, new.page_count):
+        return _full(request, stored, page=page, message=message, session=session, retarget=True)
+    context = _grid_context(stored, new, invalid_names=invalid_names)
+    cells: list[CellView] = [
+        cell
+        for old_row, new_row in zip(old.rows, new.rows, strict=True)
+        for old_cell, cell in zip(old_row.cells, new_row.cells, strict=True)
+        if cell != old_cell or (cell.row, cell.column) == edited
+    ]
+    headers: list[ColumnView] = [
+        column
+        for old_column, column in zip(old.columns, context["columnas"], strict=True)
+        if column != old_column or (invalid_names and column.position in invalid_names)
+    ]
+    return _respond(
+        request,
+        {
+            **_base(message),
+            **context,
+            "estado": True,
+            "celdas": tuple(cells),
+            "cabeceras": tuple(headers),
+            "titulo": (old.data_rows, old.variables) != (new.data_rows, new.variables),
+            "vaciar_panel": close_panel,
+        },
+        session=session,
+        status=status,
+    )
+
+
+def _error_text(error: ApiError) -> str:
+    return error.details[0].message if error.details else error.message
+
+
+def _unavailable(request: Request, error: ConnectionFailure) -> HTMLResponse:
+    _logger.error(
+        "base_de_datos_no_disponible", request_id=request_id_of(request), **exception_summary(error)
+    )
+    return _message(
+        request, _Message(text("errores", "base_de_datos_no_disponible"), error=True), status=503
+    )
+
+
+async def _edit(
+    request: Request,
+    owner: str,
+    state: GridState,
+    action: Callable[[_Grid], Awaitable[HTMLResponse]],
+) -> HTMLResponse:
+    """Abre la rejilla de la sesión, comprueba la versión y aplica la acción.
+
+    Una versión que no es la guardada responde 409 con el contenido actual; un rechazo de
+    los datos, 422 con su mensaje; y una base de datos que no responde, 503.
+    """
+    try:
+        grid = await _open(request, owner)
+        if state.version != grid.version:
+            return _stale(request, grid.stored, page=state.page)
+        try:
+            return await action(grid)
+        except _StaleGridError:
+            return _stale(request, (await _open(request, owner)).stored, page=state.page)
+        except ApiError as error:
+            return _message(
+                request, _Message(_error_text(error), error=True), status=error.status_code
+            )
+    except ConnectionFailure as error:
+        return _unavailable(request, error)
+
+
+def _stale(request: Request, stored: StoredDataset | None, *, page: int) -> HTMLResponse:
+    return _full(
+        request,
+        stored,
+        page=page,
+        message=_Message(t("rejilla_desactualizada"), error=True),
+        status=409,
+        retarget=True,
+    )
+
+
+# ─────────────────────────────── la zona B en la pantalla ───────────────────────────────
+
+
+@dataclass(frozen=True, slots=True)
+class ScreenGrid:
+    """Lo que la pantalla de trabajo necesita de la zona B."""
+
+    context: dict[str, Any]
+    token: str | None
+    settings: Settings
+    stored: StoredDataset | None = None
+    """El conjunto de la sesión, que la zona D usa sin volver a leerlo."""
+
+    available: bool = True
+    """Si la base de datos ha respondido."""
+
+    def renew_session(self, response: Response) -> None:
+        """Renueva la cookie de una sesión que ya existía; mirar no crea ninguna."""
+        if self.token is not None:
+            response.set_cookie(SESSION_COOKIE, self.token, **cookie_options(self.settings))
+
+
+async def work_screen_grid(request: Request) -> ScreenGrid:
+    """La zona B de la pantalla: la rejilla del conjunto de quien pide, o la vacía (RF-DAT-09).
+
+    Sin sesión ni cuenta no hay nada que leer, así que no se consulta la base de datos. Con
+    una y la base caída, no se pinta una rejilla vacía, que invitaría a empezar de nuevo.
+    """
+    settings = settings_of(request)
+    token = request.cookies.get(SESSION_COOKIE)
+    session = token if is_valid_token(token) else None
+    owner = existing_owner(request)
+    stored: StoredDataset | None = None
+    if owner is not None:
+        try:
+            repository = DatasetRepository(await database_of(request))
+            stored = await repository.latest(owner, now=now())
+        except ConnectionFailure as error:
+            _logger.error(
+                "base_de_datos_no_disponible",
+                request_id=request_id_of(request),
+                **exception_summary(error),
+            )
+            return ScreenGrid({"rejilla_disponible": False}, None, settings, available=False)
+    view = grid_view(GridContent.of(stored))
+    context = {
+        "rejilla_disponible": True,
+        "ejemplos": _examples(),
+        **_grid_context(stored, view),
+    }
+    return ScreenGrid(context, session, settings, stored=stored)
+
+
+def existing_owner(request: Request) -> str | None:
+    """El propietario de la sesión que ya tiene la petición, sin crear ninguna.
+
+    Con una cuenta iniciada, el propietario es el usuario (E-25).
+    """
+    account = account_owner(request)
+    if account is not None:
+        return account
+    token = request.cookies.get(SESSION_COOKIE)
+    if not is_valid_token(token):
+        return None
+    assert token is not None
+    return owner_id(token, settings_of(request).session_secret)
+
+
+# ─────────────────────────────── rutas ───────────────────────────────
+
+
+@router.get("", response_class=HTMLResponse)
+async def grid_page(request: Request, pagina: Annotated[int, Query(ge=1)] = 1) -> HTMLResponse:
+    """Una página de la rejilla. Leer no crea ni renueva la sesión."""
+    owner = existing_owner(request)
+    try:
+        grid = None if owner is None else await _open(request, owner)
+    except ConnectionFailure as error:
+        return _unavailable(request, error)
+    return _full(request, None if grid is None else grid.stored, page=pagina)
+
+
+@router.get("/panel", response_class=HTMLResponse)
+async def close_panel(
+    request: Request,
+    columna: Annotated[int | None, Query(ge=1)] = None,
+    pagina: Annotated[int, Query(ge=1)] = 1,
+) -> HTMLResponse:
+    """Cierra el panel. Si pedía el orden de una columna, vuelve a pintar su cabecera tal como está."""
+    context = {**_base(_Message()), "con_mensaje": False, "panel_principal": True}
+    owner = existing_owner(request)
+    if columna is not None and owner is not None:
+        try:
+            grid = await _open(request, owner)
+        except ConnectionFailure as error:
+            return _unavailable(request, error)
+        view = grid_view(grid.content, page=pagina)
+        grid_context = _grid_context(grid.stored, view)
+        context |= {
+            **grid_context,
+            "cabeceras": tuple(c for c in grid_context["columnas"] if c.position == columna),
+        }
+    return _respond(request, context)
+
+
+@router.post("/celda", response_class=HTMLResponse)
+async def edit_cell(
+    request: Request, response: Response, form: Annotated[CellForm, Form()], owner: Owner
+) -> HTMLResponse:
+    """Escribe una celda (RF-DAT-02, RF-DAT-05 a RF-DAT-07)."""
+
+    async def action(grid: _Grid) -> HTMLResponse:
+        content = edits.set_cell(
+            grid.content,
+            form.row - 1,
+            form.column - 1,
+            form.value,
+            limits=_limits(settings_of(request)),
+        )
+        stored = await _save(request, grid, content)
+        return _changes(
+            request,
+            grid.content,
+            stored,
+            page=form.page,
+            edited=(form.row, form.column),
+            session=response,
+        )
+
+    return await _edit(request, owner, form, action)
+
+
+@router.post("/pegado", response_class=HTMLResponse)
+async def paste_block(
+    request: Request, response: Response, form: Annotated[PasteForm, Form()], owner: Owner
+) -> HTMLResponse:
+    """Pega un bloque copiado de una hoja de cálculo (RF-DAT-04)."""
+
+    async def action(grid: _Grid) -> HTMLResponse:
+        names = form.target == "nombres"
+        pasted = edits.paste(
+            grid.content,
+            0 if names else form.row - 1,
+            form.column - 1,
+            form.text,
+            names=names,
+            limits=_limits(settings_of(request)),
+        )
+        if pasted.overwritten and not form.confirmed:
+            return _panel(
+                request,
+                _Panel(
+                    text=t("rejilla_confirmar_pegado", celdas=pasted.overwritten),
+                    action="/fragmentos/rejilla/pegado",
+                    confirm=t("rejilla_sustituir"),
+                    fields=(
+                        ("fila", str(form.row)),
+                        ("columna", str(form.column)),
+                        ("destino", form.target),
+                        ("texto", form.text),
+                    ),
+                ),
+                session=response,
+            )
+        stored = await _save(request, grid, pasted.content)
+        data_rows = pasted.rows - 1 if names else pasted.rows
+        message = _Message(t("rejilla_pegado", filas=data_rows, columnas=pasted.columns))
+        return _full(request, stored, page=form.page, message=message, session=response)
+
+    return await _edit(request, owner, form, action)
+
+
+@router.post("/nombre", response_class=HTMLResponse)
+async def rename(
+    request: Request, response: Response, form: Annotated[NameForm, Form()], owner: Owner
+) -> HTMLResponse:
+    """Renombra una columna; dos columnas no se llaman igual (RF-DAT-03)."""
+
+    async def action(grid: _Grid) -> HTMLResponse:
+        try:
+            content = edits.rename_column(
+                grid.content, form.column - 1, form.name, limits=_limits(settings_of(request))
+            )
+        except ApiError as error:
+            return _changes(
+                request,
+                grid.content,
+                grid.stored,
+                page=form.page,
+                edited=None,
+                message=_Message(_error_text(error), error=True),
+                invalid_names={form.column: form.name},
+                status=error.status_code,
+            )
+        stored = await _save(request, grid, content)
+        return _changes(
+            request, grid.content, stored, page=form.page, edited=None, session=response
+        )
+
+    return await _edit(request, owner, form, action)
+
+
+def _withdrawn_text(result: VariableUpdateResult) -> str:
+    labels = [measure_info(measure.key).label for measure in result.withdrawn_measures]
+    labels += [t(f"grafico_{chart.kind.value}") for chart in result.withdrawn_charts]
+    # El diagrama de caja es a la vez una medida del catálogo y un gráfico: se nombra una vez.
+    unique = list(dict.fromkeys(labels))
+    return t("rejilla_retiradas", lista=", ".join(unique)) if unique else ""
+
+
+@router.post("/escala", response_class=HTMLResponse)
+async def change_scale(
+    request: Request, response: Response, form: Annotated[ScaleForm, Form()], owner: Owner
+) -> HTMLResponse:
+    """Corrige la escala de una columna desde su desplegable (RF-IUS-02, RF-TIP-04).
+
+    Para declararla ordinal hace falta el orden de sus categorías (RF-TIP-03): sin él, la
+    respuesta es el panel que lo pide, y la escala no cambia hasta que se confirma.
+    """
+
+    async def action(grid: _Grid) -> HTMLResponse:
+        content = grid.content
+        index = form.column - 1
+        if form.scale is MeasurementScale.ORDINAL and not form.categories:
+            categories = edits.categories_in_order(content, index)
+            if not categories:
+                return _message(
+                    request, _Message(t("rejilla_ordinal_sin_categorias"), error=True), status=422
+                )
+            current = content.columns[index]
+            if current.categories is not None:
+                categories = current.categories + tuple(
+                    c for c in categories if c not in current.categories
+                )
+            return _panel(
+                request, _OrderPanel(form.column, current.name, categories), session=response
+            )
+        update = VariableUpdate.model_validate(
+            {"escala": form.scale, "categorias": form.categories or None}
+        )
+        existed = index < content.column_count
+        changed, result = edits.change_typing(
+            content, index, update, limits=_limits(settings_of(request))
+        )
+        stored = await _save(request, grid, changed)
+        column = changed.columns[index]
+        parts = [
+            t(
+                "rejilla_escala_cambiada",
+                columna=column.name,
+                escala=t(f"escala_{column.scale.value}").lower(),
+            )
+        ]
+        if existed:
+            parts.append(_withdrawn_text(result))
+        return _changes(
+            request,
+            content,
+            stored,
+            page=form.page,
+            edited=None,
+            message=_Message(" ".join(part for part in parts if part)),
+            session=response,
+            close_panel=True,
+        )
+
+    return await _edit(request, owner, form, action)
+
+
+@router.post("/orden", response_class=HTMLResponse)
+async def move_category(request: Request, form: Annotated[OrderForm, Form()]) -> HTMLResponse:
+    """Mueve una categoría en el panel del orden. No guarda nada hasta que se declara."""
+    owner = existing_owner(request)
+    name = ""
+    if owner is not None:
+        try:
+            grid = await _open(request, owner)
+        except ConnectionFailure as error:
+            return _unavailable(request, error)
+        if form.column - 1 < grid.content.column_count:
+            name = grid.content.columns[form.column - 1].name
+    order = edits.move_category(form.categories, form.move, form.offset)
+    moved = form.move + form.offset if order != tuple(form.categories) else form.move
+    direction: Literal["subir", "bajar"] = "subir" if form.offset < 0 else "bajar"
+    if (direction == "subir" and moved == 0) or (direction == "bajar" and moved == len(order) - 1):
+        direction = "bajar" if direction == "subir" else "subir"
+    return _panel(request, _OrderPanel(form.column, name, order, focus=(moved, direction)))
+
+
+def _values_text(values: Sequence[str]) -> str:
+    shown = " · ".join(values[:_SHOWN_VALUES])
+    return f"{shown} · …" if len(values) > _SHOWN_VALUES else shown
+
+
+@router.post("/filas/insertar", response_class=HTMLResponse)
+async def insert_row(
+    request: Request, response: Response, form: Annotated[RowForm, Form()], owner: Owner
+) -> HTMLResponse:
+    """Inserta una fila vacía encima de la activa (RF-DAT-02)."""
+
+    async def action(grid: _Grid) -> HTMLResponse:
+        content = edits.insert_row(grid.content, form.row - 1, limits=_limits(settings_of(request)))
+        stored = await _save(request, grid, content)
+        message = (
+            _Message(t("rejilla_fila_insertada", fila=form.row))
+            if content != grid.content
+            else _Message()
+        )
+        return _full(request, stored, page=form.page, message=message, session=response)
+
+    return await _edit(request, owner, form, action)
+
+
+@router.post("/filas/eliminar", response_class=HTMLResponse)
+async def delete_row(
+    request: Request, response: Response, form: Annotated[RowForm, Form()], owner: Owner
+) -> HTMLResponse:
+    """Elimina la fila activa; si tiene datos, antes pide confirmación (RNF-USA-03)."""
+
+    async def action(grid: _Grid) -> HTMLResponse:
+        index = form.row - 1
+        if grid.content.filled_in_row(index) and not form.confirmed:
+            values = _values_text(grid.content.values_in_row(index))
+            return _panel(
+                request,
+                _Panel(
+                    text=t("rejilla_confirmar_fila", fila=form.row, valores=values),
+                    action="/fragmentos/rejilla/filas/eliminar",
+                    confirm=t("rejilla_eliminar"),
+                    fields=(("fila", str(form.row)),),
+                ),
+                session=response,
+            )
+        content = edits.delete_row(grid.content, index)
+        stored = await _save(request, grid, content)
+        message = (
+            _Message(t("rejilla_fila_eliminada", fila=form.row))
+            if content != grid.content
+            else _Message()
+        )
+        return _full(request, stored, page=form.page, message=message, session=response)
+
+    return await _edit(request, owner, form, action)
+
+
+@router.post("/columnas/insertar", response_class=HTMLResponse)
+async def insert_column(
+    request: Request, response: Response, form: Annotated[ColumnForm, Form()], owner: Owner
+) -> HTMLResponse:
+    """Inserta una columna vacía a la izquierda de la activa (RF-DAT-02)."""
+
+    async def action(grid: _Grid) -> HTMLResponse:
+        index = form.column - 1
+        content = edits.insert_column(grid.content, index, limits=_limits(settings_of(request)))
+        stored = await _save(request, grid, content)
+        message = _Message()
+        if content != grid.content:
+            message = _Message(
+                t("rejilla_columna_insertada", columna=content.columns[index + 1].name)
+            )
+        return _full(request, stored, page=form.page, message=message, session=response)
+
+    return await _edit(request, owner, form, action)
+
+
+@router.post("/columnas/eliminar", response_class=HTMLResponse)
+async def delete_column(
+    request: Request, response: Response, form: Annotated[ColumnForm, Form()], owner: Owner
+) -> HTMLResponse:
+    """Elimina la columna activa; si tiene datos, antes pide confirmación (RNF-USA-03)."""
+
+    async def action(grid: _Grid) -> HTMLResponse:
+        index = form.column - 1
+        content = grid.content
+        if content.filled_in_column(index) and not form.confirmed:
+            return _panel(
+                request,
+                _Panel(
+                    text=t(
+                        "rejilla_confirmar_columna",
+                        columna=content.columns[index].name,
+                        valores=content.filled_in_column(index),
+                    ),
+                    action="/fragmentos/rejilla/columnas/eliminar",
+                    confirm=t("rejilla_eliminar"),
+                    fields=(("columna", str(form.column)),),
+                ),
+                session=response,
+            )
+        changed = edits.delete_column(content, index)
+        stored = await _save(request, grid, changed)
+        message = _Message()
+        if changed != content:
+            message = _Message(t("rejilla_columna_eliminada", columna=content.columns[index].name))
+        return _full(request, stored, page=form.page, message=message, session=response)
+
+    return await _edit(request, owner, form, action)
+
+
+@router.post("/ejemplo", response_class=HTMLResponse)
+async def load_example(
+    request: Request, response: Response, form: Annotated[ExampleForm, Form()], owner: Owner
+) -> HTMLResponse:
+    """Carga un conjunto de ejemplo con una sola acción (RF-DAT-08)."""
+
+    async def action(grid: _Grid) -> HTMLResponse:
+        name, _ = edits.example_content(form.example)
+        if grid.content.has_data() and not form.confirmed:
+            return _panel(
+                request,
+                _Panel(
+                    text=t("rejilla_confirmar_ejemplo", ejemplo=name),
+                    action="/fragmentos/rejilla/ejemplo",
+                    confirm=t("rejilla_cargar"),
+                    fields=(("ejemplo", form.example),),
+                ),
+                session=response,
+            )
+        stored = await _replace_with_example(request, grid, form.example)
+        message = _Message(t("rejilla_ejemplo_cargado", ejemplo=name))
+        return _full(request, stored, page=1, message=message, session=response)
+
+    return await _edit(request, owner, form, action)
+
+
+@router.post("/vaciar", response_class=HTMLResponse)
+async def clear_grid(
+    request: Request, response: Response, form: Annotated[ClearForm, Form()], owner: Owner
+) -> HTMLResponse:
+    """Vacía la rejilla y elimina su conjunto, con sus análisis (RNF-USA-03)."""
+
+    async def action(grid: _Grid) -> HTMLResponse:
+        if grid.content.has_data() and not form.confirmed:
+            return _panel(
+                request,
+                _Panel(
+                    text=t("rejilla_confirmar_vaciar"),
+                    action="/fragmentos/rejilla/vaciar",
+                    confirm=t("rejilla_vaciar_si"),
+                    fields=(),
+                ),
+                session=response,
+            )
+        await _delete(request, grid)
+        return _full(
+            request, None, page=1, message=_Message(t("rejilla_vaciada")), session=response
+        )
+
+    return await _edit(request, owner, form, action)
+
+
+@router.post("/identificador", response_class=HTMLResponse)
+async def include_identifier(
+    request: Request, response: Response, form: Annotated[IdentifierForm, Form()], owner: Owner
+) -> HTMLResponse:
+    """Desmarca una variable como identificador: vuelve al análisis (RF-TIP-02, E-19).
+
+    Lo pide la zona D, donde el identificador aparece atenuado con su motivo. El cambio es de
+    los datos de la rejilla, con su versión, y como tal lo avisa.
+    """
+
+    async def action(grid: _Grid) -> HTMLResponse:
+        index = form.column - 1
+        changed, _ = edits.change_typing(
+            grid.content,
+            index,
+            VariableUpdate.model_validate({"identificador": False}),
+            limits=_limits(settings_of(request)),
+        )
+        stored = await _save(request, grid, changed)
+        message = _Message(t("rejilla_identificador_incluido", columna=changed.columns[index].name))
+        return _changes(
+            request,
+            grid.content,
+            stored,
+            page=form.page,
+            edited=None,
+            message=message,
+            session=response,
+        )
+
+    return await _edit(request, owner, form, action)

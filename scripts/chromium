@@ -1,0 +1,19 @@
+#!/bin/sh
+# Lanzador del Chromium con el que Kaleido dibuja las imágenes de los gráficos (E-27, RNF-PRI-05).
+#
+# Chromium no necesita red para dibujar: Kaleido le habla por una tubería y plotly.js se le da
+# como archivo local. Pero, tal como lo empaqueta Debian, al arrancar llama a Google por su
+# cuenta. Comprobado en el contenedor con el registro de red del propio Chromium 152: aun
+# borradas las claves de API y con --disable-background-networking, seguía pidiendo
+# android.clients.google.com, www.google.com, clients2.google.com y accounts.google.com.
+#
+# En lugar de perseguir esas peticiones una a una, este lanzador le quita la red entera:
+#
+#   - ningún nombre se resuelve: la regla se aplica antes de preguntar a ningún DNS, así que ni
+#     siquiera el servidor de nombres se entera de a quién quería llamar;
+#   - lo que llegue con una dirección escrita va a un proxy en un puerto donde no escucha nadie.
+#
+# Las banderas van aquí, con sus comillas, y no en /etc/chromium.d: el lanzador de Debian
+# expande aquellas sin comillas y partiría la regla por sus espacios. Lo que pasa Kaleido llega
+# intacto detrás.
+exec /usr/bin/chromium "--host-resolver-rules=MAP * ~NOTFOUND" --proxy-server=127.0.0.1:9 "$@"

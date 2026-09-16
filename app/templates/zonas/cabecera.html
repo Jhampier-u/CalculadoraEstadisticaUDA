@@ -1,0 +1,16 @@
+{# Zona A: identificación, acceso al tutorial y sesión. Fija en la parte superior (Tabla 13). El recorrido se abre desde aquí en cualquier momento, y el glosario en otra pestaña, sin perder el trabajo en curso (E-24, RF-TUT-06). #}
+<header class="cabecera" id="zona-cabecera" aria-label="{{ t('titulo') }}">
+  <div class="cabecera__marca">
+    <img class="cabecera__icono" src="/static/img/icono.svg" alt="" width="32" height="32">
+    <div class="cabecera__nombre">
+      <h1 class="cabecera__titulo">{{ t('titulo') }}</h1>
+      <p class="cabecera__institucion">{{ t('institucion') }}</p>
+    </div>
+  </div>
+  <div class="cabecera__acciones">
+    <button class="boton boton--discreto" type="button" hx-post="/fragmentos/recorrido/empezar" hx-target="#recorrido-panel" hx-swap="innerHTML">{{ t('tutorial') }}</button>
+    <a class="enlace-boton" href="/glosario" target="_blank" rel="noopener">{{ t('glosario') }}</a>
+    <a class="enlace-boton" href="/privacidad">{{ t('privacidad') }}</a>
+    {% include "fragmentos/cuenta.html" %}
+  </div>
+</header>

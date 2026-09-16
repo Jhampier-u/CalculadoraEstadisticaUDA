@@ -1,0 +1,456 @@
+"""Cuentas institucionales: entrar, guardar, recuperar y borrarlo todo (E-25, RF-SES-04 a RF-SES-10).
+
+El principio rector es PR-4: **el uso completo funciona sin registro**. Todo lo de aquí es una
+comodidad para conservar el trabajo, nunca una barrera, y sin servicio de correo no existe
+siquiera (SUP-2): la aplicación sigue funcionando en modo anónimo.
+
+- **Entrar es pedir un enlace.** Sin contraseña que robar y sin más datos personales que el
+  correo institucional y la fecha de alta (RF-SES-04, RF-SES-09).
+- **Entrar no pierde lo que se estaba haciendo**: el trabajo de la sesión anónima pasa a la
+  cuenta. Guardarlo con un nombre es lo que le quita la caducidad (RF-SES-05).
+- **Recuperar no recalcula** (RF-SES-06): se presenta la instantánea guardada, con los convenios
+  de entonces. Si la versión del motor ha cambiado, se advierte y se ofrece recalcular; si las
+  dos difieren, se enseñan las dos (RF-SES-07, CU-11 5b). Si el conjunto ya no está, se dice y
+  no se ofrece recálculo (CU-11 E1).
+- **Borrar la cuenta borra todo**, en tres acciones desde la pantalla principal y sin pedir
+  explicaciones (RF-SES-08).
+"""
+
+from __future__ import annotations
+
+import time
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Form, Query, Request, Response
+from fastapi.responses import HTMLResponse, RedirectResponse
+from pydantic import BaseModel, ConfigDict, Field
+from pymongo.asynchronous.database import AsyncDatabase
+from pymongo.errors import ConnectionFailure
+from starlette.concurrency import run_in_threadpool
+
+from app.api.analyses import register_analysis
+from app.api.dependencies import account_owner, database_of, now, settings_of
+from app.logging_config import exception_summary, get_logger
+from app.pages.canvas import cards_response
+from app.pages.identity import account_context, current_account
+from app.pages.templating import htmx_config, t, templates
+from app.repositories.analyses import AnalysisRepository
+from app.repositories.catalog import load_catalog
+from app.repositories.datasets import DatasetRepository
+from app.repositories.users import (
+    Account,
+    claim,
+    delete_account,
+    pending_verification,
+    start_verification,
+    verify,
+)
+from app.schemas.analyses import AnalysisRequest
+from app.services.accounts import (
+    VERIFICATION_MINUTES,
+    SavedView,
+    institutional,
+    new_verification,
+    saved_views,
+    send_message,
+    verification_expiry,
+    verification_hash,
+    verification_message,
+)
+from app.services.analyses import stored_analysis
+from app.services.canvas import CanvasError, Recipe, card_from_analysis, parse_recipe
+from app.services.catalog import stored_editorial
+from app.services.mail import MailError, registration_enabled
+from app.sessions import (
+    ACCOUNT_COOKIE,
+    LINK_COOKIE,
+    SESSION_COOKIE,
+    account_cookie,
+    account_options,
+    cookie_options,
+    is_valid_token,
+    link_mark,
+    link_matches,
+    link_options,
+    new_token,
+    owner_id,
+)
+from core.version import ENGINE_VERSION
+
+__all__ = ["router"]
+
+_logger = get_logger(__name__)
+
+router = APIRouter(include_in_schema=False)
+
+Database = AsyncDatabase[dict[str, Any]]
+
+
+class EmailForm(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    email: str = Field(alias="correo", max_length=254)
+
+
+class SaveForm(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    recipe: str = Field(alias="receta")
+    name: str = Field(alias="nombre", max_length=120)
+
+
+class AnalysisForm(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    analysis: str = Field(alias="analisis", max_length=24)
+
+
+class DeleteForm(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    confirmed: bool = Field(default=False, alias="confirmado")
+
+
+class TokenQuery(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    token: str = Field(default="", alias="testigo", max_length=100)
+
+
+# ─────────────────────────────── lo que muestra la cabecera ───────────────────────────────
+
+
+def _panel(request: Request, context: dict[str, Any], status: int = 200) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request, "fragmentos/cuenta.html", context, status_code=status
+    )
+
+
+async def _account_panel(request: Request, message: str = "", status: int = 200) -> HTMLResponse:
+    context = {**await account_context(request), "mensaje": message}
+    return _panel(request, context, status)
+
+
+# ─────────────────────────────── entrar y salir ───────────────────────────────
+
+
+@router.post("/fragmentos/cuenta/entrar", response_class=HTMLResponse)
+async def request_link(request: Request, form: Annotated[EmailForm, Form()]) -> Response:
+    """Pide el enlace de un solo uso al correo institucional (RF-SES-04)."""
+    settings = settings_of(request)
+    if not registration_enabled(settings):
+        # Sin servicio de correo no hay registro: ni siquiera existe la ruta (SUP-2).
+        return templates.TemplateResponse(
+            request,
+            "fragmentos/cuenta_mensaje.html",
+            {"mensaje": t("cuenta_sin_registro")},
+            status_code=404,
+        )
+    email = form.email.strip().lower()
+    if not institutional(email):
+        return await _account_panel(request, t("cuenta_correo_no_institucional"), status=422)
+    token, digest = new_verification()
+    try:
+        database = await database_of(request)
+        moment = now()
+        await start_verification(
+            database, email, token_hash=digest, expires_at=verification_expiry(moment), now=moment
+        )
+    except ConnectionFailure as error:
+        _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
+        return await _account_panel(request, t("cuenta_sin_base_de_datos"), status=503)
+    link = f"{str(settings.base_url).rstrip('/')}/cuenta/verificar?testigo={token}"
+    subject, body = verification_message(link)
+    try:
+        await run_in_threadpool(send_message, settings, to=email, subject=subject, body=body)
+    except MailError:
+        return await _account_panel(request, t("cuenta_correo_no_enviado"), status=503)
+    _logger.info("cuenta_enlace_enviado")
+    response = templates.TemplateResponse(
+        request, "fragmentos/cuenta_mensaje.html", {"mensaje": t("cuenta_revise_su_correo")}
+    )
+    # El enlace solo abrirá la sesión en este navegador (E-27, ASVS 4.0 V4.2.2).
+    response.set_cookie(
+        LINK_COOKIE,
+        link_mark(digest, settings.session_secret),
+        **link_options(VERIFICATION_MINUTES),
+    )
+    return response
+
+
+@router.get("/cuenta/verificar", response_class=HTMLResponse)
+async def use_link(request: Request, query: Annotated[TokenQuery, Query()]) -> Response:
+    """Usa el enlace: abre la sesión de la cuenta y se lleva consigo el trabajo en curso."""
+    settings = settings_of(request)
+    digest = verification_hash(query.token)
+    message = t("cuenta_enlace_no_valido")
+    try:
+        database = await database_of(request)
+        if link_matches(request.cookies.get(LINK_COOKIE), digest, settings.session_secret):
+            account = await verify(database, digest, now=now())
+            if account is not None:
+                await _claim_session(request, database, account)
+        else:
+            # Abierto en otro navegador: ni se entra ni se gasta. Quien lo pidió puede
+            # seguir usándolo, y a quien lo ha recibido de otro no se le mete en su cuenta
+            # ni se le quita el trabajo que tenga abierto (E-27, ASVS 4.0 V4.2.2).
+            account = None
+            if await pending_verification(database, digest, now=now()):
+                _logger.warning("cuenta_enlace_de_otro_navegador")
+                message = t("cuenta_enlace_otro_navegador")
+    except ConnectionFailure as error:
+        _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
+        account = None
+    if account is None:
+        return templates.TemplateResponse(
+            request,
+            "cuenta_enlace.html",
+            {"mensaje": message, "htmx_config": htmx_config()},
+            status_code=400,
+        )
+    _logger.info("cuenta_sesion_abierta")
+    response = RedirectResponse("/", status_code=303)
+    response.set_cookie(
+        ACCOUNT_COOKIE,
+        account_cookie(account.id, settings.session_secret, now=int(time.time())),
+        **account_options(),
+    )
+    # El testigo anónimo ya ha entregado su trabajo a la cuenta y no identifica nada: se
+    # cambia por uno nuevo, como pide ASVS 4.0 V3.2.1, para que no valga después de entrar
+    # ninguno que alguien hubiera podido fijar antes (E-27).
+    response.set_cookie(SESSION_COOKIE, new_token(), **cookie_options(settings))
+    response.delete_cookie(LINK_COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+    return response
+
+
+async def _claim_session(request: Request, database: Database, account: Account) -> None:
+    """Pasa a la cuenta lo que tenía la sesión anónima, para no perder el trabajo en curso."""
+    token = request.cookies.get(SESSION_COOKIE)
+    if not is_valid_token(token):
+        return
+    assert token is not None
+    session = owner_id(token, settings_of(request).session_secret)
+    claimed = await claim(database, session=session, account=f"usuario:{account.id}")
+    if claimed:
+        _logger.info("trabajo_reclamado", documentos=claimed)
+
+
+@router.post("/fragmentos/cuenta/salir", response_class=HTMLResponse)
+async def leave(request: Request) -> Response:
+    """Cierra la sesión de la cuenta y devuelve a la sesión anónima que hubiera."""
+    response = _panel(
+        request,
+        {
+            "cuenta": None,
+            "registro_activo": registration_enabled(settings_of(request)),
+            "aviso_caducidad": True,
+            "horas_caducidad": settings_of(request).session_hours,
+            "mensaje": t("cuenta_sesion_cerrada"),
+        },
+    )
+    response.delete_cookie(ACCOUNT_COOKIE, path="/")
+    return response
+
+
+# ─────────────────────────────── guardar y recuperar (CU-11) ───────────────────────────────
+
+
+def _recipe(written: str) -> Recipe | None:
+    try:
+        return parse_recipe(written)
+    except CanvasError:
+        return None
+
+
+@router.post("/fragmentos/cuenta/guardar", response_class=HTMLResponse)
+async def keep(request: Request, form: Annotated[SaveForm, Form()]) -> Response:
+    """Guarda un análisis del lienzo con un nombre, y con él su conjunto (RF-SES-05, CU-11)."""
+    owner = account_owner(request)
+    name = form.name.strip()
+    recipe = _recipe(form.recipe)
+    if owner is None:
+        return _message(request, t("cuenta_guardar_sin_cuenta"), status=403)
+    if not name or recipe is None or recipe.analysis_id is None:
+        return _message(request, t("cuenta_guardar_sin_nombre"), status=422)
+    try:
+        database = await database_of(request)
+        analyses = AnalysisRepository(database)
+        saved = await analyses.keep(recipe.analysis_id, owner, name=name)
+        if saved is None:
+            return _message(request, t("cuenta_analisis_no_encontrado"), status=404)
+        await DatasetRepository(database).keep(str(saved.dataset_id), owner, name=name)
+    except ConnectionFailure as error:
+        _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
+        return _message(request, t("cuenta_sin_base_de_datos"), status=503)
+    _logger.info("analisis_guardado")
+    return _message(request, t("cuenta_guardado", nombre=name))
+
+
+def _results(analysis: Any) -> Any:
+    """Los resultados de un análisis, para compararlos con los de otro (CU-11 5b)."""
+    return [variable.model_dump(mode="json", by_alias=True) for variable in analysis.variables]
+
+
+def _message(request: Request, message: str, status: int = 200) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request, "fragmentos/cuenta_mensaje.html", {"mensaje": message}, status_code=status
+    )
+
+
+async def _saved(request: Request, owner: str) -> tuple[SavedView, ...]:
+    database = await database_of(request)
+    return saved_views(
+        await AnalysisRepository(database).saved(owner), engine_version=ENGINE_VERSION
+    )
+
+
+@router.get("/cuenta", response_class=HTMLResponse)
+async def account_page(request: Request) -> Response:
+    """El espacio privado: lo guardado y el borrado de la cuenta (RF-SES-05, RF-SES-08)."""
+    account = await current_account(request)
+    if account is None:
+        return templates.TemplateResponse(
+            request,
+            "cuenta_enlace.html",
+            {"mensaje": t("cuenta_sin_sesion"), "htmx_config": htmx_config()},
+            status_code=403,
+        )
+    owner = f"usuario:{account.id}"
+    try:
+        guardados = await _saved(request, owner)
+    except ConnectionFailure as error:
+        _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
+        guardados = ()
+    return templates.TemplateResponse(
+        request,
+        "cuenta.html",
+        {
+            "cuenta": account,
+            "guardados": guardados,
+            "motor_vigente": ENGINE_VERSION,
+            "htmx_config": htmx_config(),
+        },
+    )
+
+
+@router.post("/fragmentos/cuenta/abrir", response_class=HTMLResponse)
+async def open_saved(request: Request, form: Annotated[AnalysisForm, Form()]) -> Response:
+    """Recupera un análisis guardado tal como se guardó (RF-SES-06, CU-11 pasos 3 a 5)."""
+    owner = account_owner(request)
+    if owner is None:
+        return _message(request, t("cuenta_sin_sesion"), status=403)
+    try:
+        database = await database_of(request)
+        stored = await AnalysisRepository(database).get(form.analysis, owner, now=now())
+        if stored is None:
+            return _message(request, t("cuenta_analisis_no_encontrado"), status=404)
+        analysis = stored_analysis(stored.snapshot, created_at=stored.document.created_at)
+        labels = {key: entry.name for key, entry in stored_editorial(await load_catalog(database)).items()}  # fmt: skip
+        dataset = await DatasetRepository(database).get(analysis.dataset_id, owner, now=now())
+        if dataset is not None:
+            # El conjunto vuelve a ser el abierto en la rejilla (CU-11 paso 4).
+            await DatasetRepository(database).touch(analysis.dataset_id, owner, now=now())
+    except ConnectionFailure as error:
+        _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
+        return _message(request, t("cuenta_sin_base_de_datos"), status=503)
+    card = card_from_analysis(analysis, number=1, labels=labels)
+    outdated = analysis.engine_version != ENGINE_VERSION
+    message = t("cuenta_recuperado", nombre=stored.document.name or "")
+    if dataset is None:
+        message = t("cuenta_sin_conjunto")
+    elif outdated:
+        message = t("cuenta_otro_motor", guardado=analysis.engine_version, vigente=ENGINE_VERSION)
+    return cards_response(request, message, cards=(card,))
+
+
+@router.post("/fragmentos/cuenta/recalcular", response_class=HTMLResponse)
+async def recalculate_saved(request: Request, form: Annotated[AnalysisForm, Form()]) -> Response:
+    """Recalcula un análisis guardado con la versión vigente y enseña las dos (CU-11 5b)."""
+    owner = account_owner(request)
+    if owner is None:
+        return _message(request, t("cuenta_sin_sesion"), status=403)
+    try:
+        database = await database_of(request)
+        stored = await AnalysisRepository(database).get(form.analysis, owner, now=now())
+        if stored is None:
+            return _message(request, t("cuenta_analisis_no_encontrado"), status=404)
+        document = stored.document
+        dataset = await DatasetRepository(database).get(str(document.dataset_id), owner, now=now())
+        if dataset is None:
+            return _message(request, t("cuenta_sin_conjunto"), status=409)
+        body = AnalysisRequest.model_validate(
+            {
+                "conjuntoId": str(document.dataset_id),
+                "variables": list(document.variables),
+                "medidas": list(document.measures),
+                "percentiles": list(document.percentiles),
+                "opciones": document.options.model_dump(),
+                "intervalos": None
+                if document.intervals is None
+                else document.intervals.model_dump(exclude_none=True),
+            }
+        )
+        fresh = await register_analysis(request, database, dataset, body, owner=owner)
+        labels = {key: entry.name for key, entry in stored_editorial(await load_catalog(database)).items()}  # fmt: skip
+    except ConnectionFailure as error:
+        _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
+        return _message(request, t("cuenta_sin_base_de_datos"), status=503)
+    saved = stored_analysis(stored.snapshot, created_at=document.created_at)
+    cards = (
+        card_from_analysis(saved, number=1, labels=labels),
+        card_from_analysis(fresh, number=2, labels=labels),
+    )
+    # Se comparan los resultados, que es lo que el usuario quiere saber si ha cambiado; no la
+    # fecha ni el identificador, que cambian siempre.
+    same = _results(saved) == _results(fresh)
+    message = t("cuenta_recalculado_igual") if same else t("cuenta_recalculado_distinto")
+    return cards_response(request, message, cards=cards)
+
+
+@router.post("/fragmentos/cuenta/eliminar-analisis", response_class=HTMLResponse)
+async def remove_saved(request: Request, form: Annotated[AnalysisForm, Form()]) -> Response:
+    """Borra un análisis guardado (RF-SES-05)."""
+    owner = account_owner(request)
+    if owner is None:
+        return _message(request, t("cuenta_sin_sesion"), status=403)
+    try:
+        database = await database_of(request)
+        removed = await AnalysisRepository(database).remove(form.analysis, owner)
+        guardados = await _saved(request, owner)
+    except ConnectionFailure as error:
+        _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
+        return _message(request, t("cuenta_sin_base_de_datos"), status=503)
+    if not removed:
+        return _message(request, t("cuenta_analisis_no_encontrado"), status=404)
+    return templates.TemplateResponse(
+        request,
+        "fragmentos/cuenta_guardados.html",
+        {
+            "guardados": guardados,
+            "motor_vigente": ENGINE_VERSION,
+            "mensaje": t("cuenta_analisis_eliminado"),
+        },
+    )
+
+
+# ─────────────────────────────── borrar la cuenta ───────────────────────────────
+
+
+@router.post("/fragmentos/cuenta/borrar", response_class=HTMLResponse)
+async def erase(request: Request, form: Annotated[DeleteForm, Form()]) -> Response:
+    """Borra la cuenta y todo lo suyo, sin pedir explicaciones (RF-SES-08)."""
+    owner = account_owner(request)
+    if owner is None:
+        return _message(request, t("cuenta_sin_sesion"), status=403)
+    if not form.confirmed:
+        return templates.TemplateResponse(request, "fragmentos/cuenta_borrar.html", {})
+    try:
+        database = await database_of(request)
+        await delete_account(database, owner.removeprefix("usuario:"))
+    except ConnectionFailure as error:
+        _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
+        return _message(request, t("cuenta_sin_base_de_datos"), status=503)
+    _logger.info("cuenta_borrada")
+    response = _message(request, t("cuenta_borrada"))
+    response.delete_cookie(ACCOUNT_COOKIE, path="/")
+    return response
