@@ -238,20 +238,27 @@ def _blank_to_none(cell: CellValue) -> CellValue:
     return cell
 
 
+_FIX_METRIC = "corrija el valor o cambie la escala de la columna"
+"""Qué hacer con una celda que no encaja en una métrica (RF-IUS-07): la causa sola no basta."""
+
+_FIX_ORDINAL = "corrija el valor o añada la categoría al orden de la columna"
+"""Qué hacer con una categoría que el orden de una ordinal no nombra (RF-IUS-07)."""
+
+
 def _metric_cell(position: int, value: Scalar) -> tuple[Scalar | None, Incompatibility | None]:
     if isinstance(value, str):
         number = parse_decimal(value)
         if number is not None:
             return number, None
     if isinstance(value, bool) or not isinstance(value, int | float):
-        reason = f"«{value}» no es un número, y la variable es métrica."
+        reason = f"«{value}» no es un número, y la variable es métrica: {_FIX_METRIC}."
         return None, Incompatibility(position, value, IncompatibilityKind.NOT_NUMERIC, reason)
     try:
         representable = math.isfinite(float(value))
     except OverflowError:
         representable = False
     if not representable:
-        reason = "El valor no es un número finito que quepa en doble precisión."
+        reason = f"El valor no es un número finito que quepa en doble precisión: {_FIX_METRIC}."
         return None, Incompatibility(position, value, IncompatibilityKind.NOT_REPRESENTABLE, reason)
     return value, None
 
@@ -262,7 +269,7 @@ def _ordinal_cell(
     text = category_text(value)
     if text in categories:
         return text, None
-    reason = f"«{text}» no figura en el orden de categorías declarado."
+    reason = f"«{text}» no figura en el orden de categorías declarado: {_FIX_ORDINAL}."
     return None, Incompatibility(position, value, IncompatibilityKind.UNDECLARED_CATEGORY, reason)
 
 

@@ -205,15 +205,22 @@ def _oraculo_metric_cell(
         number = _oraculo_parse_decimal(value)
         if number is not None:
             return number, None
+    # Los motivos llevan la acción correctora desde la revisión E-28 (RF-IUS-07); lo demás, igual.
     if isinstance(value, bool) or not isinstance(value, int | float):
-        reason = f"«{value}» no es un número, y la variable es métrica."
+        reason = (
+            f"«{value}» no es un número, y la variable es métrica: corrija el valor o cambie la "
+            "escala de la columna."
+        )
         return None, Incompatibility(position, value, IncompatibilityKind.NOT_NUMERIC, reason)
     try:
         representable = math.isfinite(float(value))
     except OverflowError:
         representable = False
     if not representable:
-        reason = "El valor no es un número finito que quepa en doble precisión."
+        reason = (
+            "El valor no es un número finito que quepa en doble precisión: corrija el valor o "
+            "cambie la escala de la columna."
+        )
         return None, Incompatibility(position, value, IncompatibilityKind.NOT_REPRESENTABLE, reason)
     return value, None
 
@@ -224,7 +231,10 @@ def _oraculo_ordinal_cell(
     text = category_text(value)
     if text in categories:
         return text, None
-    reason = f"«{text}» no figura en el orden de categorías declarado."
+    reason = (
+        f"«{text}» no figura en el orden de categorías declarado: corrija el valor o añada la "
+        "categoría al orden de la columna."
+    )
     return None, Incompatibility(position, value, IncompatibilityKind.UNDECLARED_CATEGORY, reason)
 
 
