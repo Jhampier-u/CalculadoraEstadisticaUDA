@@ -689,7 +689,7 @@ marca enfermo, el proxy deja de enviarle peticiones nuevas y Docker lo reinicia.
 | `probar` | Pruebas unitarias y de integración que no necesitan servicios: sin la batería de validación ni MongoDB |
 | `integracion` | Pruebas contra MongoDB real, en un contenedor efímero `mongo:8.0.30` que se crea y se elimina en cada ejecución. Necesita Docker |
 | `validar` | Batería de validación numérica: NIST StRD, SciPy y R, Anexo B, propiedades y casos límite |
-| `cobertura` | Pruebas con medición de cobertura, incluidas las de MongoDB: también necesita Docker |
+| `cobertura` | Dos medidas, como las pide la ERS: el núcleo solo con las pruebas unitarias de `tests/unit`, que tiene que llegar al 90 % de líneas y al 90 % de ramas, cada una por su lado (RNF-MAN-01); y el resto con todas las pruebas salvo la validación, las de MongoDB incluidas, al 70 % (RNF-MAN-02). La segunda necesita Docker |
 | `contrato` | Regenera `contratos/openapi-v1.json`, la especificación OpenAPI revisada |
 | `vulnerabilidades` | Busca vulnerabilidades conocidas en la base pública OSV para todo lo instalado, transitivo incluido, y para el código de terceros que se sirve al navegador (RNF-SEG-07). Necesita red: si no puede consultar, falla |
 | `todo` | `revisar` + `probar` + `integracion` + `vulnerabilidades`: lo que debe pasar antes de cerrar una tarea, y lo que ejecuta la comprobación continua en cada envío |
