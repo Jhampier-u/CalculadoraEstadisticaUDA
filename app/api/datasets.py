@@ -87,7 +87,10 @@ _IMPORT_SCALES: Final = TypeAdapter(list[ImportScale])
 
 def _scales_error(problems: Sequence[dict[str, Any]]) -> RequestValidationError:
     return RequestValidationError(
-        [{"msg": "", "input": None, **problem, "loc": (*_SCALES_FIELD, *problem["loc"])} for problem in problems]
+        [
+            {"msg": "", "input": None, **problem, "loc": (*_SCALES_FIELD, *problem["loc"])}
+            for problem in problems
+        ]
     )
 
 
@@ -137,7 +140,11 @@ def _unknown_columns(
     """422: el archivo no tiene alguna de las columnas cuya escala se declara."""
     return _scales_error(
         [
-            {"type": "columna_inexistente", "loc": (index, "nombre"), "ctx": {"columna": scale.column}}
+            {
+                "type": "columna_inexistente",
+                "loc": (index, "nombre"),
+                "ctx": {"columna": scale.column},
+            }
             for index, scale in enumerate(scales)
             if scale.column in unknown
         ]

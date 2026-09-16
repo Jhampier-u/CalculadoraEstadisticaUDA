@@ -891,7 +891,9 @@ def _preview_column(column: TypedColumn, *, pending: bool) -> PreviewColumn:
             missing_n=column.missing_n,
             uninterpretable_n=column.uninterpretable_n,
         )
-    incompatible = 0 if pending else type_variable(column.name, column.values, typing).incompatible_n
+    incompatible = (
+        0 if pending else type_variable(column.name, column.values, typing).incompatible_n
+    )
     return PreviewColumn(
         name=column.name,
         inferred_scale=API_SCALE[column.inference.scale],
@@ -995,8 +997,7 @@ def import_file(
         sheet=(sheets[0] if options.sheet is None else options.sheet) if sheets else None,
         row_count=table.row_count,
         columns=[
-            _preview_column(column, pending=column.name in decision.undecided)
-            for column in columns
+            _preview_column(column, pending=column.name in decision.undecided) for column in columns
         ],
         rows=[
             [column.values[index] for column in columns]

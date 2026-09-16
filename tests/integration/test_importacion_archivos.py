@@ -294,7 +294,9 @@ def _escalas(*declaradas: Json) -> str:
     return json.dumps(list(declaradas), ensure_ascii=False)
 
 
-def test_sin_escalas_declaradas_cada_columna_se_importa_con_la_inferida(cliente: TestClient) -> None:
+def test_sin_escalas_declaradas_cada_columna_se_importa_con_la_inferida(
+    cliente: TestClient,
+) -> None:
     vista = _vista(_importar(cliente, "anexo_b1.csv", _archivo("anexo_b1_utf8_coma.csv")))
     assert [(c["escalaInferida"], c["escala"], c["categorias"]) for c in vista["columnas"]] == [
         ("metrica", "metrica", None),

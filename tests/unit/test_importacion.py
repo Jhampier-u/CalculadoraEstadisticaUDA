@@ -514,7 +514,10 @@ def test_lo_que_se_crea_es_lo_que_muestra_la_vista_previa() -> None:
 
 def test_una_escala_declarada_en_una_columna_pendiente_espera_al_separador() -> None:
     """Mientras no se elige el separador decimal, sus valores no se pueden leer (RF-IMP-05)."""
-    datos = _csv("Caso,Puntaje ponderado", *(f'{i},"{p * 25:,}"' for i, p in enumerate(anexo_b.B1_PUNTAJE, 1)))
+    datos = _csv(
+        "Caso,Puntaje ponderado",
+        *(f'{i},"{p * 25:,}"' for i, p in enumerate(anexo_b.B1_PUNTAJE, 1)),
+    )
     resultado = _importar(datos, ScaleDeclaration("Puntaje ponderado", Scale.NOMINAL))
     columna = _columna(resultado, "Puntaje ponderado")
     assert [p.column for p in resultado.preview.pending] == ["Puntaje ponderado"]
