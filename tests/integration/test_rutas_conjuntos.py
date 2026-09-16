@@ -9,6 +9,7 @@ Escritas antes que la implementación.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -23,6 +24,7 @@ from pymongo import MongoClient
 from app.config import Settings
 from app.main import create_app
 from app.repositories.collections import CATALOG
+from app.resources.anexo_b import B8_SATISFACCION, B8_SATISFACCION_ORDER
 from app.sessions import SESSION_COOKIE
 from core.compatibility import MEASURE_RULES
 
@@ -351,6 +353,58 @@ def test_confirmar_una_importacion_crea_el_conjunto(aplicacion: TestClient) -> N
     )
     assert conjunto["filas"] == ANEXO_B1["filas"]
     assert aplicacion.get(respuesta.headers["location"]).json() == conjunto
+
+
+def test_confirmar_una_importacion_crea_las_variables_con_las_escalas_declaradas(
+    aplicacion: TestClient,
+) -> None:
+    """CU-02, 7a y 8: lo que el usuario corrige en la vista previa es con lo que se crea."""
+    contenido = ("Satisfacción\r\n" + "".join(f"{v or ''}\r\n" for v in B8_SATISFACCION)).encode()
+    orden = list(B8_SATISFACCION_ORDER)
+    respuesta = aplicacion.post(
+        "/api/v1/datasets/import",
+        files={"archivo": ("satisfaccion.csv", contenido, "text/csv")},
+        data={
+            "confirmar": "true",
+            "escalas": json.dumps(
+                [{"nombre": "Satisfacción", "escala": "ordinal", "categorias": orden}]
+            ),
+        },
+    )
+    assert respuesta.status_code == 201, respuesta.text
+    (variable,) = respuesta.json()["variables"]
+    assert (variable["escala"], variable["escalaInferida"], variable["categorias"]) == (
+        "ordinal",
+        False,
+        orden,
+    )
+    assert (variable["nValido"], variable["nOmitido"], variable["nCategorias"]) == (12, 1, 5)
+
+
+def test_lo_creado_al_confirmar_es_lo_que_mostro_la_vista_previa(aplicacion: TestClient) -> None:
+    """Encontrado en la revisión E-28 (RF-IMP-05, RF-IMP-07): con el punto como separador, «74,5»
+    es un texto y la vista previa muestra la columna nominal; se creaba métrica."""
+    campos = {"delimitador": "punto_y_coma", "separadorDecimal": "punto"}
+
+    def importar(**mas: str) -> Any:
+        return aplicacion.post(
+            "/api/v1/datasets/import",
+            files={"archivo": ("notas.csv", b"Nota\r\n74,5\r\n74.25\r\n", "text/csv")},
+            data={**campos, **mas},
+        )
+
+    vista = importar()
+    assert vista.status_code == 200, vista.text
+    assert vista.json()["columnas"][0]["escala"] == "nominal"
+    creado = importar(confirmar="true")
+    assert creado.status_code == 201, creado.text
+    (variable,) = creado.json()["variables"]
+    assert (variable["escala"], variable["escalaInferida"], variable["nCategorias"]) == (
+        "nominal",
+        True,
+        2,
+    )
+    assert creado.json()["filas"] == [["74,5"], ["74.25"]]
 
 
 # ─────────────────────────────── catálogo ───────────────────────────────

@@ -12,10 +12,13 @@ petición: una petición mal formada recibe su 422 aunque MongoDB no responda.
 
 from __future__ import annotations
 
-from typing import Annotated
+from collections.abc import Sequence
+from typing import Annotated, Any, Final
 
 from fastapi import APIRouter, Body, Form, Path, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import TypeAdapter, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from app.api import API_PREFIX
@@ -41,13 +44,14 @@ from app.api.responses import (
 )
 from app.capacity import import_memory, reserve_memory
 from app.repositories.datasets import DatasetRepository
-from app.schemas.common import RESOURCE_ID_PATTERN
+from app.schemas.common import CORE_SCALE, RESOURCE_ID_PATTERN
 from app.schemas.datasets import (
     DataOrigin,
     Dataset,
     DatasetCreate,
     ImportForm,
     ImportPreview,
+    ImportScale,
     VariableUpdate,
     VariableUpdateResult,
 )
@@ -62,13 +66,82 @@ from app.services.datasets import (
     typed_from_request,
     typed_from_stored,
 )
-from app.services.importing import ImportLimits, ImportOptions, check_confirmable, import_upload
+from app.services.importing import (
+    ImportLimits,
+    ImportOptions,
+    ScaleDeclaration,
+    check_confirmable,
+    import_upload,
+)
 
 __all__ = ["router"]
 
 router = APIRouter(
     prefix=f"{API_PREFIX}/datasets", tags=["Conjuntos de datos"], responses=COMMON_RESPONSES
 )
+
+
+_SCALES_FIELD: Final = ("body", "escalas")
+_IMPORT_SCALES: Final = TypeAdapter(list[ImportScale])
+
+
+def _scales_error(problems: Sequence[dict[str, Any]]) -> RequestValidationError:
+    return RequestValidationError(
+        [{"msg": "", "input": None, **problem, "loc": (*_SCALES_FIELD, *problem["loc"])} for problem in problems]
+    )
+
+
+def _declared_scales(raw: str | None) -> tuple[ScaleDeclaration, ...]:
+    """Las escalas que declara el formulario de importación (CU-02, 7a).
+
+    Cada problema se señala en su sitio dentro del campo, como los del cuerpo de cualquier otra
+    ruta: «escalas» no es un JSON, a una ordinal le falta su orden, una columna se repite.
+
+    Raises:
+        RequestValidationError: 422 con cada problema en su ubicación.
+    """
+    if raw is None or not raw.strip():
+        return ()
+    try:
+        declared = _IMPORT_SCALES.validate_json(raw)
+    except ValidationError as error:
+        raise _scales_error(
+            [
+                {**problem, "type": "escalas_no_json", "loc": ()}
+                if problem["type"] == "json_invalid"
+                else dict(problem)
+                for problem in error.errors()
+            ]
+        ) from None
+    names = [scale.name for scale in declared]
+    repeated = [
+        {"type": "valor_repetido", "loc": (index, "nombre"), "ctx": {"columna": name}}
+        for index, name in enumerate(names)
+        if name in names[:index]
+    ]
+    if repeated:
+        raise _scales_error(repeated)
+    return tuple(
+        ScaleDeclaration(
+            scale.name,
+            CORE_SCALE[scale.scale],
+            None if scale.categories is None else tuple(scale.categories),
+        )
+        for scale in declared
+    )
+
+
+def _unknown_columns(
+    scales: Sequence[ScaleDeclaration], unknown: Sequence[str]
+) -> RequestValidationError:
+    """422: el archivo no tiene alguna de las columnas cuya escala se declara."""
+    return _scales_error(
+        [
+            {"type": "columna_inexistente", "loc": (index, "nombre"), "ctx": {"columna": scale.column}}
+            for index, scale in enumerate(scales)
+            if scale.column in unknown
+        ]
+    )
 
 
 async def _repository(request: Request) -> DatasetRepository:
@@ -204,6 +277,7 @@ async def import_dataset(
     owner: Owner,
 ) -> ImportPreview | JSONResponse:
     settings = settings_of(request)
+    scales = _declared_scales(form.scales)
     # Antes de leerlo: leer un archivo ocupa en memoria varias veces su tamaño (RNF-REN-04).
     await reserve_memory(import_memory(form.file.size or 0, confirm=form.confirm))
     # La lectura es trabajo de CPU y de disco: fuera del bucle de eventos.
@@ -219,9 +293,12 @@ async def import_dataset(
             header=form.header,
             decimal_separator=form.decimal_separator,
             sheet=form.sheet,
+            scales=scales,
         ),
         limits=ImportLimits.from_settings(settings),
     )
+    if result.unknown_scales:
+        raise _unknown_columns(scales, result.unknown_scales)
     if not form.confirm:
         return result.preview
     check_confirmable(result.preview)

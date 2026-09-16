@@ -8,21 +8,38 @@ Escritas antes que la implementación.
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from app.errors import ApiError
-from app.schemas.datasets import DataOrigin, DecimalSeparator, Delimiter, TextEncoding
+from app.resources import anexo_b
+from app.schemas.common import MeasurementScale
+from app.schemas.datasets import (
+    DataOrigin,
+    DecimalSeparator,
+    Delimiter,
+    PreviewColumn,
+    TextEncoding,
+)
+from app.services.datasets import typed_from_import
 from app.services.importing import (
     UNREADABLE,
     ImportLimits,
+    ImportOptions,
+    ImportResult,
     RawCell,
+    ScaleDeclaration,
     decide_decimal_separator,
     decode_text,
     detect_delimiter,
     file_format,
+    import_file,
     parse_number,
     read_delimited,
 )
+from core.models import Scale
+from core.scales import TypedVariable
 
 LIMITES = ImportLimits(max_bytes=10 * 1024 * 1024, max_rows=100_000, max_columns=50)
 
@@ -360,3 +377,145 @@ def test_mas_columnas_que_el_limite_se_rechazan() -> None:
 def test_una_celda_con_bytes_ilegibles_se_marca_como_ilegible() -> None:
     _, columnas, _ = _tabla("Facultad\nDise�o\nMedicina\n")
     assert columnas == [[UNREADABLE, "Medicina"]]
+
+
+# ─────────────────── escalas declaradas antes de importar (CU-02, 7a) ───────────────────
+
+
+def _csv(*lineas: str) -> bytes:
+    return ("\r\n".join(lineas) + "\r\n").encode()
+
+
+B1_CSV = _csv(
+    "Puntaje,Facultad",
+    *(f"{p},{f}" for p, f in zip(anexo_b.B1_PUNTAJE, anexo_b.B1_FACULTAD, strict=True)),
+)
+B8_CSV = _csv("Satisfacción", *(valor or "" for valor in anexo_b.B8_SATISFACCION))
+"""El caso 5 del Anexo B.8 está vacío: una fila en blanco entre filas con datos."""
+
+
+def _importar(datos: bytes, *declaradas: ScaleDeclaration, **opciones: Any) -> ImportResult:
+    return import_file(
+        datos,
+        filename="datos.csv",
+        name=None,
+        options=ImportOptions(scales=declaradas, **opciones),
+        limits=LIMITES,
+    )
+
+
+def _columna(resultado: ImportResult, nombre: str) -> PreviewColumn:
+    (columna,) = [c for c in resultado.preview.columns if c.name == nombre]
+    return columna
+
+
+def _tipificada(resultado: ImportResult, nombre: str) -> TypedVariable:
+    tipificadas, _ = typed_from_import(resultado)
+    (variable,) = [v for v in tipificadas if v.variable.name == nombre]
+    return variable
+
+
+def test_sin_escalas_declaradas_cada_columna_se_importa_con_la_inferida() -> None:
+    resultado = _importar(B1_CSV)
+    puntaje, facultad = _columna(resultado, "Puntaje"), _columna(resultado, "Facultad")
+    assert (puntaje.inferred_scale, puntaje.scale, puntaje.categories) == (
+        MeasurementScale.METRIC,
+        MeasurementScale.METRIC,
+        None,
+    )
+    assert (facultad.inferred_scale, facultad.scale) == (
+        MeasurementScale.NOMINAL,
+        MeasurementScale.NOMINAL,
+    )
+    assert resultado.unknown_scales == ()
+    assert _tipificada(resultado, "Puntaje").inferred
+
+
+def test_una_ordinal_declarada_se_importa_con_su_orden() -> None:
+    """RF-TIP-03 y CU-02, 7a: el usuario declara la ordinal y fija el orden antes de confirmar."""
+    orden = anexo_b.B8_SATISFACCION_ORDER
+    resultado = _importar(B8_CSV, ScaleDeclaration("Satisfacción", Scale.ORDINAL, orden))
+    columna = _columna(resultado, "Satisfacción")
+    assert columna.inferred_scale is MeasurementScale.NOMINAL
+    assert (columna.scale, columna.categories) == (MeasurementScale.ORDINAL, list(orden))
+    assert (columna.identifier, columna.missing_n, columna.uninterpretable_n) == (False, 1, 0)
+    variable = _tipificada(resultado, "Satisfacción")
+    assert (variable.typing.scale, variable.typing.categories) == (Scale.ORDINAL, orden)
+    assert not variable.inferred
+    assert variable.valid_n == 12
+
+
+def test_una_ordinal_sin_orden_propone_el_de_aparicion_nunca_el_alfabetico() -> None:
+    resultado = _importar(B8_CSV, ScaleDeclaration("Satisfacción", Scale.ORDINAL))
+    assert _columna(resultado, "Satisfacción").categories == [
+        "Alta",
+        "Media",
+        "Muy alta",
+        "Baja",
+        "Muy baja",
+    ]
+
+
+def test_una_categoria_que_falta_en_el_orden_declarado_no_es_interpretable() -> None:
+    """RF-IMP-09: se cuenta, y el archivo no se descarta por ello."""
+    orden = ("Muy baja", "Baja", "Media", "Alta")
+    resultado = _importar(B8_CSV, ScaleDeclaration("Satisfacción", Scale.ORDINAL, orden))
+    assert _columna(resultado, "Satisfacción").uninterpretable_n == 2
+    assert _tipificada(resultado, "Satisfacción").incompatible_n == 2
+
+
+def test_declarar_metrica_una_columna_de_texto_cuenta_sus_textos_como_no_interpretables() -> None:
+    resultado = _importar(B1_CSV, ScaleDeclaration("Facultad", Scale.METRIC))
+    facultad = _columna(resultado, "Facultad")
+    assert (facultad.inferred_scale, facultad.scale) == (
+        MeasurementScale.NOMINAL,
+        MeasurementScale.METRIC,
+    )
+    assert facultad.uninterpretable_n == 24
+    assert resultado.preview.rows[0] == [62, "Administración"]
+    variable = _tipificada(resultado, "Facultad")
+    assert (variable.typing.scale, variable.valid_n, variable.incompatible_n) == (
+        Scale.METRIC,
+        0,
+        24,
+    )
+
+
+def test_declarar_la_escala_que_ya_se_infiere_la_deja_declarada() -> None:
+    """Como en ``POST /api/v1/datasets``: una escala que se envía es una escala declarada."""
+    resultado = _importar(B1_CSV, ScaleDeclaration("Puntaje", Scale.METRIC))
+    assert _columna(resultado, "Puntaje").scale is MeasurementScale.METRIC
+    assert not _tipificada(resultado, "Puntaje").inferred
+
+
+def test_una_escala_para_una_columna_que_no_existe_se_informa_sin_aplicarse() -> None:
+    resultado = _importar(
+        B1_CSV, ScaleDeclaration("Nota", Scale.METRIC), ScaleDeclaration("Facultad", Scale.METRIC)
+    )
+    assert resultado.unknown_scales == ("Nota",)
+    assert _columna(resultado, "Facultad").scale is MeasurementScale.METRIC
+    assert [c.name for c in resultado.preview.columns] == ["Puntaje", "Facultad"]
+
+
+def test_lo_que_se_crea_es_lo_que_muestra_la_vista_previa() -> None:
+    """Encontrado en la revisión E-28: con el punto elegido como separador, «74,5» no es un número
+    y la vista previa muestra la columna nominal, pero al confirmar se volvía a inferir con la
+    lectura de la rejilla, que admite los dos separadores, y se creaba métrica (RF-IMP-07)."""
+    resultado = _importar(
+        _csv("Nota", "74,5", "74.25"),
+        delimiter=Delimiter.SEMICOLON,
+        decimal_separator=DecimalSeparator.POINT,
+    )
+    assert _columna(resultado, "Nota").scale is MeasurementScale.NOMINAL
+    variable = _tipificada(resultado, "Nota")
+    assert (variable.typing.scale, variable.inferred) == (Scale.NOMINAL, True)
+    assert variable.variable.valid_values() == ("74,5", "74.25")
+
+
+def test_una_escala_declarada_en_una_columna_pendiente_espera_al_separador() -> None:
+    """Mientras no se elige el separador decimal, sus valores no se pueden leer (RF-IMP-05)."""
+    datos = _csv("Caso,Puntaje ponderado", *(f'{i},"{p * 25:,}"' for i, p in enumerate(anexo_b.B1_PUNTAJE, 1)))
+    resultado = _importar(datos, ScaleDeclaration("Puntaje ponderado", Scale.NOMINAL))
+    columna = _columna(resultado, "Puntaje ponderado")
+    assert [p.column for p in resultado.preview.pending] == ["Puntaje ponderado"]
+    assert (columna.scale, columna.uninterpretable_n) == (MeasurementScale.NOMINAL, 0)

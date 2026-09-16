@@ -53,7 +53,7 @@ import tempfile
 import zipfile
 from collections import Counter
 from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from enum import Enum
 from pathlib import Path
@@ -78,6 +78,8 @@ from app.schemas.datasets import (
 )
 from app.schemas.errors import ErrorDetail
 from core.inference import ScaleInference, infer_scale
+from core.models import DomainError, Scale
+from core.scales import Typing, category_text, type_variable
 
 __all__ = [
     "MIB",
@@ -90,6 +92,7 @@ __all__ = [
     "ImportResult",
     "RawCell",
     "RawTable",
+    "ScaleDeclaration",
     "TypedColumn",
     "Unreadable",
     "check_confirmable",
@@ -165,6 +168,20 @@ class ImportLimits:
 
 
 @dataclass(frozen=True, slots=True)
+class ScaleDeclaration:
+    """La escala que el usuario declara para una columna antes de importarla (CU-02, 7a).
+
+    Sustituye a la inferida con las mismas reglas que un cambio de escala posterior
+    (RF-TIP-04). Una ordinal sin orden recibe el de aparición de sus categorías, para que el
+    usuario lo corrija antes de confirmar: el sistema nunca lo deduce (RF-TIP-03).
+    """
+
+    column: str
+    scale: Scale
+    categories: tuple[str, ...] | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class ImportOptions:
     """Cómo leer el archivo. Lo automático se detecta; lo demás lo ha corregido el usuario."""
 
@@ -173,6 +190,8 @@ class ImportOptions:
     header: bool = True
     decimal_separator: DecimalSeparator = DecimalSeparator.AUTO
     sheet: str | None = None
+    scales: tuple[ScaleDeclaration, ...] = ()
+    """Escalas declaradas por el usuario; las columnas que no aparecen, con la inferida."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,6 +212,8 @@ class TypedColumn:
     inference: ScaleInference
     missing_n: int
     uninterpretable_n: int
+    typing: Typing | None = None
+    """La tipificación declarada por el usuario; ``None`` si se importa con la inferida."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -201,6 +222,8 @@ class ImportResult:
 
     preview: ImportPreview
     columns: tuple[TypedColumn, ...]
+    unknown_scales: tuple[str, ...] = ()
+    """Columnas con una escala declarada que el archivo no tiene: no se ha aplicado."""
 
 
 # ─────────────────────────────── errores ───────────────────────────────
@@ -815,6 +838,71 @@ def _typed_column(name: str, cells: Sequence[RawCell], decision: DecimalDecision
     return TypedColumn(name, values, infer_scale(values), missing, unreadable)
 
 
+def _categories_in_order(values: Sequence[int | float | str | None]) -> tuple[str, ...]:
+    """Las categorías en el orden en que aparecen, nunca en el alfabético, que sería un orden
+    falso (RF-TIP-03): el de aparición no pretende ser ninguno."""
+    return tuple(dict.fromkeys(category_text(value) for value in values if value is not None))
+
+
+def _declared_column(column: TypedColumn, declaration: ScaleDeclaration) -> TypedColumn:
+    """La columna con la escala que declara el usuario, con las reglas de RF-TIP-04.
+
+    Raises:
+        ApiError: 422 si la escala no se puede declarar sobre la columna tal como está.
+    """
+    categories = declaration.categories
+    if declaration.scale is Scale.ORDINAL and categories is None:
+        categories = _categories_in_order(column.values)
+        if not categories:
+            raise _declaration_error(declaration, text("validacion", "ordinal_sin_datos"))
+    inferred = Typing(scale=column.inference.scale, identifier=column.inference.identifier)
+    try:
+        typing = inferred.changed(scale=declaration.scale, categories=categories)
+    except DomainError as error:
+        raise _declaration_error(declaration, str(error)) from None
+    return replace(column, typing=typing)
+
+
+def _declaration_error(declaration: ScaleDeclaration, message: str) -> ApiError:
+    detail = ErrorDetail(
+        location=["body", "escalas"],
+        column=declaration.column,
+        type="tipificacion",
+        message=message,
+    )
+    return ApiError(422, "validacion", text("errores", "validacion"), [detail])
+
+
+def _preview_column(column: TypedColumn, *, pending: bool) -> PreviewColumn:
+    """Una columna de la vista previa, con la escala con la que se importará.
+
+    Con una escala declarada, los valores que no encajan en ella se cuentan con los que no
+    se han podido leer (RF-IMP-09, RF-DAT-07). Los de una columna pendiente del separador
+    decimal aún no se pueden leer: se cuentan cuando se elige.
+    """
+    typing = column.typing
+    if typing is None:
+        return PreviewColumn(
+            name=column.name,
+            inferred_scale=API_SCALE[column.inference.scale],
+            scale=API_SCALE[column.inference.scale],
+            categories=None,
+            identifier=column.inference.identifier,
+            missing_n=column.missing_n,
+            uninterpretable_n=column.uninterpretable_n,
+        )
+    incompatible = 0 if pending else type_variable(column.name, column.values, typing).incompatible_n
+    return PreviewColumn(
+        name=column.name,
+        inferred_scale=API_SCALE[column.inference.scale],
+        scale=API_SCALE[typing.scale],
+        categories=None if typing.categories is None else list(typing.categories),
+        identifier=typing.identifier,
+        missing_n=column.missing_n,
+        uninterpretable_n=column.uninterpretable_n + incompatible,
+    )
+
+
 def _pending_decimal(column: str) -> PendingDecision:
     return PendingDecision(
         kind="separador_decimal_ambiguo",
@@ -888,10 +976,14 @@ def import_file(
         decision = decide_decimal_separator(list(zip(table.names, table.columns, strict=True)))
     else:
         decision = DecimalDecision(separator=options.decimal_separator, undecided=())
+    declared = {declaration.column: declaration for declaration in options.scales}
     columns = tuple(
-        _typed_column(column_name, cells, decision)
+        _declared_column(_typed_column(column_name, cells, decision), declared[column_name])
+        if column_name in declared
+        else _typed_column(column_name, cells, decision)
         for column_name, cells in zip(table.names, table.columns, strict=True)
     )
+    names = set(table.names)
     preview = ImportPreview(
         name=dataset_name,
         format=origin,
@@ -903,13 +995,7 @@ def import_file(
         sheet=(sheets[0] if options.sheet is None else options.sheet) if sheets else None,
         row_count=table.row_count,
         columns=[
-            PreviewColumn(
-                name=column.name,
-                inferred_scale=API_SCALE[column.inference.scale],
-                identifier=column.inference.identifier,
-                missing_n=column.missing_n,
-                uninterpretable_n=column.uninterpretable_n,
-            )
+            _preview_column(column, pending=column.name in decision.undecided)
             for column in columns
         ],
         rows=[
@@ -918,7 +1004,11 @@ def import_file(
         ],
         pending=[_pending_decimal(column) for column in decision.undecided],
     )
-    return ImportResult(preview=preview, columns=columns)
+    return ImportResult(
+        preview=preview,
+        columns=columns,
+        unknown_scales=tuple(name for name in declared if name not in names),
+    )
 
 
 def import_upload(

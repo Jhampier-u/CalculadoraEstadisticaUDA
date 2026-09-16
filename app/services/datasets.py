@@ -159,8 +159,22 @@ def typed_from_request(body: DatasetCreate) -> list[TypedVariable]:
 
 
 def typed_from_import(result: ImportResult) -> tuple[list[TypedVariable], list[list[CellValue]]]:
-    """Las columnas y las filas de una importación confirmada, con la escala inferida."""
-    typed = [type_variable(column.name, column.values) for column in result.columns]
+    """Las columnas y las filas de una importación confirmada, con la escala de su vista previa.
+
+    La declarada o, si no la hay, la inferida al leer el archivo, que no se vuelve a inferir: la
+    rejilla lee «74,5» como número con cualquier separador, y la importación con el elegido
+    (RF-IMP-05). Lo que se crea es lo que mostraba la vista previa (RF-IMP-07).
+    """
+    typed = [
+        type_variable(
+            column.name,
+            column.values,
+            column.typing
+            or Typing(scale=column.inference.scale, identifier=column.inference.identifier),
+            inferred=column.typing is None,
+        )
+        for column in result.columns
+    ]
     row_count = result.preview.row_count
     if not result.columns:
         return typed, [[] for _ in range(row_count)]

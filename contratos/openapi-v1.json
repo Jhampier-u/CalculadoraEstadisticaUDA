@@ -587,6 +587,8 @@
                         {
                           "nombre": "Puntaje",
                           "escalaInferida": "metrica",
+                          "escala": "metrica",
+                          "categorias": null,
                           "identificador": false,
                           "nOmitido": 0,
                           "nNoInterpretable": 0
@@ -594,6 +596,8 @@
                         {
                           "nombre": "Facultad",
                           "escalaInferida": "nominal",
+                          "escala": "nominal",
+                          "categorias": null,
                           "identificador": false,
                           "nOmitido": 0,
                           "nNoInterpretable": 0
@@ -701,6 +705,8 @@
                         {
                           "nombre": "Satisfacción",
                           "escalaInferida": "nominal",
+                          "escala": "nominal",
+                          "categorias": null,
                           "identificador": false,
                           "nOmitido": 1,
                           "nNoInterpretable": 0
@@ -767,6 +773,8 @@
                         {
                           "nombre": "Caso",
                           "escalaInferida": "metrica",
+                          "escala": "metrica",
+                          "categorias": null,
                           "identificador": false,
                           "nOmitido": 0,
                           "nNoInterpretable": 0
@@ -774,6 +782,8 @@
                         {
                           "nombre": "Puntaje ponderado",
                           "escalaInferida": "metrica",
+                          "escala": "metrica",
+                          "categorias": null,
                           "identificador": false,
                           "nOmitido": 0,
                           "nNoInterpretable": 0
@@ -7392,6 +7402,18 @@
             "title": "Hoja",
             "description": "Hoja que se importa de un XLSX (RF-IMP-06)."
           },
+          "escalas": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Escalas",
+            "description": "Escalas que el usuario corrige en la vista previa (CU-02, 7a), en JSON: una lista de objetos con «nombre», la columna tal como la nombra la vista previa; «escala»; y, en las ordinales, «categorias», de menor a mayor. Sustituyen a las inferidas en la vista previa y en el conjunto que se crea, con las reglas de un cambio de escala (RF-TIP-04). Por ejemplo: [{\"nombre\": \"Satisfacción\", \"escala\": \"ordinal\", \"categorias\": [\"Muy baja\", \"Baja\", \"Media\", \"Alta\", \"Muy alta\"]}]."
+          },
           "confirmar": {
             "type": "boolean",
             "title": "Confirmar",
@@ -8224,7 +8246,27 @@
             "title": "Nombre"
           },
           "escalaInferida": {
-            "$ref": "#/components/schemas/MeasurementScale"
+            "$ref": "#/components/schemas/MeasurementScale",
+            "description": "La escala que infiere el sistema (RF-TIP-02); nunca la ordinal (RF-TIP-03)."
+          },
+          "escala": {
+            "$ref": "#/components/schemas/MeasurementScale",
+            "description": "La escala con la que se importará: la declarada en «escalas» o, si no se declara, la inferida (CU-02, 7a)."
+          },
+          "categorias": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Categorias",
+            "description": "Orden de las categorías, de menor a mayor, si se importa como ordinal; null en las demás."
           },
           "identificador": {
             "type": "boolean",
@@ -8236,7 +8278,8 @@
           },
           "nNoInterpretable": {
             "type": "integer",
-            "title": "Nnointerpretable"
+            "title": "Nnointerpretable",
+            "description": "Valores que no se han podido leer o que no encajan en la escala con la que se importará: se señalan y no se usan (RF-IMP-09, RF-DAT-07)."
           }
         },
         "additionalProperties": false,
@@ -8244,12 +8287,14 @@
         "required": [
           "nombre",
           "escalaInferida",
+          "escala",
+          "categorias",
           "identificador",
           "nOmitido",
           "nNoInterpretable"
         ],
         "title": "PreviewColumn",
-        "description": "Una columna de la vista previa, con su escala inferida (RF-IMP-07, RF-IMP-09)."
+        "description": "Una columna de la vista previa, con la escala con la que se importará (RF-IMP-07, CU-02)."
       },
       "QuantileInterpolationBlock": {
         "properties": {

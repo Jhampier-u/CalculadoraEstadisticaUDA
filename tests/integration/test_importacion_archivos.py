@@ -34,6 +34,8 @@ from app.middleware import (
     MemoryAdmissionMiddleware,
     UploadSizeLimitMiddleware,
 )
+from app.resources import text
+from app.resources.anexo_b import B8_SATISFACCION, B8_SATISFACCION_ORDER
 from app.services.datasets import typed_from_import
 from app.services.health import DependencyCheck
 
@@ -164,6 +166,8 @@ def test_el_anexo_b1_se_importa_igual_en_cada_codificacion_y_delimitador(
         {
             "nombre": "Puntaje",
             "escalaInferida": "metrica",
+            "escala": "metrica",
+            "categorias": None,
             "identificador": False,
             "nOmitido": 0,
             "nNoInterpretable": 0,
@@ -171,6 +175,8 @@ def test_el_anexo_b1_se_importa_igual_en_cada_codificacion_y_delimitador(
         {
             "nombre": "Facultad",
             "escalaInferida": "nominal",
+            "escala": "nominal",
+            "categorias": None,
             "identificador": False,
             "nOmitido": 0,
             "nNoInterpretable": 0,
@@ -278,6 +284,115 @@ def test_la_eleccion_del_usuario_resuelve_la_ambiguedad(
     assert [fila[1] for fila in vista["filas"]] == esperados
 
 
+# ─────────────────────────────── escalas declaradas (CU-02, 7a) ───────────────────────────────
+
+B8_CSV = ("Satisfacción\r\n" + "".join(f"{valor or ''}\r\n" for valor in B8_SATISFACCION)).encode()
+"""El Anexo B.8: el caso 5 está vacío, una fila en blanco entre filas con datos."""
+
+
+def _escalas(*declaradas: Json) -> str:
+    return json.dumps(list(declaradas), ensure_ascii=False)
+
+
+def test_sin_escalas_declaradas_cada_columna_se_importa_con_la_inferida(cliente: TestClient) -> None:
+    vista = _vista(_importar(cliente, "anexo_b1.csv", _archivo("anexo_b1_utf8_coma.csv")))
+    assert [(c["escalaInferida"], c["escala"], c["categorias"]) for c in vista["columnas"]] == [
+        ("metrica", "metrica", None),
+        ("nominal", "nominal", None),
+    ]
+
+
+def test_la_vista_previa_se_regenera_con_la_escala_que_declara_el_usuario(
+    cliente: TestClient,
+) -> None:
+    """CU-02, 7a: el usuario corrige la escala de una variable y la vista previa se regenera."""
+    orden = list(B8_SATISFACCION_ORDER)
+    declarada = {"nombre": "Satisfacción", "escala": "ordinal", "categorias": orden}
+    vista = _vista(_importar(cliente, "satisfaccion.csv", B8_CSV, escalas=_escalas(declarada)))
+    (columna,) = vista["columnas"]
+    assert (columna["escalaInferida"], columna["escala"], columna["categorias"]) == (
+        "nominal",
+        "ordinal",
+        orden,
+    )
+    assert (columna["nOmitido"], columna["nNoInterpretable"]) == (1, 0)
+
+
+def test_los_valores_que_no_encajan_en_la_escala_declarada_se_cuentan(cliente: TestClient) -> None:
+    """RF-IMP-09: se cuentan como no interpretables, sin descartar el archivo."""
+    declarada = {"nombre": "Facultad", "escala": "metrica"}
+    vista = _vista(
+        _importar(
+            cliente, "anexo_b1.csv", _archivo("anexo_b1_utf8_coma.csv"), escalas=_escalas(declarada)
+        )
+    )
+    facultad = vista["columnas"][1]
+    assert (facultad["escala"], facultad["nNoInterpretable"]) == ("metrica", 24)
+
+
+def test_una_escala_de_una_columna_que_no_esta_en_el_archivo_se_rechaza_en_su_campo(
+    cliente: TestClient,
+) -> None:
+    respuesta = _importar(
+        cliente,
+        "anexo_b1.csv",
+        _archivo("anexo_b1_utf8_coma.csv"),
+        escalas=_escalas(
+            {"nombre": "Facultad", "escala": "nominal"}, {"nombre": "Nota", "escala": "metrica"}
+        ),
+    )
+    (detalle,) = _detalles(respuesta)
+    assert (detalle["ubicacion"], detalle["columna"], detalle["tipo"]) == (
+        ["body", "escalas", 1, "nombre"],
+        "Nota",
+        "columna_inexistente",
+    )
+    assert detalle["mensaje"] == text("validacion", "columna_inexistente")
+
+
+@pytest.mark.parametrize(
+    ("escalas", "ubicacion", "tipo"),
+    [
+        ("ordinal", ["body", "escalas"], "escalas_no_json"),
+        ('{"nombre": "Facultad", "escala": "nominal"}', ["body", "escalas"], "list_type"),
+        (
+            '[{"nombre": "Facultad", "escala": "ordinal"}]',
+            ["body", "escalas", 0, "categorias"],
+            "categorias_requeridas",
+        ),
+        (
+            '[{"nombre": "Facultad", "escala": "nominal", "categorias": ["A", "B"]}]',
+            ["body", "escalas", 0, "categorias"],
+            "categorias_sin_escala_ordinal",
+        ),
+        ('[{"nombre": "Facultad", "escala": "razon"}]', ["body", "escalas", 0, "escala"], "enum"),
+        ('[{"escala": "nominal"}]', ["body", "escalas", 0, "nombre"], "missing"),
+        (
+            '[{"nombre": "Facultad", "escala": "nominal"}, {"nombre": "Facultad", "escala": "metrica"}]',
+            ["body", "escalas", 1, "nombre"],
+            "valor_repetido",
+        ),
+    ],
+)
+def test_unas_escalas_mal_escritas_se_rechazan_en_su_campo_con_su_motivo(
+    cliente: TestClient, escalas: str, ubicacion: list[str | int], tipo: str
+) -> None:
+    """RF-IUS-07: la causa, la ubicación exacta y qué corregir; nunca el mensaje por defecto."""
+    respuesta = _importar(
+        cliente, "anexo_b1.csv", _archivo("anexo_b1_utf8_coma.csv"), escalas=escalas
+    )
+    detalles = _detalles(respuesta)
+    assert [(d["ubicacion"], d["tipo"]) for d in detalles] == [(ubicacion, tipo)]
+    assert detalles[0]["mensaje"] != text("validacion", "por_defecto")
+
+
+def test_el_campo_de_escalas_se_documenta_en_el_contrato(cliente: TestClient) -> None:
+    especificacion = cliente.get("/api/v1/openapi.json").json()
+    formulario = especificacion["components"]["schemas"]["ImportForm"]["properties"]
+    assert "escalas" in formulario
+    assert "categorias" in formulario["escalas"]["description"]
+
+
 # ─────────────────────────────── celdas ───────────────────────────────
 
 
@@ -305,6 +420,8 @@ def test_las_celdas_vacias_son_ausentes_nunca_cero(cliente: TestClient) -> None:
         {
             "nombre": "Satisfacción",
             "escalaInferida": "nominal",
+            "escala": "nominal",
+            "categorias": None,
             "identificador": False,
             "nOmitido": 1,
             "nNoInterpretable": 0,

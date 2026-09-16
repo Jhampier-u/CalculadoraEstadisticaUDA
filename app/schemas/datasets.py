@@ -37,6 +37,7 @@ __all__ = [
     "ImportForm",
     "ImportFormat",
     "ImportPreview",
+    "ImportScale",
     "PendingDecision",
     "PreviewColumn",
     "TextEncoding",
@@ -134,16 +135,21 @@ class ColumnDefinition(RequestModel):
     def _categories_follow_scale(
         cls, categories: list[str] | None, info: ValidationInfo
     ) -> list[str] | None:
-        if "name" not in info.data or "scale" not in info.data:
-            return categories
-        name, scale = info.data["name"], info.data["scale"]
-        if scale is MeasurementScale.ORDINAL and not categories:
-            raise contract_error("categorias_requeridas", columna=name)
-        if scale is not MeasurementScale.ORDINAL and categories is not None:
-            raise contract_error("categorias_sin_escala_ordinal", columna=name)
-        if categories is not None and len(set(categories)) != len(categories):
-            raise contract_error("categoria_repetida", columna=name)
+        return _categories_for_scale(categories, info)
+
+
+def _categories_for_scale(categories: list[str] | None, info: ValidationInfo) -> list[str] | None:
+    """El orden de categorías solo en las ordinales, que lo necesitan, y sin repetir (RF-TIP-03)."""
+    if "name" not in info.data or "scale" not in info.data:
         return categories
+    name, scale = info.data["name"], info.data["scale"]
+    if scale is MeasurementScale.ORDINAL and not categories:
+        raise contract_error("categorias_requeridas", columna=name)
+    if scale is not MeasurementScale.ORDINAL and categories is not None:
+        raise contract_error("categorias_sin_escala_ordinal", columna=name)
+    if categories is not None and len(set(categories)) != len(categories):
+        raise contract_error("categoria_repetida", columna=name)
+    return categories
 
 
 class DatasetCreate(RequestModel):
@@ -315,6 +321,19 @@ class ImportForm(RequestModel):
     sheet: str | None = Field(
         default=None, alias="hoja", description="Hoja que se importa de un XLSX (RF-IMP-06)."
     )
+    scales: str | None = Field(
+        default=None,
+        alias="escalas",
+        description=(
+            "Escalas que el usuario corrige en la vista previa (CU-02, 7a), en JSON: una lista "
+            "de objetos con «nombre», la columna tal como la nombra la vista previa; «escala»; "
+            "y, en las ordinales, «categorias», de menor a mayor. Sustituyen a las inferidas en "
+            "la vista previa y en el conjunto que se crea, con las reglas de un cambio de escala "
+            "(RF-TIP-04). Por ejemplo: "
+            '[{"nombre": "Satisfacción", "escala": "ordinal", '
+            '"categorias": ["Muy baja", "Baja", "Media", "Alta", "Muy alta"]}].'
+        ),
+    )
     confirm: bool = Field(
         default=False,
         alias="confirmar",
@@ -322,14 +341,63 @@ class ImportForm(RequestModel):
     )
 
 
+class ImportScale(RequestModel):
+    """La escala que se declara para una columna de un archivo antes de importarlo (CU-02, 7a)."""
+
+    name: NonBlankText = Field(
+        alias="nombre", description="La columna, con el nombre que le da la vista previa."
+    )
+    scale: MeasurementScale = Field(
+        alias="escala",
+        description="Sustituye a la inferida. La ordinal solo puede declararse (RF-TIP-03).",
+    )
+    categories: list[NonBlankText] | None = Field(
+        default=None,
+        alias="categorias",
+        description="Orden de las categorías, de menor a mayor. Obligatorio en las ordinales y prohibido en las demás.",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _explicit_categories(cls, data: object) -> object:
+        return fill_omitted(data, {"categorias": None})
+
+    @field_validator("categories")
+    @classmethod
+    def _categories_follow_scale(
+        cls, categories: list[str] | None, info: ValidationInfo
+    ) -> list[str] | None:
+        return _categories_for_scale(categories, info)
+
+
 class PreviewColumn(ResponseModel):
-    """Una columna de la vista previa, con su escala inferida (RF-IMP-07, RF-IMP-09)."""
+    """Una columna de la vista previa, con la escala con la que se importará (RF-IMP-07, CU-02)."""
 
     name: str = Field(alias="nombre")
-    inferred_scale: MeasurementScale = Field(alias="escalaInferida")
+    inferred_scale: MeasurementScale = Field(
+        alias="escalaInferida",
+        description="La escala que infiere el sistema (RF-TIP-02); nunca la ordinal (RF-TIP-03).",
+    )
+    scale: MeasurementScale = Field(
+        alias="escala",
+        description=(
+            "La escala con la que se importará: la declarada en «escalas» o, si no se "
+            "declara, la inferida (CU-02, 7a)."
+        ),
+    )
+    categories: list[str] | None = Field(
+        alias="categorias",
+        description="Orden de las categorías, de menor a mayor, si se importa como ordinal; null en las demás.",
+    )
     identifier: bool = Field(alias="identificador")
     missing_n: int = Field(alias="nOmitido")
-    uninterpretable_n: int = Field(alias="nNoInterpretable")
+    uninterpretable_n: int = Field(
+        alias="nNoInterpretable",
+        description=(
+            "Valores que no se han podido leer o que no encajan en la escala con la que se "
+            "importará: se señalan y no se usan (RF-IMP-09, RF-DAT-07)."
+        ),
+    )
 
 
 class PendingDecision(ResponseModel):
