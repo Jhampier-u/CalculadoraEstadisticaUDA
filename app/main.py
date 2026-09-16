@@ -33,6 +33,7 @@ from app.middleware import (
     PrivateCacheMiddleware,
     RateLimitMiddleware,
     RequestContextMiddleware,
+    RevokedSessionMiddleware,
     UploadSizeLimitMiddleware,
 )
 from app.pages import STATIC_DIR
@@ -178,6 +179,9 @@ def create_app(
     # El último middleware añadido es el más externo: el identificador de
     # correlación envuelve también las respuestas de los dos límites, y una
     # subida no se empieza a recibir si la dirección ya ha agotado sus peticiones.
+    # El más interno: una sesión revocada se quita de la petición antes de llegar a ninguna
+    # ruta, y la consulta a la base solo se hace cuando la petición ha pasado los límites (E-27).
+    app.add_middleware(RevokedSessionMiddleware)
     app.add_middleware(
         UploadSizeLimitMiddleware, path=f"{API_PREFIX}/datasets/import", max_mb=settings.max_file_mb
     )

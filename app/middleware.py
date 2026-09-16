@@ -16,19 +16,24 @@ from collections.abc import Callable
 from typing import Final
 
 import structlog
+from pymongo.errors import PyMongoError
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.requests import cookie_parser
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.errors import error_response
-from app.logging_config import get_logger
+from app.logging_config import exception_summary, get_logger
+from app.repositories.users import session_generation
 from app.resources import text
 from app.services.importing import MIB, megabytes
+from app.sessions import ACCOUNT_COOKIE, ADMIN_COOKIE, SessionClaim, account_claim, admin_claim
 
 __all__ = [
     "UPLOAD_FORM_ALLOWANCE",
     "PrivateCacheMiddleware",
     "RateLimitMiddleware",
     "RequestContextMiddleware",
+    "RevokedSessionMiddleware",
     "UploadSizeLimitMiddleware",
 ]
 
@@ -115,6 +120,95 @@ class PrivateCacheMiddleware:
             await send(message)
 
         await self.app(scope, receive, send_without_storing)
+
+
+class RevokedSessionMiddleware:
+    """Una sesión cerrada no vuelve a abrirse con una copia de su cookie (E-27, ASVS 4.0 V3.3.1).
+
+    Las sesiones de cuenta y de administración son cookies firmadas: sin esto, salir las borraba
+    del navegador, pero una copia seguía valiendo hasta caducar. Cada cookie lleva firmada la
+    generación de sesión de su usuario, y salir la sube. Aquí, antes de que la petición llegue a
+    ninguna ruta, se compara la de la cookie con la de la base de datos: si no coinciden, o el
+    usuario ya no existe, la cookie se quita de la petición —las rutas la ven como si no
+    estuviera— y la respuesta la borra del navegador.
+
+    Si MongoDB no responde, la cookie tampoco se usa en esa petición, pero no se borra: una sesión
+    no se pierde por un corte, y una revocada no se cuela por él.
+
+    Solo cuesta una consulta, por el índice de ``_id``, a las peticiones que traen una sesión
+    firmada. Lo de ``/static`` no la necesita y no la hace.
+    """
+
+    PUBLIC_PREFIX: Final = "/static/"
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["path"].startswith(self.PUBLIC_PREFIX):
+            await self.app(scope, receive, send)
+            return
+        cookies = cookie_parser(Headers(scope=scope).get("cookie", ""))
+        signed = {
+            name: claim
+            for name, reader in ((ACCOUNT_COOKIE, account_claim), (ADMIN_COOKIE, admin_claim))
+            if (claim := self._claim(scope, reader, cookies.get(name))) is not None
+        }
+        if not signed:
+            await self.app(scope, receive, send)
+            return
+
+        ignored, revoked = await self._revoked(scope, signed)
+        if not ignored:
+            await self.app(scope, receive, send)
+            return
+
+        kept = "; ".join(
+            f"{name}={value}" for name, value in cookies.items() if name not in ignored
+        )
+        headers = [(k, v) for k, v in scope["headers"] if k != b"cookie"]
+        if kept:
+            headers.append((b"cookie", kept.encode("latin-1")))
+        scope = {**scope, "headers": headers}
+
+        async def send_deleting(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                response_headers = MutableHeaders(scope=message)
+                for name in revoked:
+                    response_headers.append("set-cookie", _DELETION[name])
+            await send(message)
+
+        await self.app(scope, receive, send_deleting)
+
+    @staticmethod
+    def _claim(scope: Scope, reader: Callable[..., SessionClaim | None], value: str | None) -> SessionClaim | None:  # fmt: skip
+        if not value:
+            return None
+        settings = scope["app"].state.settings
+        claim: SessionClaim | None = reader(value, settings.session_secret, now=int(time.time()))
+        return claim
+
+    async def _revoked(
+        self, scope: Scope, signed: dict[str, SessionClaim]
+    ) -> tuple[set[str], set[str]]:
+        """Las cookies que no se usan en esta petición, y de ellas las que se borran."""
+        try:
+            database = await scope["app"].state.database.ready()
+            ignored: set[str] = set()
+            for name, claim in signed.items():
+                if await session_generation(database, claim.user) != claim.generation:
+                    ignored.add(name)
+            return ignored, set(ignored)
+        except PyMongoError as error:
+            _logger.warning("sesion_no_comprobada", **exception_summary(error))
+            return set(signed), set()
+
+
+_DELETION: Final = {
+    ACCOUNT_COOKIE: f"{ACCOUNT_COOKIE}=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=lax",
+    ADMIN_COOKIE: f"{ADMIN_COOKIE}=; Max-Age=0; Path=/admin; Secure; HttpOnly; SameSite=strict",
+}
+"""La cookie revocada, borrada con los mismos atributos con que se puso: si no, no se borra."""
 
 
 class RateLimitMiddleware:

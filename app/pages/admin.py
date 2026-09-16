@@ -39,7 +39,7 @@ from app.repositories.tutorial import (
     save_tutorial_entry,
     tutorial_entry,
 )
-from app.repositories.users import admin_user, user_email
+from app.repositories.users import admin_user, revoke_sessions, session_generation, user_email
 from app.sessions import ADMIN_COOKIE, ADMIN_HOURS, admin_cookie, admin_of
 
 __all__ = ["router"]
@@ -108,13 +108,14 @@ async def enter(request: Request, clave: Annotated[str, Form(max_length=200)] = 
     try:
         database = await database_of(request)
         user = await admin_user(database, settings.admin_email, now=now())
+        generation = await session_generation(database, user) or 0
     except ConnectionFailure as error:
         _logger.error("admin_sin_base_de_datos", **exception_summary(error))
         return _login(request, t("admin_sin_base_de_datos"), status=503)
     response = await _panel(request)
     response.set_cookie(
         ADMIN_COOKIE,
-        admin_cookie(user, settings.session_secret, now=int(time.time())),
+        admin_cookie(user, generation, settings.session_secret, now=int(time.time())),
         max_age=ADMIN_HOURS * 3600,
         httponly=True,
         samesite="strict",
@@ -129,7 +130,13 @@ async def enter(request: Request, clave: Annotated[str, Form(max_length=200)] = 
 
 @router.post("/admin/salir", response_class=HTMLResponse)
 async def leave(request: Request) -> Response:
-    """Cierra la sesión de administración."""
+    """Cierra la sesión de administración, también en el servidor (E-27, ASVS 4.0 V3.3.1)."""
+    user = _session(request)
+    if user is not None:
+        try:
+            await revoke_sessions(await database_of(request), user)
+        except ConnectionFailure as error:
+            _logger.error("admin_sin_base_de_datos", **exception_summary(error))
     response = _login(request, t("admin_sesion_cerrada"))
     response.delete_cookie(ADMIN_COOKIE, path="/admin")
     return response

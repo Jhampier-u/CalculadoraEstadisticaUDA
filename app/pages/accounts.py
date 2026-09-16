@@ -19,6 +19,7 @@ siquiera (SUP-2): la aplicación sigue funcionando en modo anónimo.
 from __future__ import annotations
 
 import time
+from datetime import timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Form, Query, Request, Response
@@ -42,11 +43,13 @@ from app.repositories.users import (
     claim,
     delete_account,
     pending_verification,
+    revoke_sessions,
     start_verification,
     verify,
 )
 from app.schemas.analyses import AnalysisRequest
 from app.services.accounts import (
+    LINK_RESEND_SECONDS,
     VERIFICATION_MINUTES,
     SavedView,
     institutional,
@@ -153,12 +156,23 @@ async def request_link(request: Request, form: Annotated[EmailForm, Form()]) -> 
     try:
         database = await database_of(request)
         moment = now()
-        await start_verification(
-            database, email, token_hash=digest, expires_at=verification_expiry(moment), now=moment
+        started = await start_verification(
+            database,
+            email,
+            token_hash=digest,
+            expires_at=verification_expiry(moment),
+            now=moment,
+            resend_after=timedelta(seconds=LINK_RESEND_SECONDS),
         )
     except ConnectionFailure as error:
         _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
         return await _account_panel(request, t("cuenta_sin_base_de_datos"), status=503)
+    if started is None:
+        # Ya se pidió uno hace menos de un minuto: ni se envía otro ni se anula el que hay.
+        _logger.info("cuenta_enlace_reciente")
+        return await _account_panel(
+            request, t("cuenta_enlace_reciente", segundos=LINK_RESEND_SECONDS), status=429
+        )
     link = f"{str(settings.base_url).rstrip('/')}/cuenta/verificar?testigo={token}"
     subject, body = verification_message(link)
     try:
@@ -212,7 +226,9 @@ async def use_link(request: Request, query: Annotated[TokenQuery, Query()]) -> R
     response = RedirectResponse("/", status_code=303)
     response.set_cookie(
         ACCOUNT_COOKIE,
-        account_cookie(account.id, settings.session_secret, now=int(time.time())),
+        account_cookie(
+            account.id, account.session_generation, settings.session_secret, now=int(time.time())
+        ),
         **account_options(),
     )
     # El testigo anónimo ya ha entregado su trabajo a la cuenta y no identifica nada: se
@@ -237,7 +253,17 @@ async def _claim_session(request: Request, database: Database, account: Account)
 
 @router.post("/fragmentos/cuenta/salir", response_class=HTMLResponse)
 async def leave(request: Request) -> Response:
-    """Cierra la sesión de la cuenta y devuelve a la sesión anónima que hubiera."""
+    """Cierra la sesión de la cuenta y devuelve a la sesión anónima que hubiera.
+
+    La cierra en el servidor, no solo en este navegador: sube la generación de sesión de la
+    cuenta, y ninguna copia de la cookie vuelve a valer (E-27, ASVS 4.0 V3.3.1).
+    """
+    owner = account_owner(request)
+    if owner is not None:
+        try:
+            await revoke_sessions(await database_of(request), owner.removeprefix("usuario:"))
+        except ConnectionFailure as error:
+            _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
     response = _panel(
         request,
         {

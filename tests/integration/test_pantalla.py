@@ -84,6 +84,7 @@ HTMX = "/static/js/htmx-2.0.10.min.js"
 REJILLA_JS = "/static/js/rejilla.js"
 GRAFICOS_JS = "/static/js/graficos.js"
 PORTAPAPELES_JS = "/static/js/portapapeles.js"
+CUENTA_JS = "/static/js/cuenta.js"
 PLOTLY_JS = "/static/js/plotly-4.0.0.min.js"
 HTMX_SHA256 = "cepnGFv6jJjDnTFxfG/OXYUjcPzf0SnbRUN3TTFFwN4="
 """Huella publicada del archivo de htmx.org 2.0.10 que se sirve (dist/htmx.min.js)."""
@@ -389,7 +390,13 @@ def test_estilos_y_htmx_se_sirven_desde_la_propia_aplicacion(
     scripts = raiz.buscar(lambda n: n.etiqueta == "script")
     assert hoja.get("href") == "/static/css/estilos.css"
     # plotly.js no se carga con la pantalla: lo pide graficos.js con el primer gráfico (E-21).
-    assert [s.get("src") for s in scripts] == [HTMX, REJILLA_JS, GRAFICOS_JS, PORTAPAPELES_JS]
+    assert [s.get("src") for s in scripts] == [
+        HTMX,
+        REJILLA_JS,
+        GRAFICOS_JS,
+        PORTAPAPELES_JS,
+        CUENTA_JS,
+    ]
     assert all("defer" in s.atributos for s in scripts)
     for ruta in (GRAFICOS_JS, PLOTLY_JS):
         servido = cliente.get(ruta)

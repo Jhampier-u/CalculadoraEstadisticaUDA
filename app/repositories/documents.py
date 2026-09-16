@@ -266,6 +266,8 @@ class UserDocument(DocumentModel):
     created_at: MongoDatetime = Field(alias="altaEn")
     verification_hash: Sha256Hex | None = Field(default=None, alias="testigoVerificacion")
     verification_expires: MongoDatetime | None = Field(default=None, alias="verificacionExpira")
+    session_generation: int = Field(default=0, alias="generacionSesion", ge=0)
+    """Sube al salir: invalida en el servidor todas las cookies de sesión anteriores (E-27)."""
 
 
 class CatalogEntryDocument(DocumentModel):

@@ -247,6 +247,20 @@ def test_sin_sesion_no_se_guarda_nada(pantalla: Pantalla) -> None:
     assert media["nombre"] != "n"
 
 
+def test_salir_de_la_administracion_invalida_una_copia_de_la_cookie(
+    administrador: Pantalla,
+) -> None:
+    """ASVS 4.0 V3.3.1 (E-27): la sesión de administración también se cierra en el servidor."""
+    copia = administrador.cliente.cookies.get(ADMIN_COOKIE)
+    assert copia
+    salida = administrador.cliente.post("/admin/salir")
+    assert salida.status_code == 200
+
+    administrador.cliente.cookies.set(ADMIN_COOKIE, copia)
+    raiz = analizar(administrador.cliente.get("/admin").text)
+    assert raiz.buscar(lambda n: n.get("type") == "password"), "la copia sigue abriendo el panel"
+
+
 def test_la_cookie_de_administracion_es_segura_tambien_en_desarrollo(
     mongo_uri: str, nombre_base: str
 ) -> None:

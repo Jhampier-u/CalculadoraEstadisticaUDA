@@ -24,6 +24,7 @@ import hashlib
 import hmac
 import re
 import secrets
+from dataclasses import dataclass
 from typing import Final, Literal, TypedDict
 
 from pydantic import SecretStr
@@ -39,9 +40,12 @@ __all__ = [
     "OWNER_PATTERN",
     "SESSION_COOKIE",
     "CookieOptions",
+    "SessionClaim",
+    "account_claim",
     "account_cookie",
     "account_of",
     "account_options",
+    "admin_claim",
     "admin_cookie",
     "admin_of",
     "cookie_options",
@@ -155,64 +159,79 @@ def link_options(minutes: int) -> CookieOptions:
     )
 
 
-# ─────────────────────────── administración de contenidos ───────────────────────────
+# ─────────────────── sesiones firmadas: cuenta y administración (E-24, E-25, E-27) ───────────────────
 
 
-def _admin_signature(user: str, expires: int, secret: SecretStr) -> str:
-    message = f"admin:{user}:{expires}".encode()
+@dataclass(frozen=True, slots=True)
+class SessionClaim:
+    """Lo que dice una cookie de sesión auténtica y vigente: de quién es y de qué generación.
+
+    La generación es la del usuario cuando se emitió la cookie. Salir la incrementa en la base
+    de datos, y toda cookie de una generación anterior deja de valer, esté donde esté (ASVS 4.0
+    V3.3.1, E-27). La compara :class:`app.middleware.RevokedSessionMiddleware`.
+    """
+
+    user: str
+    generation: int
+
+
+def _signature(kind: str, user: str, generation: int, expires: int, secret: SecretStr) -> str:
+    message = f"{kind}:{user}:{generation}:{expires}".encode()
     return hmac.new(secret.get_secret_value().encode(), message, hashlib.sha256).hexdigest()
 
 
-def admin_cookie(user: str, secret: SecretStr, *, now: int) -> str:
-    """La sesión de administrador: a quién pertenece, hasta cuándo vale y su firma."""
-    expires = now + ADMIN_HOURS * 3600
-    return f"{user}:{expires}:{_admin_signature(user, expires, secret)}"
+def _cookie(kind: str, user: str, generation: int, secret: SecretStr, expires: int) -> str:
+    return f"{user}:{generation}:{expires}:{_signature(kind, user, generation, expires, secret)}"
+
+
+def _claim(kind: str, value: str | None, secret: SecretStr, now: int) -> SessionClaim | None:
+    """Lo que afirma una cookie firmada, si es auténtica y está vigente; nada si no lo es.
+
+    Cualquier cosa que no sea exactamente lo que firmó la aplicación se descarta sin usarla.
+    Las firmas llevan su tipo: una cookie de cuenta no vale como de administración.
+    """
+    parts = (value or "").split(":")
+    if len(parts) != 4:
+        return None
+    user, generation, written, signature = parts
+    if not re.fullmatch(r"[0-9a-f]{24}", user) or not generation.isdigit() or not written.isdigit():
+        return None
+    expires = int(written)
+    expected = _signature(kind, user, int(generation), expires, secret)
+    if not hmac.compare_digest(signature, expected):
+        return None
+    return None if expires <= now else SessionClaim(user=user, generation=int(generation))
+
+
+def admin_cookie(user: str, generation: int, secret: SecretStr, *, now: int) -> str:
+    """La sesión de administrador: a quién pertenece, su generación, hasta cuándo vale y su firma."""
+    return _cookie("admin", user, generation, secret, now + ADMIN_HOURS * 3600)
+
+
+def admin_claim(value: str | None, secret: SecretStr, *, now: int) -> SessionClaim | None:
+    return _claim("admin", value, secret, now)
 
 
 def admin_of(value: str | None, secret: SecretStr, *, now: int) -> str | None:
-    """El administrador de una cookie auténtica y vigente; nada si no lo es.
-
-    Cualquier cosa que no sea exactamente lo que firmó la aplicación se descarta sin usarla.
-    """
-    parts = (value or "").split(":")
-    if len(parts) != 3:
-        return None
-    user, written, signature = parts
-    if not re.fullmatch(r"[0-9a-f]{24}", user) or not written.isdigit():
-        return None
-    expires = int(written)
-    if not hmac.compare_digest(signature, _admin_signature(user, expires, secret)):
-        return None
-    return None if expires <= now else user
+    """El administrador de una cookie auténtica y vigente; nada si no lo es."""
+    claim = admin_claim(value, secret, now=now)
+    return None if claim is None else claim.user
 
 
-# ─────────────────────────── sesión de una cuenta (E-25) ───────────────────────────
-
-
-def _account_signature(user: str, expires: int, secret: SecretStr) -> str:
-    message = f"cuenta:{user}:{expires}".encode()
-    return hmac.new(secret.get_secret_value().encode(), message, hashlib.sha256).hexdigest()
-
-
-def account_cookie(user: str, secret: SecretStr, *, now: int) -> str:
-    """La sesión de un usuario registrado: de quién es, hasta cuándo vale y su firma.
+def account_cookie(user: str, generation: int, secret: SecretStr, *, now: int) -> str:
+    """La sesión de un usuario registrado: de quién es, su generación, hasta cuándo vale y su firma.
 
     No guarda nada del usuario salvo su identificador, y va firmada con la clave de sesión:
     quien lea la base de datos, o una copia de seguridad, no puede fabricar una (RF-SES-09).
     """
-    expires = now + ACCOUNT_DAYS * 24 * 3600
-    return f"{user}:{expires}:{_account_signature(user, expires, secret)}"
+    return _cookie("cuenta", user, generation, secret, now + ACCOUNT_DAYS * 24 * 3600)
+
+
+def account_claim(value: str | None, secret: SecretStr, *, now: int) -> SessionClaim | None:
+    return _claim("cuenta", value, secret, now)
 
 
 def account_of(value: str | None, secret: SecretStr, *, now: int) -> str | None:
     """El usuario de una cookie auténtica y vigente; nada si no lo es."""
-    parts = (value or "").split(":")
-    if len(parts) != 3:
-        return None
-    user, written, signature = parts
-    if not re.fullmatch(r"[0-9a-f]{24}", user) or not written.isdigit():
-        return None
-    expires = int(written)
-    if not hmac.compare_digest(signature, _account_signature(user, expires, secret)):
-        return None
-    return None if expires <= now else user
+    claim = account_claim(value, secret, now=now)
+    return None if claim is None else claim.user

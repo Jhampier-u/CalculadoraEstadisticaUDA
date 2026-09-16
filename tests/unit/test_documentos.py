@@ -132,9 +132,15 @@ def test_un_usuario_no_guarda_mas_datos_que_el_correo_y_la_fecha_de_alta() -> No
     }
     guardado = UserDocument.model_validate(usuario).to_mongo()
     # Lo único personal es el correo y la fecha de alta; lo demás es el enlace pendiente
-    # (E-25), que no dice nada de la persona y se borra al usarlo.
+    # (E-25), que no dice nada de la persona y se borra al usarlo, y la generación de sesión
+    # (E-27), un contador que sube al salir para invalidar las cookies anteriores.
     assert {clave: guardado[clave] for clave in usuario} == usuario
-    assert set(guardado) - set(usuario) == {"testigoVerificacion", "verificacionExpira"}
+    assert set(guardado) - set(usuario) == {
+        "testigoVerificacion",
+        "verificacionExpira",
+        "generacionSesion",
+    }
+    assert guardado["generacionSesion"] == 0
     assert guardado["testigoVerificacion"] is None
     with pytest.raises(ValidationError):
         UserDocument.model_validate({**usuario, "nombre": "Juan"})

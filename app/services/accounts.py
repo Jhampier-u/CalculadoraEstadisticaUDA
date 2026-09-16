@@ -25,6 +25,7 @@ from app.services.mail import send_message
 
 __all__ = [
     "INSTITUTIONAL_EMAIL",
+    "LINK_RESEND_SECONDS",
     "VERIFICATION_MINUTES",
     "SavedView",
     "institutional",
@@ -41,6 +42,13 @@ INSTITUTIONAL_EMAIL: Final = re.compile(r"[a-z0-9._%+-]+@([a-z0-9-]+\.)*uazuay\.
 
 VERIFICATION_MINUTES: Final = 30
 """Lo que vale un enlace. Suficiente para abrir el correo, poco para dejarlo olvidado."""
+
+LINK_RESEND_SECONDS: Final = 60
+"""Lo que hay que esperar para pedir otro enlace a la misma dirección (E-27, ASVS 4.0 V2.2.1).
+
+Lo justo para que un correo que tarda llegue antes de pedir otro, y lo bastante para que nadie
+pueda llenar de enlaces el buzón de otra persona ni anularle cada pocos segundos el que pidió.
+"""
 
 TOKEN_BYTES: Final = 32
 

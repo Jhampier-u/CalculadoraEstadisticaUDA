@@ -12,7 +12,7 @@ Escritas antes que la implementación.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import Annotated
+from typing import Annotated, Any
 
 import pytest
 from fastapi import Depends, FastAPI, HTTPException
@@ -25,7 +25,12 @@ from app.sessions import (
     ACCOUNT_COOKIE,
     ADMIN_HOURS,
     SESSION_COOKIE,
+    SessionClaim,
+    account_claim,
+    account_cookie,
+    account_of,
     account_options,
+    admin_claim,
     admin_cookie,
     admin_of,
     cookie_options,
@@ -169,7 +174,7 @@ def test_la_sesion_de_administrador_va_firmada_y_caduca() -> None:
     """RF-SES-11: la puerta es provisional, pero su sesión no se puede falsificar."""
     ahora = 1_800_000_000
     usuario = "a" * 24
-    galleta = admin_cookie(usuario, CLAVE, now=ahora)
+    galleta = admin_cookie(usuario, 0, CLAVE, now=ahora)
     assert admin_of(galleta, CLAVE, now=ahora) == usuario
     assert admin_of(galleta, CLAVE, now=ahora + ADMIN_HOURS * 3600) is None
     assert admin_of(galleta, SecretStr("otra clave de treinta y dos caracteres"), now=ahora) is None
@@ -177,7 +182,44 @@ def test_la_sesion_de_administrador_va_firmada_y_caduca() -> None:
 
 @pytest.mark.parametrize(
     "valor",
-    [None, "", "sin-partes", "a:b:c", "zzz:1800000000:" + "0" * 64, "a" * 24 + ":x:" + "0" * 64],
+    [
+        None,
+        "",
+        "sin-partes",
+        "a:b:c",
+        "a:b:c:d",
+        "zzz:0:1800000000:" + "0" * 64,
+        "a" * 24 + ":x:1800000000:" + "0" * 64,
+        "a" * 24 + ":0:x:" + "0" * 64,
+        "a" * 24 + ":-1:1800000000:" + "0" * 64,
+    ],
 )
-def test_una_sesion_de_administrador_con_otra_forma_se_descarta(valor: str | None) -> None:
+def test_una_sesion_firmada_con_otra_forma_se_descarta(valor: str | None) -> None:
     assert admin_of(valor, CLAVE, now=1_800_000_000) is None
+    assert account_of(valor, CLAVE, now=1_800_000_000) is None
+
+
+@pytest.mark.parametrize(
+    ("fabrica", "lectura"),
+    [(account_cookie, account_claim), (admin_cookie, admin_claim)],
+    ids=["cuenta", "administracion"],
+)
+def test_la_sesion_lleva_firmada_su_generacion(fabrica: Any, lectura: Any) -> None:
+    """ASVS 4.0 V3.3.1 (E-27): salir invalida en el servidor todas las cookies anteriores.
+
+    Cada usuario tiene una generación de sesión que se incrementa al salir. La cookie la lleva
+    firmada: quien la cambie a mano para ponerla al día invalida la firma.
+    """
+    ahora = 1_800_000_000
+    usuario = "b" * 24
+    galleta = fabrica(usuario, 3, CLAVE, now=ahora)
+    assert lectura(galleta, CLAVE, now=ahora) == SessionClaim(user=usuario, generation=3)
+    retocada = galleta.replace(f"{usuario}:3:", f"{usuario}:4:", 1)
+    assert lectura(retocada, CLAVE, now=ahora) is None
+
+
+def test_una_cookie_de_cuenta_no_vale_como_de_administracion() -> None:
+    """Las firmas llevan cada una su nombre: la de una cuenta no abre la administración."""
+    ahora = 1_800_000_000
+    galleta = account_cookie("c" * 24, 0, CLAVE, now=ahora)
+    assert admin_of(galleta, CLAVE, now=ahora) is None

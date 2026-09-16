@@ -205,6 +205,7 @@ cuenta_entrar_ayuda = "Le enviamos un enlace de un solo uso. No hace falta contr
 cuenta_correo = "Correo institucional"
 cuenta_enviar_enlace = "Enviarme el enlace"
 cuenta_revise_su_correo = "Le hemos enviado un enlace. Revise su correo institucional."
+cuenta_enlace_reciente = "Ya le enviamos un enlace hace un momento. Revise su correo institucional; si no le llega, podrá pedir otro dentro de {segundos} segundos."
 cuenta_correo_no_institucional = "Use su correo de la Universidad del Azuay, terminado en uazuay.edu.ec."
 cuenta_correo_no_enviado = "No se ha podido enviar el enlace. Inténtelo de nuevo en unos minutos."
 cuenta_enlace_no_valido = "Este enlace ya no es válido. Pida uno nuevo desde la pantalla principal."

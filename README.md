@@ -379,7 +379,12 @@ Y lo que no se ve:
 - El enlace de acceso solo abre la sesión en el navegador que lo pidió. Abierto en otro, ni entra
   ni se gasta: quien mande su propio enlace a otra persona no la mete en su cuenta ni se lleva el
   trabajo que tenga abierto. Al entrar, el testigo de sesión se renueva.
-- Las tres cookies de sesión son `Secure` en todos los entornos, también en desarrollo.
+- Las cookies de sesión son `Secure` en todos los entornos, también en desarrollo.
+- Salir cierra la sesión en el servidor, no solo en el navegador: cada usuario tiene una
+  generación de sesión firmada en su cookie, que sube al salir, y una copia de la cookie deja de
+  valer en la siguiente petición, en cualquier navegador.
+- Solo se puede pedir un enlace de acceso por dirección cada 60 segundos: nadie puede llenar de
+  enlaces el buzón de otra persona.
 - Los registros del proxy no escriben la dirección del cliente ni la ruta ni la consulta —que
   llevarían el enlace de acceso o los nombres de las variables—: anotan el código, la duración y
   el identificador de correlación, que es el mismo que anota la aplicación.

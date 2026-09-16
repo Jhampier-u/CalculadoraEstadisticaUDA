@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from bson import ObjectId
@@ -35,6 +35,8 @@ __all__ = [
     "delete_account",
     "find_by_email",
     "pending_verification",
+    "revoke_sessions",
+    "session_generation",
     "start_verification",
     "user_account",
     "user_email",
@@ -54,6 +56,8 @@ class Account:
     email: str
     verified: bool
     created_at: datetime
+    session_generation: int
+    """La generación con la que se firma una sesión nueva (E-27)."""
 
 
 def _account(found: Mapping[str, Any]) -> Account:
@@ -63,6 +67,7 @@ def _account(found: Mapping[str, Any]) -> Account:
         email=document.email,
         verified=document.verified,
         created_at=document.created_at,
+        session_generation=document.session_generation,
     )
 
 
@@ -92,27 +97,40 @@ async def start_verification(
     token_hash: str,
     expires_at: datetime,
     now: datetime,
-) -> str:
+    resend_after: timedelta,
+) -> str | None:
     """Crea la cuenta si no existe y le pone un enlace de un solo uso pendiente.
 
     Del enlace solo se guarda su huella: la base de datos no permite fabricar uno.
+
+    Devuelve nada, sin tocar el enlace pendiente, si ya se pidió otro para esa dirección hace
+    menos de ``resend_after`` (E-27, ASVS 4.0 V2.2.1): nadie puede llenar de enlaces el buzón de
+    otra persona ni anularle cada pocos segundos el que acaba de pedir. El momento del enlace
+    anterior se deduce de su caducidad, que siempre es la misma después de pedirlo, y la
+    comprobación va en la propia escritura: dos peticiones a la vez no envían dos correos.
     """
     pending = {"testigoVerificacion": token_hash, "verificacionExpira": expires_at}
     found = await db[USERS].find_one({"correo": email})
-    if found is not None:
-        await db[USERS].update_one({"_id": found["_id"]}, {"$set": pending})
-        return str(found["_id"])
-    document = UserDocument.model_validate(
-        {"correo": email, "verificado": False, "rol": "usuario", "altaEn": now, **pending}
+    if found is None:
+        document = UserDocument.model_validate(
+            {"correo": email, "verificado": False, "rol": "usuario", "altaEn": now, **pending}
+        )
+        try:
+            result = await db[USERS].insert_one(document.to_mongo())
+        except DuplicateKeyError:  # otra petición lo ha creado a la vez, con su enlace
+            return None
+        return str(result.inserted_id)
+    renewed = await db[USERS].update_one(
+        {
+            "_id": found["_id"],
+            "$or": [
+                {"verificacionExpira": None},
+                {"verificacionExpira": {"$lte": expires_at - resend_after}},
+            ],
+        },
+        {"$set": pending},
     )
-    try:
-        result = await db[USERS].insert_one(document.to_mongo())
-    except DuplicateKeyError:  # otra petición lo ha creado a la vez
-        again = await db[USERS].find_one({"correo": email})
-        assert again is not None
-        await db[USERS].update_one({"_id": again["_id"]}, {"$set": pending})
-        return str(again["_id"])
-    return str(result.inserted_id)
+    return str(found["_id"]) if renewed.matched_count == 1 else None
 
 
 async def pending_verification(
@@ -148,6 +166,24 @@ async def verify(
     if found is None:
         return None
     return _account({**found, "verificado": True})
+
+
+async def session_generation(db: AsyncDatabase[dict[str, Any]], user: str) -> int | None:
+    """La generación de sesión vigente de un usuario; nada si el usuario ya no existe (E-27)."""
+    if not ObjectId.is_valid(user):
+        return None
+    found = await db[USERS].find_one({"_id": ObjectId(user)}, projection={"generacionSesion": 1})
+    return None if found is None else int(found.get("generacionSesion", 0))
+
+
+async def revoke_sessions(db: AsyncDatabase[dict[str, Any]], user: str) -> None:
+    """Invalida todas las sesiones abiertas de un usuario, en cualquier navegador (E-27).
+
+    Sube su generación de sesión: las cookies ya emitidas llevan firmada la anterior y dejan
+    de valer en la siguiente petición. Es lo que hace salir, de la cuenta o de la administración.
+    """
+    if ObjectId.is_valid(user):
+        await db[USERS].update_one({"_id": ObjectId(user)}, {"$inc": {"generacionSesion": 1}})
 
 
 async def admin_user(db: AsyncDatabase[dict[str, Any]], email: str, *, now: datetime) -> str:

@@ -24,6 +24,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
+from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -32,11 +34,13 @@ from pymongo import MongoClient
 from test_rutas_lienzo import AJUSTES, HX, Pantalla
 from test_rutas_lienzo import navegador as navegador
 
+from app.api.dependencies import now as reloj_real
 from app.config import Settings
 from app.main import create_app
 from app.pages import accounts as rutas_cuenta
 from app.repositories.collections import ANALYSES, DATASETS, USERS
 from app.resources import text
+from app.services.accounts import LINK_RESEND_SECONDS
 from app.sessions import ACCOUNT_COOKIE, LINK_COOKIE, SESSION_COOKIE
 from arbol_html import Nodo, analizar, por_id
 from core.version import ENGINE_VERSION
@@ -462,10 +466,16 @@ def test_sin_cuenta_no_se_guarda_nada(pantalla: Pantalla) -> None:
     assert _t("cuenta_guardar_sin_cuenta") in respuesta.text
 
 
-def test_pedir_el_enlace_dos_veces_invalida_el_anterior(pantalla: Pantalla, buzon: Correo) -> None:
-    """Entrar otra vez es pedir otro enlace: el anterior deja de valer."""
+def test_pedir_el_enlace_dos_veces_invalida_el_anterior(
+    pantalla: Pantalla, buzon: Correo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Entrar otra vez es pedir otro enlace: el anterior deja de valer.
+
+    Pasado el minuto que separa dos enlaces a la misma dirección (E-27).
+    """
     pantalla.cliente.post("/fragmentos/cuenta/entrar", data={"correo": CORREO}, headers=HX)
     primero = buzon.ultimo_enlace
+    _pasa_el_tiempo(monkeypatch, minutos=2)
     pantalla.cliente.post("/fragmentos/cuenta/entrar", data={"correo": CORREO}, headers=HX)
     segundo = buzon.ultimo_enlace
     assert primero != segundo
@@ -602,3 +612,112 @@ def test_la_marca_del_enlace_cumple_lo_que_pide_la_norma(pantalla: Pantalla, buz
     # La marca no es el testigo del correo: quien lea las cookies no puede entrar con ella.
     testigo = buzon.ultimo_enlace.rsplit("testigo=", 1)[-1]
     assert testigo not in cookie
+
+
+# ───────────── salir cierra la sesión en el servidor (E-27, ASVS 4.0 V3.3.1) ─────────────
+
+
+def test_salir_invalida_la_sesion_tambien_en_una_copia_de_la_cookie(
+    pantalla: Pantalla, buzon: Correo
+) -> None:
+    """Salir no solo borra la cookie de este navegador: la invalida en el servidor.
+
+    Quien se hubiera llevado una copia antes —un ordenador compartido, una extensión— no puede
+    seguir entrando con ella cuando su dueño sale.
+    """
+    _entrar(pantalla, buzon)
+    copia = pantalla.cliente.cookies.get(ACCOUNT_COOKIE)
+    assert copia and CORREO in _cuenta(pantalla).texto()
+
+    salida = pantalla.cliente.post("/fragmentos/cuenta/salir", headers=HX)
+    assert salida.status_code == 200
+
+    pantalla.cliente.cookies.set(ACCOUNT_COOKIE, copia)
+    assert CORREO not in _cuenta(pantalla).texto()
+    respuesta = pantalla.cliente.get("/cuenta/datos")
+    assert respuesta.json()["cuenta"] is None
+    # Y la respuesta borra la cookie revocada del navegador que la presentó, con los mismos
+    # atributos con que se puso: si no, el navegador no la reconocería como la misma.
+    (borrado,) = [
+        c for c in respuesta.headers.get_list("set-cookie") if c.startswith(f"{ACCOUNT_COOKIE}=;")
+    ]
+    atributos = {parte.strip().lower() for parte in borrado.split(";")[1:]}
+    assert {"max-age=0", "path=/", "secure", "httponly", "samesite=lax"} <= atributos
+
+
+def test_tras_salir_se_puede_volver_a_entrar(
+    pantalla: Pantalla, buzon: Correo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _entrar(pantalla, buzon)
+    pantalla.cliente.post("/fragmentos/cuenta/salir", headers=HX)
+    _pasa_el_tiempo(monkeypatch, minutos=2)
+    _entrar(pantalla, buzon)
+    assert CORREO in _cuenta(pantalla).texto()
+
+
+def test_borrar_la_cuenta_invalida_su_cookie(pantalla: Pantalla, buzon: Correo) -> None:
+    _entrar(pantalla, buzon)
+    copia = pantalla.cliente.cookies.get(ACCOUNT_COOKIE)
+    assert copia is not None
+    borrado = pantalla.cliente.post(
+        "/fragmentos/cuenta/borrar", data={"confirmado": "true"}, headers=HX
+    )
+    assert borrado.status_code == 200, borrado.text
+    pantalla.cliente.cookies.set(ACCOUNT_COOKIE, copia)
+    assert pantalla.cliente.get("/cuenta/datos").json()["cuenta"] is None
+
+
+# ───────────── un enlace por minuto para cada dirección (E-27, ASVS 4.0 V2.2.1) ─────────────
+
+
+def _pasa_el_tiempo(monkeypatch: pytest.MonkeyPatch, *, minutos: int) -> None:
+    """Adelanta el reloj de las rutas de cuenta, como si hubieran pasado unos minutos."""
+    monkeypatch.setattr("app.pages.accounts.now", lambda: reloj_real() + timedelta(minutes=minutos))
+
+
+def test_no_se_puede_pedir_otro_enlace_para_la_misma_direccion_antes_de_un_minuto(
+    pantalla: Pantalla, buzon: Correo
+) -> None:
+    """Nadie puede llenar de enlaces el buzón de otra persona ni anularle el que acaba de pedir.
+
+    El límite por dirección de origen no basta: desde muchas direcciones, o despacio, se podía
+    pedir un enlace tras otro para la misma dirección de correo.
+    """
+    primera = pantalla.cliente.post(
+        "/fragmentos/cuenta/entrar", data={"correo": CORREO}, headers=HX
+    )
+    assert primera.status_code == 200
+    enlace = buzon.ultimo_enlace
+
+    segunda = pantalla.cliente.post(
+        "/fragmentos/cuenta/entrar", data={"correo": CORREO}, headers=HX
+    )
+    assert segunda.status_code == 429
+    assert _t("cuenta_enlace_reciente", segundos=LINK_RESEND_SECONDS) in segunda.text
+    assert len(buzon.enviados) == 1
+
+    # El enlace que ya se envió sigue valiendo.
+    assert pantalla.cliente.get(_ruta(enlace)).status_code == 200
+    assert pantalla.cliente.cookies.get(ACCOUNT_COOKIE)
+
+
+def test_el_limite_de_enlaces_es_por_direccion(pantalla: Pantalla, buzon: Correo) -> None:
+    for correo in (CORREO, "docente@uazuay.edu.ec"):
+        respuesta = pantalla.cliente.post(
+            "/fragmentos/cuenta/entrar", data={"correo": correo}, headers=HX
+        )
+        assert respuesta.status_code == 200, correo
+    assert len(buzon.enviados) == 2
+
+
+def test_los_avisos_del_panel_de_cuenta_se_pintan_aunque_lleguen_con_error() -> None:
+    """HTMX no pinta por defecto una respuesta 4xx o 5xx: el aviso de un correo que no es
+    institucional (422), el del enlace reciente (429) o el de la base caída (503) no llegaban a
+    verse. El panel de la cuenta los recibe como lo que son, avisos."""
+    raiz = Path(__file__).resolve().parents[2]
+    guion = (raiz / "app" / "static" / "js" / "cuenta.js").read_text(encoding="utf-8")
+    assert "/fragmentos/cuenta/" in guion
+    for estado in ("422", "429", "503"):
+        assert estado in guion, estado
+    base = (raiz / "app" / "templates" / "base.html").read_text(encoding="utf-8")
+    assert 'src="/static/js/cuenta.js"' in base

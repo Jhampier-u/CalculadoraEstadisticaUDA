@@ -21,7 +21,7 @@ Cada requisito se ha comprobado de tres maneras, y ninguno se da por cumplido co
 
 | Requisito | Prioridad | Antes del E-27 | Ahora |
 |---|---|---|---|
-| RNF-SEG-01 · ASVS 4.0 nivel 1 | A | Cuatro fallos: falsificación del acceso por enlace, caché de datos del usuario, testigo sin renovar al entrar, cookie de administración sin `Secure` | Corregidos |
+| RNF-SEG-01 · ASVS 4.0 nivel 1 | A | Seis fallos: falsificación del acceso por enlace, caché de datos del usuario, testigo sin renovar al entrar, cookie de administración sin `Secure`, sesiones que no se cerraban en el servidor y enlaces sin freno por dirección | Corregidos |
 | RNF-SEG-02 · validación en el servidor | A | Cumplía | Sin cambios |
 | RNF-SEG-03 · archivos importados | A | Cumplía | Sin cambios |
 | RNF-SEG-04 · inyección de operadores | A | Cumplía | Sin cambios |
@@ -199,6 +199,49 @@ RNF-SEG-01 y RNF-SEG-05 (A), ASVS 4.0 V3.2.1.
   código antiguo: `ce_admin=…; httponly; max-age=28800; path=/admin; samesite=strict`). La del
   recorrido guiado también es `Secure`.
 
+### 12. Salir no cerraba la sesión en el servidor
+
+RNF-SEG-01 (A), ASVS 4.0 V3.3.1. Figuraba como riesgo en la primera versión de este informe.
+
+- **Encontrado.** Las sesiones de cuenta y de administración eran cookies firmadas sin estado:
+  salir las borraba del navegador, pero una copia seguía valiendo hasta caducar, 30 días en una
+  cuenta y 8 horas en la administración.
+- **Corregido.** Cada usuario tiene una generación de sesión, firmada dentro de la cookie. Salir la
+  sube, y [`RevokedSessionMiddleware`](../app/middleware.py) compara en cada petición la de la
+  cookie con la de la base: si no coinciden, o el usuario ya no existe, la cookie se quita de la
+  petición y la respuesta la borra. Salir cierra la sesión en todos los navegadores del usuario.
+- **Evidencia.** `test_salir_invalida_la_sesion_tambien_en_una_copia_de_la_cookie`: con la copia,
+  la cuenta no aparece, `/cuenta/datos` no la reconoce y la respuesta envía el borrado con los
+  mismos atributos; `test_salir_de_la_administracion_invalida_una_copia_de_la_cookie`;
+  `test_la_sesion_lleva_firmada_su_generacion` (retocar la generación invalida la firma).
+
+### 13. Se podían pedir enlaces sin freno para una misma dirección
+
+RNF-SEG-01 (A), ASVS 4.0 V2.2.1. Figuraba como riesgo en la primera versión de este informe.
+
+- **Encontrado.** El único límite era el de peticiones por dirección de origen. Se podía llenar de
+  correos el buzón de otra persona y anularle cada pocos segundos el enlace que acababa de pedir.
+- **Corregido.** Un enlace por dirección cada 60 segundos. La comprobación va en la misma
+  escritura que guarda el enlace, así que dos peticiones simultáneas no envían dos correos, y la
+  que llega antes de tiempo no anula el enlace pendiente.
+- **Evidencia.** `test_no_se_puede_pedir_otro_enlace_para_la_misma_direccion_antes_de_un_minuto`,
+  `test_el_limite_de_enlaces_es_por_direccion`. En el navegador: el segundo intento muestra «Ya le
+  enviamos un enlace hace un momento…» y el enlace guardado no cambia.
+- **Cambia una prueba aprobada** del E-25, `test_pedir_el_enlace_dos_veces_invalida_el_anterior`,
+  que ahora adelanta el reloj dos minutos entre las dos peticiones.
+
+### 14. Los avisos del panel de cuenta no llegaban a verse
+
+Defecto del E-25, encontrado al preparar el hallazgo 13.
+
+- **Encontrado.** El panel de cuenta responde con 422 a un correo no institucional y con 503 si la
+  base no responde, pero HTMX no pinta por defecto las respuestas de error, y solo la rejilla
+  tenía código para forzarlo. En el navegador, el aviso llegaba y no se veía.
+- **Corregido.** [`app/static/js/cuenta.js`](../app/static/js/cuenta.js) pinta el HTML que devuelven
+  las rutas de cuenta con 422, 429 y 503. Cualquier otro error sigue siendo un error.
+- **Evidencia.** En el navegador, con la aplicación, MongoDB y un buzón SMTP de pruebas: aparece
+  «Use su correo de la Universidad del Azuay, terminado en uazuay.edu.ec.».
+
 ## Requisito por requisito
 
 ### RNF-SEG-01 · OWASP ASVS 4.0, nivel 1 (A)
@@ -206,12 +249,13 @@ RNF-SEG-01 y RNF-SEG-05 (A), ASVS 4.0 V3.2.1.
 Recorridos los capítulos aplicables del nivel 1. Autenticación sin contraseñas (V2.1 no aplica):
 enlace de un solo uso de 256 bits, guardado como huella y consumido en una sola escritura. Gestión de
 sesiones (V3): testigo de 256 bits, cookies `HttpOnly`, `Secure`, `SameSite` y prefijo `__Host-` o
-`__Secure-`, renovación al entrar, cierre de sesión. Control de acceso (V4): todas las consultas de
+`__Secure-`, renovación al entrar, cierre de sesión que invalida la cookie en el servidor. Control de acceso (V4): todas las consultas de
 conjuntos y análisis filtran por propietario, y el enlace queda ligado al navegador. Validación y
 codificación (V5): modelos tipados, escape automático de Jinja2, MathML reconstruido con lista de
 permitidos, celdas con aspecto de fórmula neutralizadas en XLSX. Errores y registro (V7), protección
 de datos (V8: `no-store`), comunicaciones (V9: TLS 1.2 y 1.3, rechazo de TLS 1.1 con alerta 70),
-archivos (V12) y configuración (V14: cabeceras, dependencias). Corregidos los hallazgos 4, 10 y 11.
+archivos (V12) y configuración (V14: cabeceras, dependencias). Anti-automatización (V2.2.1): un enlace por dirección cada minuto. Corregidos los hallazgos 4,
+10, 11, 12 y 13.
 
 ### RNF-SEG-02 · Validación en el servidor (A)
 
@@ -305,16 +349,13 @@ Cifrado del E-26 (AES-256 con sello HMAC-SHA256, 29 pruebas). Corregido el halla
 
 ## Riesgos que quedan
 
-- **La sesión de una cuenta no se revoca en el servidor.** Es una cookie firmada sin estado: salir la
-  borra del navegador, pero una copia robada valdría hasta su caducidad. Lo mitigan `HttpOnly`,
-  `Secure`, `__Host-` y `no-store`. Revocarla exigiría guardar sesiones en la base.
-- **Pedir enlaces a una dirección ajena no tiene más freno que el límite por dirección de origen.**
-  Se podría llenar de correos el buzón de alguien. Un plazo mínimo entre enlaces a la misma dirección
-  lo evitaría, pero cambia el comportamiento aprobado en el E-25.
 - **Restaurar una copia devuelve las cuentas borradas después de hacerla.** La aplicación no guarda
   quién se ha ido; documentado en el README.
+- **Quien pida un enlace para la dirección de otra persona puede anularle el suyo una vez por
+  minuto**, si coinciden. El freno del hallazgo 13 lo limita; evitarlo del todo exigiría guardar
+  varios enlaces pendientes por dirección.
 - **La comprobación continua no se ha ejecutado en GitHub:** el repositorio no tiene remoto. Sus
-  cinco pasos son las tareas que sí se han ejecutado aquí.
+  pasos son las tareas que sí se han ejecutado aquí.
 - **`style-src 'unsafe-inline'`** sigue siendo necesario para plotly.js (decisión del E-26).
 
 ## Verificación ejecutada
@@ -322,8 +363,8 @@ Cifrado del E-26 (AES-256 con sello HMAC-SHA256, 29 pruebas). Corregido el halla
 ```
 python tasks.py todo
   revisar           171 archivos con formato, ruff sin avisos, mypy sin errores en 164 archivos
-  probar            1926 passed
-  integracion        245 passed
+  probar            1932 passed
+  integracion        252 passed
   vulnerabilidades  69 paquetes contra OSV, sin vulnerabilidades conocidas
 python tasks.py cobertura
   2171 passed · core 100,00 % · app 95,78 %
