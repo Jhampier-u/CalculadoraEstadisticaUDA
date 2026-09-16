@@ -685,6 +685,8 @@ marca enfermo, el proxy deja de enviarle peticiones nuevas y Docker lo reinicia.
 | `contrato` | Regenera `contratos/openapi-v1.json`, la especificación OpenAPI revisada |
 | `vulnerabilidades` | Busca vulnerabilidades conocidas en la base pública OSV para todo lo instalado, transitivo incluido, y para el código de terceros que se sirve al navegador (RNF-SEG-07). Necesita red: si no puede consultar, falla |
 | `todo` | `revisar` + `probar` + `integracion` + `vulnerabilidades`: lo que debe pasar antes de cerrar una tarea, y lo que ejecuta la comprobación continua en cada envío |
+| `rendimiento` | Mide un despliegue en marcha contra la Tabla 21: 20 usuarios en sesión durante 10 minutos, los límites de RNF-REN-02 a RNF-REN-04 y el no bloqueo de RNF-REN-06. Deja los datos en `informes/rendimiento.json` |
+| `robustez` | El peor caso sobre un despliegue en marcha: los 20 usuarios a la vez en cada operación. Deja los datos en `informes/robustez.json` |
 
 ## Validación numérica
 
@@ -701,6 +703,23 @@ van al informe: su resultado es el de pytest.
 Necesita **R 4 o posterior**, porque el apartado 7.3.2 exige dos referencias independientes. La
 batería busca `Rscript` en la variable de entorno `RSCRIPT`, en el `PATH` y, en Windows, en la
 instalación por defecto. Sin R, el nivel 2 falla en lugar de omitirse.
+
+## Rendimiento
+
+[`informes/rendimiento.md`](informes/rendimiento.md) recoge la medida del criterio de aceptación 6:
+cómo se mide, en qué entorno, los resultados antes y después, lo que se cambió para cumplir y los
+riesgos que quedan. Con 20 usuarios en sesión sobre los límites de la Tabla 25, las ocho operaciones
+de la Tabla 21 cumplen su objetivo; en el peor caso, con los 20 a la vez en la misma operación, nada
+se cae ni se queda sin memoria.
+
+Para repetirla, con el despliegue en marcha y el límite de peticiones por dirección levantado (todas
+las peticiones de la prueba salen de la misma máquina):
+
+```bash
+CE_PETICIONES_POR_MINUTO=1000000 docker compose up -d --build
+python tasks.py rendimiento
+python tasks.py robustez
+```
 
 ## Estructura
 
