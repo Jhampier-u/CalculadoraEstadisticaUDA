@@ -737,6 +737,13 @@ menos de tres minutos y sin ayuda (RNF-USA-01). La prueba la hacen personas real
 [guion del facilitador](informes/prueba-usuarios/guion.md), la [tarjeta de la tarea](informes/prueba-usuarios/tarjeta.md)
 y la [hoja de registro](informes/prueba-usuarios/hoja-de-registro.md).
 
+## Conformidad con la especificación
+
+[`informes/conformidad.md`](informes/conformidad.md) recoge la revisión E-28: los 113 requisitos de
+prioridad A del apartado 4, uno por uno, con su veredicto, la prueba o la inspección que lo sostiene
+y lo que falta. También lista las decisiones que la ERS deja abiertas, lo implementado de más y el
+estado de los requisitos B y C.
+
 ## Estructura
 
 ```
