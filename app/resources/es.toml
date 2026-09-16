@@ -203,6 +203,8 @@ recorrido_terminar = "Terminar"
 recorrido_salir = "Salir del recorrido"
 recorrido_ir = "Ir a esta zona"
 caducidad_aviso = "Está trabajando sin cuenta: lo que cargue aquí se borrará solo a las {horas} horas. Entre con su correo institucional para conservarlo."
+# WP6 · Aviso de caducidad sin registro (RF-SES-03, E-28): sin cuentas, se conserva exportando.
+caducidad_aviso_sin_registro = "Está trabajando sin cuenta: lo que cargue aquí se borrará solo a las {horas} horas de su última modificación. Para conservar su trabajo, expórtelo a PDF o XLSX antes de que caduque."
 cuenta_titulo = "Mi cuenta"
 cuenta_sesion_de = "Sesión de"
 cuenta_mi_cuenta = "Mi cuenta"
