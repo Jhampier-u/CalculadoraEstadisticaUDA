@@ -59,7 +59,7 @@ from app.services.exports import (
     card_explanations,
 )
 
-__all__ = ["PDF_FONTS", "build_pdf", "prepare_picture"]
+__all__ = ["PDF_FONTS", "PDF_PICTURE_WIDTH", "build_pdf", "prepare_picture"]
 
 _FONT_DIR: Final = Path(__file__).resolve().parents[1] / "resources" / "fuentes"
 
@@ -83,6 +83,14 @@ _MARGIN: Final = 18 * mm
 _PAGE_WIDTH: Final = A4[0] - 2 * _MARGIN
 _FIGURE_RATIO: Final = 600 / 960
 """La proporción de las figuras que dibuja el servidor: 960 × 600 píxeles (E-21)."""
+
+PDF_PICTURE_WIDTH: Final = round(_PAGE_WIDTH / 72 * 300)
+"""Ancho en píxeles de los gráficos del PDF: 300 ppp del ancho de la página al que se imprimen,
+174 mm, que son 2055 píxeles y no los 3000 del PNG suelto, que mide 10 pulgadas.
+
+Decisión del usuario tras medir con 20 usuarios en sesión (Tabla 21): impresos se ven igual, y
+dibujarlos y prepararlos cuesta un 25 % menos por PDF.
+"""
 
 _registered = False
 

@@ -137,10 +137,11 @@ def test_kaleido_dibuja_con_ese_plotly_js_y_sin_pedir_nada_a_una_red(
         dibujante = ChartRenderer()
         await dibujante.render({"data": [], "layout": {}}, ImageFormat.SVG)
         await dibujante.render({"data": [], "layout": {}}, ImageFormat.PNG)
+        await dibujante.render({"data": [], "layout": {}}, ImageFormat.PNG, scale=2055 / 960)
         await dibujante.close()
 
     asyncio.run(dibujar())
-    abierto, svg, png = creados
+    abierto, svg, png, png_para_pdf = creados
     assert (abierto["plotlyjs"], abierto["mathjax"]) == (PLOTLY_JS.as_uri(), False)
     # Kaleido escribe esa ruta en su página, con la codificación local y sin declararla, y Chrome la
     # lee como Windows-1252: con acentos en la ruta («Especificación») y Python en modo UTF-8, que
@@ -158,6 +159,8 @@ def test_kaleido_dibuja_con_ese_plotly_js_y_sin_pedir_nada_a_una_red(
         "height": IMAGE_HEIGHT,
         "scale": PNG_DPI / 96,
     }
+    # Para el PDF, a otra escala (app.services.export_pdf.PDF_PICTURE_WIDTH).
+    assert png_para_pdf["opts"]["scale"] == 2055 / 960
     assert svg["figura"] == {"data": [], "layout": {}}
 
 

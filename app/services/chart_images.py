@@ -344,12 +344,15 @@ class ChartRenderer:
         *,
         priority: RenderPriority = RenderPriority.SINGLE,
         document: int | None = None,
+        scale: float | None = None,
     ) -> bytes:
         """La imagen de la figura, en PNG a 300 ppp o en SVG.
 
         Args:
             priority: quién dibuja antes cuando varios esperan turno.
             document: el de :meth:`new_document`, si la imagen es de un documento.
+            scale: píxeles del PNG por píxel CSS de la figura, si no son los de 300 ppp; el PDF
+                los pide a 300 ppp del ancho al que imprime sus gráficos.
 
         Raises:
             ChartImageError: si no hay navegador, si no le llega el turno a tiempo o si no ha
@@ -364,17 +367,23 @@ class ChartRenderer:
             )
             raise ChartImageError("no le ha llegado el turno a la imagen") from None
         try:
-            return await self._draw(specification, image_format)
+            return await self._draw(specification, image_format, scale)
         finally:
             self._turn.release()
 
-    async def _draw(self, specification: Mapping[str, Any], image_format: ImageFormat) -> bytes:
+    async def _draw(
+        self, specification: Mapping[str, Any], image_format: ImageFormat, scale: float | None
+    ) -> bytes:
         browser = await self._browser()
+        if image_format is not ImageFormat.PNG:
+            scale = 1
+        elif scale is None:
+            scale = PNG_DPI / _CSS_DPI
         options = {
             "format": image_format.value,
             "width": IMAGE_WIDTH,
             "height": IMAGE_HEIGHT,
-            "scale": PNG_DPI / _CSS_DPI if image_format is ImageFormat.PNG else 1,
+            "scale": scale,
         }
         try:
             image: bytes = await browser.calc_fig(dict(specification), opts=options)
@@ -395,7 +404,7 @@ class ChartRenderer:
             # El siguiente se abre ya, y la próxima imagen lo encuentra abierto.
             self._opening = asyncio.ensure_future(self._preopen())
         if image_format is ImageFormat.PNG:
-            return png_with_resolution(image, PNG_DPI)
+            return png_with_resolution(image, round(scale * _CSS_DPI))
         return deterministic_svg(image)
 
     async def _collect_garbage(self, browser: Any) -> bool:

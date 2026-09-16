@@ -49,6 +49,7 @@ from app.services.canvas import (
 )
 from app.services.catalog import stored_editorial
 from app.services.chart_images import (
+    IMAGE_WIDTH,
     ChartImageError,
     ChartRenderer,
     RenderPriority,
@@ -57,7 +58,7 @@ from app.services.chart_images import (
 )
 from app.services.conventions import Conventions
 from app.services.datasets import typed_columns
-from app.services.export_pdf import build_pdf, prepare_picture
+from app.services.export_pdf import PDF_PICTURE_WIDTH, build_pdf, prepare_picture
 from app.services.export_xlsx import build_xlsx
 from app.services.exports import (
     CardExport,
@@ -249,10 +250,15 @@ async def _render(
     image_format: ImageFormat,
     priority: RenderPriority = RenderPriority.SINGLE,
     document: int | None = None,
+    scale: float | None = None,
 ) -> bytes:
     try:
         return await renderer.render(
-            json.loads(specification), image_format, priority=priority, document=document
+            json.loads(specification),
+            image_format,
+            priority=priority,
+            document=document,
+            scale=scale,
         )
     except ChartImageError:
         raise ApiError(
@@ -285,7 +291,12 @@ async def _with_pictures(renderer: ChartRenderer, document: ExportDocument) -> E
                 if ticket is None:
                     ticket = renderer.new_document()
                 png = await _render(
-                    renderer, figure.specification, ImageFormat.PNG, priority, ticket
+                    renderer,
+                    figure.specification,
+                    ImageFormat.PNG,
+                    priority,
+                    ticket,
+                    scale=PDF_PICTURE_WIDTH / IMAGE_WIDTH,
                 )
                 preparing = asyncio.ensure_future(
                     _prepared(

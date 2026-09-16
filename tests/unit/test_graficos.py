@@ -320,6 +320,37 @@ def test_las_lineas_por_el_orden_de_categorias_dibujan_la_tabla_43() -> None:
     assert grafico.y_label == "Frecuencia absoluta"
 
 
+def _lineas_de(n: int, **campos: Any) -> dict[str, Any]:
+    serie = type_variable("Serie", tuple(float(i % 97) for i in range(n)))
+    orden = type_variable("Orden", tuple(range(n)))
+    peticion = ChartRequest.model_validate(
+        {"conjuntoId": ID, "variable": "Serie", "tipo": "lineas", **campos}
+    )
+    grafico = chart_response(peticion, {"Serie": serie, "Orden": orden})
+    go.Figure(grafico.specification)
+    (traza,) = _trazas(grafico)
+    return traza
+
+
+@pytest.mark.parametrize(
+    "campos",
+    [{"criterioOrden": "indice_fila"}, {"criterioOrden": "variable", "variableOrden": "Orden"}],
+    ids=["indice_fila", "otra_variable"],
+)
+def test_con_mas_de_1000_puntos_las_lineas_se_dibujan_sin_marcadores(
+    campos: dict[str, Any],
+) -> None:
+    """Decisión del usuario tras medir con 20 usuarios en sesión (Tabla 21): con 10 000 puntos,
+    cada marcador se solapa con los vecinos y no se distingue, y dibujarlos era casi la mitad del
+    tiempo del PDF de la prueba, 450 ms de 1 s. Hasta 1000 puntos, cada uno lleva su marcador."""
+    hasta = _lineas_de(1000, **campos)
+    assert (hasta["mode"], hasta["marker"]) == ("lines+markers", {"color": PALETTE[0], "size": 6})
+    mas = _lineas_de(1001, **campos)
+    assert mas["mode"] == "lines"
+    assert "marker" not in mas
+    assert mas["line"] == hasta["line"]
+
+
 # ─────────────────────────────── nada que el navegador calcule ───────────────────────────────
 
 TODOS: list[dict[str, Any]] = [

@@ -54,9 +54,14 @@ from app.services.canvas import (
     build_chart_card,
     card_from_analysis,
 )
-from app.services.chart_images import RenderPriority, png_with_text, svg_with_metadata
+from app.services.chart_images import (
+    IMAGE_WIDTH,
+    RenderPriority,
+    png_with_text,
+    svg_with_metadata,
+)
 from app.services.conventions import Conventions
-from app.services.export_pdf import PDF_FONTS, build_pdf, prepare_picture
+from app.services.export_pdf import PDF_FONTS, PDF_PICTURE_WIDTH, build_pdf, prepare_picture
 from app.services.export_xlsx import build_xlsx
 from app.services.exports import (
     CardExport,
@@ -712,14 +717,22 @@ class _Dibujante:
 
     def __init__(self) -> None:
         self.pedidas: list[tuple[RenderPriority, int]] = []
+        self.escalas: list[float] = []
 
     def new_document(self) -> int:
         return 7
 
     async def render(
-        self, especificacion: Any, formato: Any, *, priority: RenderPriority, document: int
+        self,
+        especificacion: Any,
+        formato: Any,
+        *,
+        priority: RenderPriority,
+        document: int,
+        scale: float,
     ) -> bytes:
         self.pedidas.append((priority, document))
+        self.escalas.append(scale)
         return _png(10 * len(self.pedidas))
 
 
@@ -769,6 +782,19 @@ def test_un_pdf_pide_sus_imagenes_como_un_documento() -> None:
         (RenderPriority.DOCUMENT_START, 7),
         *[(RenderPriority.DOCUMENT_NEXT, 7)] * (dibujadas - 1),
     ]
+
+
+def test_los_graficos_del_pdf_se_dibujan_a_300_ppp_del_ancho_al_que_se_imprimen() -> None:
+    """Decisión del usuario tras medir con 20 usuarios en sesión: a lo ancho de la página, 174 mm,
+    300 ppp son 2055 píxeles, y no los 3000 del PNG suelto, que mide 10 pulgadas. Impresos se ven
+    igual, y dibujarlos y prepararlos cuesta un 25 % menos por PDF."""
+    dibujante = _Dibujante()
+    tarjeta = _tarjeta_de_graficos(("histograma", "caja"))
+    documento = _documento((CardExport(view=tarjeta),))
+    peticion = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(chart_renderer=dibujante)))
+    asyncio.run(exports_api.export_response(peticion, ExportFormat.PDF, documento))  # type: ignore[arg-type]
+    assert PDF_PICTURE_WIDTH == 2055
+    assert dibujante.escalas == [PDF_PICTURE_WIDTH / IMAGE_WIDTH] * 2
 
 
 def test_cada_imagen_del_pdf_se_prepara_mientras_se_dibuja_la_siguiente(

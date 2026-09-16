@@ -279,7 +279,8 @@ def test_el_pdf_lleva_portada_datos_de_origen_convenios_tablas_y_graficos(
     assert ENGINE_VERSION in escrito
     for clase in TABLA_38_CLASES:
         assert clase in escrito
-    assert len(imagenes(respuesta.content)) == 1
+    # A 300 ppp del ancho al que se imprime, 174 mm: 2055 × 1284 píxeles (decisión del usuario).
+    assert imagenes(respuesta.content) == [(2055, 1284)]
 
 
 def test_las_explicaciones_van_en_el_pdf_si_se_piden(

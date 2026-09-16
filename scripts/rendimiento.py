@@ -877,12 +877,14 @@ def _outcome(
 
 
 def non_blocking(
-    users: Sequence[User], *, app: str, probes: int = 40, loaders: int = 4
+    users: Sequence[User], *, proxy: str, probes: int = 40, loaders: int = 4
 ) -> dict[str, Any]:
     """RNF-REN-06: lo que tarda una petición ligera sola y mientras hay cálculos largos en curso.
 
     La sonda es el cálculo del tamaño de muestra, cada 100 ms. La carga, ``loaders`` usuarios
-    calculando sin parar el conjunto completo de medidas sobre 100 000 filas.
+    calculando sin parar el conjunto completo de medidas sobre 100 000 filas. Los tiempos son los
+    del proxy, como en la Tabla 21: una petición que espera a que el bucle de eventos la lea no
+    ha empezado para la aplicación, pero para quien la hace, sí.
     """
     prober, workers = users[0], users[1 : 1 + loaders]
 
@@ -914,7 +916,7 @@ def non_blocking(
     for thread in threads:
         thread.join()
     time.sleep(1)
-    durations = app_durations(container_log(app, since))
+    durations = proxy_durations(container_log(proxy, since))
     return {
         "sonda_sola_ms": _summary([durations[i] for i in alone if i in durations]),
         "sonda_con_carga_ms": _summary([durations[i] for i in loaded if i in durations]),
@@ -1097,7 +1099,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             report["tabla_21"].append(asdict(outcome))
         if options.bloqueo:
             print("Comprobando RNF-REN-06…", flush=True)
-            report["sin_bloqueo"] = non_blocking(users, app=options.aplicacion)
+            report["sin_bloqueo"] = non_blocking(users, proxy=options.proxy)
             print(f"  {report['sin_bloqueo']}", flush=True)
         if options.limites:
             print("Comprobando los límites…", flush=True)

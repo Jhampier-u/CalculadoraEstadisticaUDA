@@ -529,8 +529,17 @@ def _ordinal_box(context: _Context, box: OrdinalBoxPlot) -> _Drawing:
     )
 
 
+MARKERS_UP_TO: Final = 1000
+"""Puntos hasta los que un gráfico de líneas marca cada uno.
+
+Decisión del usuario tras medir con 20 usuarios en sesión (Tabla 21): con 10 000 puntos, cada
+marcador se solapa con los vecinos y no se distingue, y dibujarlos era casi la mitad del tiempo
+del PDF de la prueba. Con más, se dibuja solo la línea.
+"""
+
+
 def _line_trace(xs: Sequence[Scalar | None], ys: Sequence[Scalar | int | None]) -> dict[str, Any]:
-    return {
+    trace: dict[str, Any] = {
         "type": "scatter",
         "mode": "lines+markers",
         "x": list(xs),
@@ -539,6 +548,10 @@ def _line_trace(xs: Sequence[Scalar | None], ys: Sequence[Scalar | int | None]) 
         "line": {"color": PALETTE[0], "width": 2},
         "marker": {"color": PALETTE[0], "size": 6},
     }
+    if len(ys) - list(ys).count(None) > MARKERS_UP_TO:
+        trace["mode"] = "lines"
+        del trace["marker"]
+    return trace
 
 
 def _order_key(variable: Variable) -> Callable[[tuple[Scalar, Scalar]], float]:
