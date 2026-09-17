@@ -3419,6 +3419,107 @@ select.campo__control {
 
 .cuenta__borrar > .boton {
   justify-self: start;
+
+/* ────────────── WP-A · métrica discreta o continua en la cabecera de la rejilla (RF-TIP-06) ────────────── */
+
+/* Debajo de la escala y con su misma forma: un desplegable de la cabecera que solo tienen las
+   métricas. Dice siempre con su texto lo que está declarado, «Continua» o «Discreta». */
+.rejilla__discreta {
+  display: block;
+  width: 100%;
+  min-height: 2rem;
+  margin-top: var(--espacio-1);
+  padding-inline: var(--espacio-2);
+  color: var(--color-tinta);
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde-control);
+  border-radius: 6px;
+  font: inherit;
+  font-size: var(--texto-s);
+  cursor: pointer;
+}
+
+/* Dentro del marco, el contorno de foco va hacia dentro, como en el nombre y la escala. */
+.rejilla__discreta:focus-visible {
+  outline-offset: -3px;
+}
+
+/* ────────────── WP-A · ordenar por arrastre las categorías de una ordinal (RF-TIP-05) ────────────── */
+
+/* La lista es el marco de las posiciones con que orden.js coloca la categoría que se arrastra. */
+.orden__lista[data-arrastre-ruta] {
+  position: relative;
+}
+
+/* El asa, delante del número: se agarra con el ratón, el lápiz o el dedo. Arrastrarla con el dedo no
+   desplaza la página; fuera de ella, sí. Los botones ↑ y ↓ siguen detrás, como alternativa. */
+.orden__asa {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--alto-compacto);
+  min-height: var(--alto-compacto);
+  color: var(--color-tinta-suave);
+  border-radius: var(--radio-control);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.orden__asa:hover {
+  color: var(--color-tinta);
+  background: var(--color-superficie-alterna);
+}
+
+.orden__elemento:has(> .orden__asa) {
+  padding-left: var(--espacio-1);
+}
+
+.orden__asa ~ .orden__nombre {
+  flex: 1 1 auto;
+}
+
+/* Si la fila no cabe, los botones bajan a la línea siguiente, pero siguen a la derecha. */
+.orden__asa ~ .orden__botones {
+  margin-left: auto;
+}
+
+/* Mientras se arrastra, toda la lista enseña la mano cerrada y nada se selecciona. */
+.orden__lista--arrastrando,
+.orden__lista--arrastrando .orden__asa {
+  cursor: grabbing;
+  user-select: none;
+}
+
+/* La categoría que se arrastra marca el hueco donde caerá: el fondo de lo elegido y un contorno
+   discontinuo del acento, que la distingue también sin color (RNF-ACC-03). El contorno no ocupa sitio,
+   así que la lista no salta al empezar. Ella cambia de puesto con el puntero, sin animación; las demás
+   se corren con una corta, que orden.js no hace con movimiento reducido. */
+.orden__elemento--arrastrado {
+  background: var(--color-seleccion);
+  outline: 2px dashed var(--color-acento);
+  outline-offset: -1px;
+}
+
+/* ────────────── WP-A · indicador de progreso de la exportación (RF-IUS-05) ────────────── */
+
+/* Se exporta desde la barra de la zona G, desde cada tarjeta y desde cada gráfico, que pueden quedar
+   lejos: el indicador flota abajo, centrado, sobre lo demás. Cuándo se ve lo deciden las reglas de
+   .progreso, así que solo aparece si la exportación pasa de un segundo. */
+.progreso--flotante {
+  position: fixed;
+  inset-inline: 0;
+  bottom: var(--espacio-4);
+  z-index: var(--capa-aviso);
+  width: fit-content;
+  max-width: calc(100% - 2 * var(--espacio-4));
+  margin-inline: auto;
+  padding: var(--espacio-2) var(--espacio-4);
+  color: var(--color-tinta);
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde-boton);
+  border-radius: var(--radio-pildora);
+  box-shadow: var(--sombra-flotante);
 }
 
 /* ─────────────────────────────── adaptación al ancho (RF-IUS-06) ─────────────────────────────── */

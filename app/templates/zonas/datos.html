@@ -1,5 +1,5 @@
-{# Zona B: rejilla de datos (E-18). Todas sus peticiones van en cola, en orden, y llevan la versión del contenido que se muestra. #}
-<section class="zona zona--datos" id="zona-datos" aria-labelledby="datos-titulo" tabindex="-1" hx-sync="this:queue all" hx-include="#rejilla-estado" data-mensaje-sin-conexion="{{ t('rejilla_sin_conexion') }}" data-mensaje-sin-conexion-operacion="{{ t('rejilla_sin_conexion_operacion') }}" data-mensaje-operacion-en-espera="{{ t('rejilla_operacion_en_espera') }}" data-mensaje-pegado-pendiente="{{ t('rejilla_pegado_pendiente') }}"{% for estado in estados_reintentables %} data-mensaje-reintento-{{ estado }}="{{ t('rejilla_reintento_' ~ estado) }}"{% endfor %} data-mensaje-reintento-desactualizada="{{ t('rejilla_reintento_desactualizada') }}" data-mensaje-pendientes-guardados="{{ t('rejilla_pendientes_guardados') }}"{% for estado in estados_de_error %} data-mensaje-{{ estado }}="{{ t('rejilla_error_' ~ estado) }}"{% endfor %} data-mensaje-error="{{ t('rejilla_error_desconocido', estado='{estado}') }}">
+{# Zona B: rejilla de datos (E-18). Todas sus peticiones van en cola, en orden, y llevan la versión del contenido que se muestra. Y todas enseñan su indicador de progreso, que heredan de la zona (RF-IUS-05): la importación tiene el suyo. #}
+<section class="zona zona--datos" id="zona-datos" aria-labelledby="datos-titulo" tabindex="-1" hx-sync="this:queue all" hx-include="#rejilla-estado" hx-indicator="#rejilla-progreso" data-mensaje-sin-conexion="{{ t('rejilla_sin_conexion') }}" data-mensaje-sin-conexion-operacion="{{ t('rejilla_sin_conexion_operacion') }}" data-mensaje-operacion-en-espera="{{ t('rejilla_operacion_en_espera') }}" data-mensaje-pegado-pendiente="{{ t('rejilla_pegado_pendiente') }}"{% for estado in estados_reintentables %} data-mensaje-reintento-{{ estado }}="{{ t('rejilla_reintento_' ~ estado) }}"{% endfor %} data-mensaje-reintento-desactualizada="{{ t('rejilla_reintento_desactualizada') }}" data-mensaje-pendientes-guardados="{{ t('rejilla_pendientes_guardados') }}"{% for estado in estados_de_error %} data-mensaje-{{ estado }}="{{ t('rejilla_error_' ~ estado) }}"{% endfor %} data-mensaje-error="{{ t('rejilla_error_desconocido', estado='{estado}') }}">
   <div class="zona__cabecera">
     <h2 class="zona__titulo" id="datos-titulo">{{ t('datos') }}</h2>
     {% if aviso_caducidad %}
@@ -35,6 +35,8 @@
       <input type="hidden" name="fila" value="{{ rejilla.first_row }}">
       <input type="hidden" name="columna" value="1">
     </div>
+    {# RF-IUS-05: justo encima de la rejilla, donde se ve lo que cambia, y fuera de lo que sustituyen las respuestas. #}
+    <p class="progreso" id="rejilla-progreso"><span class="progreso__barra"></span>{{ t('rejilla_actualizando') }}</p>
     <div class="herramientas__botones">
       <button class="boton" type="button" hx-post="/fragmentos/rejilla/filas/insertar" hx-include="#rejilla-estado, #rejilla-activa" hx-target="#rejilla" hx-swap="outerHTML">{{ t('rejilla_insertar_fila') }}</button>
       <button class="boton" type="button" hx-post="/fragmentos/rejilla/filas/eliminar" hx-include="#rejilla-estado, #rejilla-activa" hx-target="#rejilla" hx-swap="outerHTML">{{ t('rejilla_eliminar_fila') }}</button>

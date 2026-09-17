@@ -829,6 +829,27 @@ cuenta_conjunto_retirado = "Conjunto de datos eliminado de la lista. Sus datos s
 cuenta_cita = "«{nombre}»"
 privacidad_cuanto_copia = "Unos mismos datos se conservan una sola vez, en una copia que comparten el conjunto guardado y los análisis guardados con ellos, y esa copia se borra en cuanto deja de usarla lo guardado. Si borra el último análisis guardado con unos datos, la copia se borra en ese momento, salvo que también los tenga guardados como conjunto; si borra un conjunto guardado que usa algún análisis guardado, deja de aparecer en «Mi cuenta», pero sus datos siguen con esos análisis, para que se puedan abrir, hasta que borre el último."
 
+# WP-A · Una métrica se declara discreta o continua en la cabecera de su columna (RF-TIP-06). El dato
+# solo elige la tabla de frecuencias, y el mensaje lo dice. El nombre de la columna es el del usuario.
+rejilla_discreta_de = "Métrica discreta o continua: {columna}"
+rejilla_continua = "Continua"
+rejilla_discreta = "Discreta"
+rejilla_discreta_declarada = "«{columna}» es ahora una métrica discreta: su tabla de frecuencias va por valores."
+rejilla_continua_declarada = "«{columna}» es ahora una métrica continua: su tabla de frecuencias va por intervalos."
+rejilla_discreta_no_metrica = "Solo una variable métrica se declara discreta o continua, y esta columna no lo es. Si hace falta, cambie antes su escala a métrica."
+# WP-A · Ordenar por arrastre las categorías de una ordinal, en la rejilla y al importar (RF-TIP-05). Los
+# botones ↑ y ↓ se quedan como alternativa (WCAG 2.5.7), y cada movimiento anuncia el puesto nuevo en la
+# región de estado de la rejilla. La categoría es un valor de los datos del usuario.
+rejilla_orden_arrastre = "Arrastre cada categoría por su asa hasta su puesto, o muévala con los botones ↑ y ↓."
+rejilla_orden_movida = "«{categoria}» ocupa ahora el puesto {puesto} de {total}."
+# WP-A · Indicador de progreso de lo que pide la zona de datos (RF-IUS-05): ediciones, pegados, ejemplos,
+# vaciar, filas y columnas, páginas, confirmaciones y orden de categorías. Solo se ve pasado un segundo.
+rejilla_actualizando = "Actualizando la rejilla…"
+# WP-A · La exportación sin salir de la pantalla (RF-IUS-05): su indicador, que solo se ve pasado un segundo,
+# y el anuncio de lo descargado. El nombre del archivo es el que da el servidor.
+exportacion_preparando = "Preparando la exportación…"
+exportacion_descargada = "Se ha generado «{archivo}»: está en las descargas del navegador."
+
 [graficos]
 titulo_histograma = "Histograma de {variable}"
 titulo_barras = "Gráfico de barras de {variable}"

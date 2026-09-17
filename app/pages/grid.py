@@ -154,11 +154,23 @@ class ScaleForm(GridState):
     categories: list[str] = Field(default_factory=list, alias="categoria")
 
 
+class DiscreteForm(GridState):
+    """El desplegable de una métrica que dice si es discreta o continua (RF-TIP-06)."""
+
+    column: int = Field(alias="columna", ge=1)
+    discrete: bool = Field(alias="discreta")
+
+
 class OrderForm(_Form):
+    """La categoría que se mueve en el panel del orden y cuántos puestos (RF-TIP-03, RF-TIP-05).
+
+    Uno arriba o abajo con los botones ↑ y ↓; los que se haya llevado al soltarla, con el arrastre.
+    """
+
     column: int = Field(alias="columna", ge=1)
     categories: list[str] = Field(default_factory=list, alias="categoria")
     move: int = Field(alias="mover", ge=0)
-    offset: int = Field(alias="desplazamiento", ge=-1, le=1)
+    offset: int = Field(alias="desplazamiento")
 
 
 class RowForm(GridState):
@@ -215,13 +227,13 @@ class ImportForm(GridState):
 
 
 class ImportOrderForm(_Form):
-    """El orden de una ordinal de la vista previa, con la categoría que se mueve."""
+    """El orden de una ordinal de la vista previa, con la categoría que se mueve y cuántos puestos."""
 
     position: int = Field(alias="posicion", ge=1)
     column: str = Field(alias="columna")
     categories: list[str] = Field(default_factory=list, alias="categoria")
     move: int = Field(alias="mover", ge=0)
-    offset: int = Field(alias="desplazamiento", ge=-1, le=1)
+    offset: int = Field(alias="desplazamiento")
 
 
 # ─────────────────────────────── la rejilla guardada ───────────────────────────────
@@ -470,11 +482,15 @@ def _panel(
     *,
     session: Response | None = None,
     status: int = 200,
+    message: _Message | None = None,
 ) -> HTMLResponse:
-    """Un panel en lugar de la acción, sin cambiar nada todavía."""
+    """Un panel en lugar de la acción, sin cambiar nada todavía.
+
+    Con ``message``, la región de estado de la rejilla lo anuncia; sin él, se queda como estaba.
+    """
     context = {
-        **_base(_Message()),
-        "con_mensaje": False,
+        **_base(message or _Message()),
+        "con_mensaje": message is not None,
         "panel": panel if isinstance(panel, _Panel) else None,
         "orden": panel if isinstance(panel, _OrderPanel) else None,
     }
@@ -483,7 +499,13 @@ def _panel(
 
 
 def _message(request: Request, message: _Message, *, status: int) -> HTMLResponse:
-    return _respond(request, _base(message), status=status)
+    """Solo el mensaje, fuera de banda, y nada que sustituir.
+
+    Quien lo pidió puede apuntar a la rejilla o al panel con ``outerHTML``, como «Insertar fila» o
+    los botones y el arrastre del orden: sustituirlos por esta respuesta, que no trae nada más, los
+    borraría de la página.
+    """
+    return _respond(request, _base(message), status=status, headers={"HX-Reswap": "none"})
 
 
 def _changes(
@@ -875,9 +897,69 @@ async def change_scale(
     return await _edit(request, owner, form, action)
 
 
+@router.post("/discreta", response_class=HTMLResponse)
+async def declare_discrete(
+    request: Request, response: Response, form: Annotated[DiscreteForm, Form()], owner: Owner
+) -> HTMLResponse:
+    """Declara una métrica discreta o continua desde el desplegable de su cabecera (RF-TIP-06).
+
+    El dato solo elige la tabla de frecuencias, por valores o por intervalos (``core.frequency``).
+    Se guarda con las reglas de ``PATCH /api/v1/datasets/{id}/variables/{nombre}``, así que la
+    columna queda declarada, y como todo cambio de los datos avisa con :data:`DATA_CHANGED`: la zona
+    D y las tarjetas se recalculan. Lo que no es una métrica no lo ofrece la cabecera, y si llega se
+    rechaza sin cambiar nada.
+    """
+
+    async def action(grid: _Grid) -> HTMLResponse:
+        content = grid.content
+        index = form.column - 1
+        if (
+            index >= content.column_count
+            or content.columns[index].scale is not MeasurementScale.METRIC
+        ):
+            return _message(
+                request, _Message(t("rejilla_discreta_no_metrica"), error=True), status=422
+            )
+        changed, _ = edits.change_typing(
+            content,
+            index,
+            VariableUpdate.model_validate({"discreta": form.discrete}),
+            limits=_limits(settings_of(request)),
+        )
+        stored = await _save(request, grid, changed)
+        column = changed.columns[index]
+        key = "rejilla_discreta_declarada" if column.discrete else "rejilla_continua_declarada"
+        return _changes(
+            request,
+            content,
+            stored,
+            page=form.page,
+            edited=None,
+            message=_Message(t(key, columna=column.name)),
+            session=response,
+        )
+
+    return await _edit(request, owner, form, action)
+
+
+def _moved_text(before: Sequence[str], after: Sequence[str], moved: int) -> str | None:
+    """Lo que anuncia la región de estado al mover una categoría: su puesto nuevo (RF-TIP-05).
+
+    Quien arrastra con el ratón lo ve; quien usa los botones con un lector de pantalla oye el botón
+    que conserva el foco, y este anuncio le dice adónde ha ido. Si nada se ha movido, nada.
+    """
+    if tuple(after) == tuple(before):
+        return None
+    return t("rejilla_orden_movida", categoria=after[moved], puesto=moved + 1, total=len(after))
+
+
 @router.post("/orden", response_class=HTMLResponse)
 async def move_category(request: Request, form: Annotated[OrderForm, Form()]) -> HTMLResponse:
-    """Mueve una categoría en el panel del orden. No guarda nada hasta que se declara."""
+    """Mueve una categoría en el panel del orden, con ↑ y ↓ o al soltarla tras arrastrarla.
+
+    RF-TIP-03 y RF-TIP-05: la mueve el servidor, que responde el panel con el orden nuevo, el foco
+    en esa categoría y el anuncio de su puesto. No guarda nada hasta que se declara.
+    """
     owner = existing_owner(request)
     name = ""
     if owner is not None:
@@ -888,11 +970,13 @@ async def move_category(request: Request, form: Annotated[OrderForm, Form()]) ->
         if form.column - 1 < grid.content.column_count:
             name = grid.content.columns[form.column - 1].name
     order = edits.move_category(form.categories, form.move, form.offset)
-    moved = form.move + form.offset if order != tuple(form.categories) else form.move
-    direction: Literal["subir", "bajar"] = "subir" if form.offset < 0 else "bajar"
-    if (direction == "subir" and moved == 0) or (direction == "bajar" and moved == len(order) - 1):
-        direction = "bajar" if direction == "subir" else "subir"
-    return _panel(request, _OrderPanel(form.column, name, order, focus=(moved, direction)))
+    focus = import_view.moved_focus(form.categories, order, form.move, form.offset)
+    announcement = _moved_text(form.categories, order, focus[0])
+    return _panel(
+        request,
+        _OrderPanel(form.column, name, order, focus=focus),
+        message=None if announcement is None else _Message(announcement),
+    )
 
 
 def _values_text(values: Sequence[str]) -> str:
@@ -1246,14 +1330,19 @@ async def import_file(
 async def move_import_category(
     request: Request, form: Annotated[ImportOrderForm, Form()]
 ) -> HTMLResponse:
-    """Mueve una categoría en el orden de una ordinal de la vista previa (RF-TIP-03).
+    """Mueve una categoría en el orden de una ordinal de la vista previa (RF-TIP-03, RF-TIP-05).
 
-    No lee el archivo ni guarda nada: el orden viaja con el formulario hasta que se importa.
+    Con ↑ y ↓ o al soltarla tras arrastrarla, como en la rejilla, y con el mismo anuncio. No lee el
+    archivo ni guarda nada: el orden viaja con el formulario hasta que se importa.
     """
     order = edits.move_category(form.categories, form.move, form.offset)
     focus = import_view.moved_focus(form.categories, order, form.move, form.offset)
     view = import_view.order_view(form.position, form.column, order, focus=focus)
-    return templates.TemplateResponse(request, "fragmentos/importacion_orden.html", {"orden": view})
+    return templates.TemplateResponse(
+        request,
+        "fragmentos/importacion_orden.html",
+        {"orden": view, "anuncio": _moved_text(form.categories, order, focus[0])},
+    )
 
 
 @router.post("/identificador", response_class=HTMLResponse)

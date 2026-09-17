@@ -17,12 +17,15 @@
   <section class="panel" aria-labelledby="rejilla-panel-titulo">
     <h3 class="panel__titulo" id="rejilla-panel-titulo" tabindex="-1"{% if orden.focus is none %} autofocus{% endif %}>{{ t('rejilla_orden_titulo', columna=orden.name) }}</h3>
     <p class="panel__texto">{{ t('rejilla_orden_ayuda') }}</p>
+    <p class="panel__texto">{{ t('rejilla_orden_arrastre') }}</p>
     <form class="orden" hx-post="/fragmentos/rejilla/escala" hx-swap="none">
       <input type="hidden" name="columna" value="{{ orden.column }}">
       <input type="hidden" name="escala" value="ordinal">
-      <ol class="orden__lista">
+      {# RF-TIP-05: orden.js arrastra cada categoría por su asa y, al soltarla, envía lo movido a la ruta y al panel de los botones ↑ y ↓, que se quedan como alternativa (WCAG 2.5.7). #}
+      <ol class="orden__lista" data-arrastre-ruta="/fragmentos/rejilla/orden" data-arrastre-destino="#rejilla-panel">
         {% for categoria in orden.categories %}
         <li class="orden__elemento" data-categoria="{{ categoria }}">
+          <span class="orden__asa" aria-hidden="true"><svg class="icono" aria-hidden="true" focusable="false"><use href="/static/img/iconos.svg#arrastrar"></use></svg></span>
           <input type="hidden" name="categoria" value="{{ categoria }}">
           <span class="orden__nombre">{{ categoria }}</span>
           <span class="orden__botones">

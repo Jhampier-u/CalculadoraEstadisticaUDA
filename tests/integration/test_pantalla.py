@@ -88,6 +88,8 @@ CUENTA_JS = "/static/js/cuenta.js"
 AVISOS_JS = "/static/js/avisos.js"
 TEMA_JS = "/static/js/tema.js"
 PASOS_JS = "/static/js/pasos.js"
+ORDEN_JS = "/static/js/orden.js"
+EXPORTACION_JS = "/static/js/exportacion.js"
 PLOTLY_JS = "/static/js/plotly-4.0.0.min.js"
 HTMX_SHA256 = "cepnGFv6jJjDnTFxfG/OXYUjcPzf0SnbRUN3TTFFwN4="
 """Huella publicada del archivo de htmx.org 2.0.10 que se sirve (dist/htmx.min.js)."""
@@ -418,6 +420,68 @@ def test_el_lienzo_se_recalcula_cuando_cambian_el_convenio_o_los_datos(
     assert _t("calculando") in progreso.texto()
 
 
+def test_la_exportacion_tiene_su_indicador_de_progreso_a_la_vista_desde_cualquier_tarjeta(
+    pagina: tuple[Any, Nodo],
+) -> None:
+    """RF-IUS-05 y E-23. La barra de la zona G, cada tarjeta y cada figura envían el mismo formulario,
+    así que un solo indicador sirve a todas; flota abajo para verse desde la tarjeta más lejana. Es un
+    ``.progreso``: solo se ve si la exportación pasa de un segundo. El formulario declara el texto con
+    que se anuncia lo descargado. Sin guiones, sigue abriéndose en otra pestaña."""
+    _, raiz = pagina
+    formulario = por_id(raiz, ZONAS["G"])
+    assert (formulario.get("method"), formulario.get("target")) == ("post", "_blank")
+    assert formulario.get("data-mensaje-descargada") == _t(
+        "exportacion_descargada", archivo="{archivo}"
+    )
+    indicador = por_id(raiz, "exportacion-progreso")
+    assert {"progreso", "progreso--flotante"} <= set(str(indicador.get("class")).split())
+    assert indicador.buscar(lambda n: "progreso__barra" in str(n.get("class")).split())
+    assert indicador.texto() == _t("exportacion_preparando")
+    assert indicador not in list(formulario.elementos())
+
+
+def test_el_guion_de_exportacion_descarga_sin_salir_de_la_pantalla_y_dice_lo_que_falla() -> None:
+    """RF-IUS-05. ``exportacion.js`` atiende el envío del formulario de la zona G, sea cual sea el
+    botón, y pide el documento con fetch: con los campos del formulario, el nombre y el valor del botón
+    y su ``formaction``. Mientras tanto marca el indicador con la clase de una petición en curso, la de
+    las reglas de ``.progreso``. Descarga con el nombre que da el servidor y lo anuncia en la región de
+    estado del lienzo. Un fallo lo dice el aviso de la pantalla: el mensaje de la aplicación (el de
+    su detalle, que es el de la pantalla, y si no, el general), el de su página de exportación fallida,
+    el declarado para su estado o el de un estado inesperado, nunca el código solo; sin conexión, el
+    suyo. Nada va al almacenamiento del navegador."""
+    codigo = _sin_comentarios("exportacion.js")
+    assert 'addEventListener("submit"' in codigo
+    for pieza in (
+        '"zona-exportacion"',
+        '"exportacion-progreso"',
+        '"htmx-request"',
+        "evento.submitter",
+        "formAction",
+        "new FormData(formulario)",
+        "fetch(",
+        "Content-Disposition",
+        "URL.createObjectURL(",
+        "URL.revokeObjectURL(",
+        ".download = ",
+        '"lienzo-estado"',
+        "dataset.mensajeDescargada",
+        '"aviso-pantalla"',
+        "dataset.mensajeSinConexion",
+    ):
+        assert pieza in codigo, pieza
+    orden = [
+        "datos?.detalles?.[0]?.mensaje",
+        "datos?.mensaje",
+        "[data-mensaje-exportacion]",
+        "data-mensaje-${",
+        "dataset.mensajeError",
+    ]
+    posiciones = [codigo.find(parte) for parte in orden]
+    assert -1 not in posiciones, dict(zip(orden, posiciones, strict=True))
+    assert posiciones == sorted(posiciones)
+    assert not re.search(r"localStorage|sessionStorage|indexedDB", codigo)
+
+
 def test_la_zona_e_guarda_el_convenio_vigente_con_el_que_se_calcula(
     pagina: tuple[Any, Nodo],
 ) -> None:
@@ -488,9 +552,11 @@ def test_estilos_y_htmx_se_sirven_desde_la_propia_aplicacion(
         AVISOS_JS,
         TEMA_JS,
         PASOS_JS,
+        ORDEN_JS,
+        EXPORTACION_JS,
     ]
     assert all("defer" in s.atributos for s in scripts)
-    for ruta in (GRAFICOS_JS, PLOTLY_JS):
+    for ruta in (GRAFICOS_JS, PLOTLY_JS, ORDEN_JS, EXPORTACION_JS):
         servido = cliente.get(ruta)
         assert (servido.status_code, servido.headers["content-type"]) == (
             200,
@@ -610,6 +676,47 @@ def test_la_zona_de_datos_ofrece_filas_columnas_ejemplos_y_vaciado(
     assert zona.get("hx-include") == "#rejilla-estado"
 
 
+def test_toda_peticion_de_la_zona_de_datos_ensena_el_indicador_de_progreso(
+    pagina: tuple[Any, Nodo],
+) -> None:
+    """RF-IUS-05. La zona B declara su indicador, y lo heredan todas sus peticiones (``hx-indicator``
+    se hereda): las ediciones de la cola de rejilla.js, que salen de la propia zona; los ejemplos,
+    vaciar, filas y columnas; y lo que se pinta después dentro de ella. La importación tiene el suyo.
+    Es un ``.progreso``, así que solo se ve si la operación pasa de un segundo."""
+    _, raiz = pagina
+    zona = por_id(raiz, ZONAS["B"])
+    assert zona.get("hx-indicator") == "#rejilla-progreso"
+    indicador = por_id(zona, "rejilla-progreso")
+    assert "progreso" in str(indicador.get("class")).split()
+    assert indicador.buscar(lambda n: "progreso__barra" in str(n.get("class")).split())
+    assert indicador.texto() == _t("rejilla_actualizando")
+    propios = {
+        str(n.get("hx-indicator"))
+        for n in zona.elementos()
+        if n is not zona and n.get("hx-indicator") is not None
+    }
+    assert propios == {"#importacion-progreso"}
+    entregar = _funcion(_sin_comentarios("rejilla.js"), "entregar(escritura)")
+    assert "const origen = zona();" in entregar and "source: origen" in entregar
+
+
+@pytest.mark.parametrize(
+    "plantilla",
+    [
+        "fragmentos/rejilla.html",
+        "fragmentos/rejilla_panel.html",
+        "fragmentos/importacion_orden.html",
+    ],
+)
+def test_lo_que_se_pinta_dentro_de_la_zona_de_datos_hereda_su_indicador(plantilla: str) -> None:
+    """RF-IUS-05: las páginas de la rejilla, las confirmaciones y el orden de las categorías no
+    declaran otro indicador, así que muestran el de la zona B, donde se pintan."""
+    arbol = analizar(_JINJA.sub("", (RAIZ / "app" / "templates" / plantilla).read_text("utf-8")))
+    peticiones = [n for n in arbol.elementos() if n.get("hx-get") or n.get("hx-post")]
+    assert peticiones
+    assert [n.atributos for n in peticiones if n.get("hx-indicator") is not None] == []
+
+
 def test_sin_base_de_datos_la_pantalla_se_sirve_y_dice_que_no_puede_mostrar_los_datos(
     cliente: TestClient,
 ) -> None:
@@ -672,6 +779,20 @@ def test_sin_base_de_datos_la_pantalla_se_sirve_y_dice_que_no_puede_mostrar_los_
         )
         assert edicion.status_code == 503
         assert text("errores", "base_de_datos_no_disponible") in analizar(edicion.text).texto()
+        # Solo el mensaje, fuera de banda: sin HX-Reswap, el panel o la rejilla que apuntan a esta
+        # respuesta con outerHTML desaparecían de la página. También al mover una categoría.
+        assert edicion.headers["hx-reswap"] == "none"
+        orden = cliente.post(
+            "/fragmentos/rejilla/orden",
+            data={
+                "columna": "1",
+                "categoria": ["Alta", "Baja"],
+                "mover": "1",
+                "desplazamiento": "-1",
+            },
+            headers={"HX-Request": "true"},
+        )
+        assert (orden.status_code, orden.headers["hx-reswap"]) == (503, "none")
     finally:
         cliente.cookies.clear()
 
@@ -681,7 +802,9 @@ def _sin_comentarios(script: str) -> str:
     return re.sub(r"/\*.*?\*/|//[^\n]*", "", codigo, flags=re.DOTALL)
 
 
-@pytest.mark.parametrize("script", ["rejilla.js", "graficos.js", "tema.js", "pasos.js"])
+@pytest.mark.parametrize(
+    "script", ["rejilla.js", "graficos.js", "tema.js", "pasos.js", "orden.js", "exportacion.js"]
+)
 def test_los_scripts_propios_no_evaluan_codigo_ni_incrustan_textos(script: str) -> None:
     """RF-COM-03 y RNF-I18N-01: los mensajes que muestran llegan en el HTML del servidor."""
     sin_comentarios = _sin_comentarios(script)
@@ -791,10 +914,12 @@ def _manejador(codigo: str, evento: str) -> str:
 
 
 def test_celdas_nombres_escalas_y_bloques_pegados_se_guardan_por_la_cola() -> None:
-    """Toda edición de la rejilla pasa por la cola, que es la única que la entrega a HTMX."""
+    """Toda edición de la rejilla pasa por la cola, que es la única que la entrega a HTMX. También
+    declarar una métrica discreta o continua (RF-TIP-06), que va a su propia ruta."""
     codigo = _sin_comentarios("rejilla.js")
-    for ruta in ("celda", "nombre", "escala", "pegado"):
+    for ruta in ("celda", "nombre", "escala", "discreta", "pegado"):
         assert re.search(rf"escribir\(\s*RUTAS\.{ruta}\b", codigo), ruta
+    assert re.search(r'discreta:\s*"/fragmentos/rejilla/discreta"', codigo)
     assert codigo.count("htmx.ajax(") == 1
     assert "htmx.ajax(" in _funcion(codigo, "entregar(escritura)")
 
@@ -927,6 +1052,37 @@ def test_el_script_de_los_avisos_atiende_lo_que_no_atiende_la_rejilla() -> None:
     assert posiciones == sorted(posiciones)
     # Los textos los declara la página: el script no lleva ninguno.
     assert not re.search(r"[\"'`][A-ZÁÉÍÓÚ][a-záéíóúñ]+ [a-záéíóúñ]+", codigo)
+
+
+def test_el_arrastre_del_orden_usa_el_puntero_y_la_ruta_de_los_botones() -> None:
+    """RF-TIP-05. ``orden.js`` arrastra con Pointer Events, que sirven al ratón, al lápiz y al dedo, y
+    captura el puntero en la lista, que no se mueve mientras se arrastra. Al soltar envía por HTMX, a
+    la ruta y al panel que declara la lista, el orden que había y cuántos puestos se ha movido la
+    categoría: el orden nuevo lo decide el servidor, como con los botones. Esc o un gesto que cancela
+    el navegador la devuelven a su sitio. No escribe estilos en línea (RF-COM-03): lo que se ve lo
+    dicen las clases, y el desplazamiento de las demás categorías se anima con la interfaz de
+    animaciones, y solo sin la preferencia de movimiento reducido."""
+    codigo = _sin_comentarios("orden.js")
+    for evento in ("pointerdown", "pointermove", "pointerup", "pointercancel", "keydown"):
+        assert f'addEventListener("{evento}"' in codigo, evento
+    assert "lista.setPointerCapture(" in codigo and "releasePointerCapture(" in codigo
+    assert "dataset.arrastreRuta" in codigo and "dataset.arrastreDestino" in codigo
+    assert codigo.count("htmx.ajax(") == 1
+    for campo in ("categoria", "mover", "desplazamiento"):
+        assert re.search(rf"\b{campo}\s*:", codigo), campo
+    assert '"Escape"' in codigo
+    # Lo que no llega a salir o falla vuelve a su sitio, también un error que rejilla.js da por bueno
+    # para pintar su mensaje: se mira el estado.
+    antes = _manejador(codigo, "htmx:beforeRequest")
+    assert "evento.defaultPrevented" in antes and "restaurar(actual)" in antes
+    despues = _manejador(codigo, "htmx:afterRequest")
+    assert re.search(r"estado >= 400", despues) and "restaurar(actual)" in despues
+    assert re.search(r"matchMedia\(\s*\"\(prefers-reduced-motion: reduce\)\"\s*\)", codigo)
+    assert ".animate(" in codigo
+    assert not re.search(r"\.style\b|[\"']style[\"']|cssText", codigo)
+    assert not re.search(
+        r"\b(mousedown|mousemove|touchstart|touchmove|dragstart|draggable)\b", codigo
+    )
 
 
 def test_el_script_de_graficos_dibuja_la_especificacion_del_servidor_tal_cual() -> None:

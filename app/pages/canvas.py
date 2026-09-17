@@ -606,8 +606,10 @@ def _chosen_figure(written: str) -> _FigureChoice:
 def _export_failure(request: Request, message: str, status: int = 409) -> HTMLResponse:
     """Lo que ve quien pide una exportación que no se puede generar.
 
-    La barra de exportación envía a una pestaña nueva, así que un fallo no se lleva por delante
-    el lienzo: se explica aquí y la pantalla sigue como estaba.
+    Sin guiones, la barra de exportación envía a una pestaña nueva, así que un fallo no se lleva por
+    delante el lienzo: se explica aquí y la pantalla sigue como estaba. Con ellos, ``exportacion.js``
+    la pide sin salir de la pantalla y enseña en su aviso el mensaje que esta página señala
+    (RF-IUS-05).
     """
     return templates.TemplateResponse(
         request,

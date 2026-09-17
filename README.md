@@ -165,14 +165,16 @@ servidor, que la aplica sobre el conjunto de la sesión, y la pantalla muestra l
 | Filas y columnas | Insertar y eliminar sobre la celda activa; escribir o pegar fuera de la rejilla la amplía (RF-DAT-02) |
 | Pegado | Un bloque copiado de una hoja de cálculo: el tabulador separa columnas y el salto de línea, filas. Pegado en el nombre de una columna, su primera línea son los nombres (RF-DAT-04) |
 | Nombres | Únicos: un nombre repetido lo rechaza el servidor con su mensaje (RF-DAT-03) |
-| Escala | Siempre a la vista, en un desplegable bajo el nombre. La inferida lleva la marca «inferida» y sigue a los datos; la declarada no cambia. Declararla ordinal pide ordenar sus categorías, que se proponen en el orden en que aparecen, nunca en el alfabético (RF-IUS-02, RF-TIP-03) |
+| Escala | Siempre a la vista, en un desplegable bajo el nombre. La inferida lleva la marca «inferida» y sigue a los datos; la declarada no cambia. Declararla ordinal pide ordenar sus categorías, que se proponen en el orden en que aparecen, nunca en el alfabético, y se ordenan arrastrándolas por su asa, con el ratón o con el dedo, o con sus botones ↑ y ↓ (RF-IUS-02, RF-TIP-03, RF-TIP-05) |
+| Discreta o continua | En una métrica, un segundo desplegable bajo la escala: «Discreta» tabula sus frecuencias por valores y «Continua», por intervalos. Se guarda como las demás ediciones, y la zona D y las tarjetas se recalculan (RF-TIP-06) |
 | Coma decimal | «74,5» se guarda tal como se escribió, y se muestra y se calcula como 74.5 (RF-DAT-05) |
 | Celda vacía | Valor ausente, nunca cero. Las filas en blanco del final no son casos (RF-DAT-06) |
 | Incompatibles | Fondo, marco y signo, con el motivo al pasar o al enfocar la celda, y anunciadas como inválidas a los lectores de pantalla. Se pueden seguir editando (RF-DAT-07) |
 | Ejemplos | Anexo B.1, Anexo B.8 (ordinal) y las 100 medidas de la velocidad de la luz de Michelson del NIST, con una sola acción (RF-DAT-08) |
 | Recarga | Cada edición se guarda al instante en el conjunto de la sesión: una recarga no pierde nada (RF-DAT-09) |
 | Destructivas | Eliminar una fila o una columna con datos, pegar sobre datos, cargar un ejemplo sobre datos y vaciar la rejilla piden confirmación, con lo que se pierde (RNF-USA-03) |
-| Teclado | Una sola parada del tabulador; dentro, las flechas recorren nombres, escalas y celdas, Intro guarda y baja, y Esc deshace lo escrito (RNF-ACC-04) |
+| Teclado | Una sola parada del tabulador; dentro, las flechas recorren nombres, escalas, el carácter discreto o continuo de las métricas y celdas, Intro guarda y baja, y Esc deshace lo escrito (RNF-ACC-04) |
+| Progreso | Lo que tarda más de un segundo, sea editar, pegar, cargar un ejemplo, cambiar de página o confirmar, muestra «Actualizando la rejilla…» encima de la rejilla; lo que tarda menos no lo enseña (RF-IUS-05) |
 
 - **Rutas.** Las de `/fragmentos/rejilla` son de la capa de presentación, no de la Tabla 14, y no
   aparecen en la especificación OpenAPI. Guardan cada edición en el mismo conjunto, con su
@@ -184,7 +186,9 @@ servidor, que la aplica sobre el conjunto de la sesión, y la pantalla muestra l
 - **Por páginas** de 100 filas, para los conjuntos grandes.
 - **JavaScript propio.** [`app/static/js/rejilla.js`](app/static/js/rejilla.js), sin compilar:
   mueve el foco, envía cada edición y el texto pegado, y protege lo que se está escribiendo
-  cuando llega la respuesta de otra edición. No valida ni calcula nada.
+  cuando llega la respuesta de otra edición. [`app/static/js/orden.js`](app/static/js/orden.js)
+  arrastra las categorías de una ordinal y envía lo soltado a la misma ruta que los botones. No
+  validan ni calculan nada.
 
 ### Selector de variables
 
@@ -243,7 +247,7 @@ una de gráficos, las figuras que da `POST /api/v1/charts` para lo mismo (E-21).
 | Explicación | «Cómo se calculó» junto a cada resultado abre su panel (RF-EXP-01). Ver [el panel](#panel-cómo-se-calculó) |
 | Cierre | Cada tarjeta se cierra sola; el lienzo lo anuncia y el foco pasa a su título |
 | Recálculo | Con un convenio nuevo o con datos nuevos, todas las tarjetas se vuelven a calcular; las que cambian lo dicen, y el lienzo anuncia cuántas (CU-04 6a, RF-TIP-04). Una variable que ya no está en los datos se dice en su tarjeta |
-| Progreso | Lo que tarda más de un segundo muestra «Calculando…» junto al botón y en el lienzo; lo que tarda menos no lo enseña (RF-IUS-05) |
+| Progreso | Lo que tarda más de un segundo muestra «Calculando…» junto al botón y en el lienzo, y una exportación, «Preparando la exportación…» abajo, se esté donde se esté del lienzo; lo que tarda menos no lo enseña (RF-IUS-05) |
 | Gráficos | Una figura por variable y gráfico elegido: la especificación que da `POST /api/v1/charts` para lo mismo, que plotly.js dibuja tal cual y sin su barra de herramientas (RF-GRA-06). Con su título y sus casos (RF-GRA-03), una descripción para lectores de pantalla (RF-GRA-09), sus avisos, los datos que dibuja, la tabla de frecuencias o los valores de la caja (RF-GRA-04, RF-GRA-05), y su explicación (E-21) |
 | Título, ejes y «Otros» | «Título y ejes» cambia los rótulos de una figura, y un pastel de más de 8 sectores ofrece reunir los menores en «Otros». Lo escribe el servidor en la especificación, se guarda en la receta y se conserva al recalcular; el foco vuelve a la figura (RF-GRA-07, CU-06 3b). Un campo vacío vuelve al rótulo automático |
 | Lo que no se dibuja | Un gráfico sin valores que representar no añade tarjeta: el lienzo dice cuál y por qué (CU-06 E1, decisión 7 del E-28). En una tarjeta que ya está en el lienzo, el gráfico que la escala o los datos dejan de admitir dice por qué en su lugar, sin impedir los demás (RF-GRA-02, RF-TIP-04) |
@@ -339,8 +343,11 @@ Tres decisiones que conviene conocer:
 
 La barra de la zona G no copia nada: sus botones y los de cada tarjeta y cada figura envían el
 mismo formulario, al que las recetas del lienzo y el convenio vigente se asocian con el atributo
-`form` de HTML desde sus propias zonas. Se abre en otra pestaña, así que un fallo se explica allí
-y el lienzo queda intacto.
+`form` de HTML desde sus propias zonas. Con los guiones, `exportacion.js` pide el documento sin
+salir de la pantalla: mientras se genera se ve el indicador de progreso, que flota abajo pasado un
+segundo (RF-IUS-05); el archivo se descarga con su nombre y, si no se ha podido generar, lo dice el
+aviso de la pantalla. Sin guiones, se abre en otra pestaña y el fallo se explica allí. En los dos
+casos el lienzo queda intacto.
 
 ### Tutorial, glosario y administración de contenidos
 

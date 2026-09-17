@@ -236,6 +236,34 @@ def test_guardar_datos_solo_se_ofrece_con_un_conjunto_en_la_rejilla() -> None:
     )
     assert any(re.search(r"(?<![\w-])display\s*:\s*none\s*;", regla) for regla in reglas)
 
+def test_el_indicador_de_la_exportacion_flota_a_la_vista_con_las_reglas_del_progreso() -> None:
+    """RF-IUS-05. Se exporta desde la zona G, desde cada tarjeta y desde cada gráfico, así que su
+    indicador flota abajo, sobre lo demás y con la sombra de lo que flota. No cambia cuándo se ve:
+    no toca la visibilidad ni su transición, que son las de ``.progreso`` (solo pasado un segundo)."""
+    (flotante,) = re.findall(r"(?m)^\.progreso--flotante\s*\{([^}]*)\}", _hoja())
+    assert re.search(r"(?<![\w-])position\s*:\s*fixed\s*;", flotante)
+    assert re.search(r"(?<![\w-])bottom\s*:", flotante)
+    assert re.search(r"z-index\s*:\s*var\(--capa-[\w-]+\)\s*;", flotante)
+    assert re.search(r"background\s*:\s*var\(--color-superficie\)\s*;", flotante)
+    assert re.search(r"box-shadow\s*:\s*var\(--sombra-flotante\)\s*;", flotante)
+    assert not re.search(r"visibility|transition", flotante)
+
+
+def test_el_asa_del_orden_se_arrastra_con_el_dedo_y_el_hueco_se_ve_sin_color() -> None:
+    """RF-TIP-05. Arrastrar el asa con el dedo no desplaza la página (``touch-action: none``), y el
+    puntero enseña que se agarra y, mientras se arrastra, que está agarrada. La categoría arrastrada
+    marca el hueco donde caerá con un contorno discontinuo del acento, que la distingue también sin
+    color (RNF-ACC-03), y no ocupa más sitio que las demás."""
+    hoja = _hoja()
+    (asa,) = re.findall(r"(?m)^\.orden__asa\s*\{([^}]*)\}", hoja)
+    assert re.search(r"touch-action\s*:\s*none\s*;", asa)
+    assert re.search(r"cursor\s*:\s*grab\s*;", asa)
+    assert re.search(r"\.orden__lista--arrastrando[^{]*\{[^}]*cursor\s*:\s*grabbing\s*;", hoja)
+    (hueco,) = re.findall(r"(?<![\w-])\.orden__elemento--arrastrado\s*\{([^}]*)\}", hoja)
+    assert re.search(r"outline\s*:\s*2px\s+dashed\s+var\(--color-acento\)\s*;", hueco)
+    assert re.search(r"background\s*:\s*var\(--color-seleccion\)\s*;", hueco)
+    assert not re.search(r"(?<![\w-])(border|padding|margin)[\w-]*\s*:", hueco)
+
 
 def test_un_grafico_no_ensancha_su_tarjeta() -> None:
     """E-21: Plotly fija en píxeles el ancho de lo que dibuja. En una pista automática de la

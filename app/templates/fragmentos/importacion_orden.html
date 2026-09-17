@@ -2,12 +2,15 @@
 <form class="orden importacion__orden" id="importacion-orden-{{ orden.position }}" hx-post="/fragmentos/rejilla/importacion/orden" hx-target="this" hx-swap="outerHTML" aria-labelledby="importacion-orden-{{ orden.position }}-titulo">
   <h4 class="importacion__orden-titulo" id="importacion-orden-{{ orden.position }}-titulo">{{ t('rejilla_orden_titulo', columna=orden.column) }}</h4>
   <p class="panel__texto">{{ t('importacion_orden_ayuda') }}</p>
+  <p class="panel__texto">{{ t('rejilla_orden_arrastre') }}</p>
   <input type="hidden" name="orden" value="{{ orden.value }}">
   <input type="hidden" name="posicion" value="{{ orden.position }}">
   <input type="hidden" name="columna" value="{{ orden.column }}">
-  <ol class="orden__lista">
+  {# RF-TIP-05: como en la rejilla, orden.js arrastra por el asa y envía lo soltado a la ruta y al formulario de los botones ↑ y ↓. #}
+  <ol class="orden__lista" data-arrastre-ruta="/fragmentos/rejilla/importacion/orden" data-arrastre-destino="#importacion-orden-{{ orden.position }}">
     {% for item in orden.items %}
     <li class="orden__elemento">
+      <span class="orden__asa" aria-hidden="true"><svg class="icono" aria-hidden="true" focusable="false"><use href="/static/img/iconos.svg#arrastrar"></use></svg></span>
       <input type="hidden" name="categoria" value="{{ item.category }}">
       <span class="orden__nombre">{{ item.category }}</span>
       <span class="orden__botones">
@@ -18,3 +21,7 @@
     {% endfor %}
   </ol>
 </form>
+{% if anuncio is defined and anuncio %}
+{# Solo al mover una categoría: su puesto nuevo, en la región de estado de la rejilla (RF-TIP-05). #}
+<p id="rejilla-mensaje" hx-swap-oob="innerHTML"><span class="aviso-estado">{{ anuncio }}</span></p>
+{% endif %}
