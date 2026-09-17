@@ -621,7 +621,7 @@ Nada de esto lo pide la ERS. Ninguno contradice un requisito, salvo lo indicado.
 > **Tabla superada.** Es la de la revisión, anterior a la fase de corrección, y algunas etiquetas no
 > corresponden al texto de la ERS. El estado vigente, requisito a requisito y con su evidencia, está en
 > [`requisitos-b-y-c.md`](requisitos-b-y-c.md), revisado para el cierre del E-30 y **puesto al día el
-> 17 de septiembre de 2026**: de 62 filas, **54 implementadas, 4 parciales, ninguna sin implementar y
+> 17 de septiembre de 2026**: de 62 filas, **55 implementadas, 3 parciales, ninguna sin implementar y
 > 4 sin verificar**. Se conserva aquí solo para ver de dónde se partía.
 
 | Requisito | Prioridad | Estado |

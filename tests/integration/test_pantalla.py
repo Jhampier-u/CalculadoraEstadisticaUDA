@@ -306,6 +306,24 @@ def test_la_zona_d_sigue_a_los_datos_y_anuncia_lo_que_se_retira_de_la_seleccion(
     assert estado in zona.elementos() and contenido not in estado.ancestros()
 
 
+def test_toda_peticion_que_repinta_la_zona_d_ensena_su_indicador(pagina: tuple[Any, Nodo]) -> None:
+    """RF-IUS-05: la zona D se vuelve a pintar entera —leyendo el conjunto— cada vez que cambian los
+    datos, el módulo o la selección, y es la que más tarda de las que quedan. Su indicador vive en la
+    cabecera de la zona, fuera de lo que sustituyen las respuestas, y la zona lo declara para que lo
+    hereden todas sus peticiones; el formulario de módulos, que la repinta desde la zona C, lo declara
+    también."""
+    _, raiz = pagina
+    zona = por_id(raiz, ZONAS["D"])
+    progreso = por_id(raiz, "variables-progreso")
+    assert "progreso" in str(progreso.get("class")).split()
+    assert progreso.texto() == _t("variables_actualizando")
+    assert progreso in zona.elementos()
+    assert progreso not in por_id(raiz, "variables-contenido").elementos()
+    assert zona.get("hx-indicator") == "#variables-progreso"
+    (modulos,) = por_id(raiz, ZONAS["C"]).buscar(lambda n: n.etiqueta == "form")
+    assert modulos.get("hx-indicator") == "#variables-progreso"
+
+
 def test_el_panel_de_convenios_esta_colapsado_y_muestra_el_convenio_vigente(
     pagina: tuple[Any, Nodo],
 ) -> None:

@@ -777,6 +777,9 @@ paso_variables = "{n} variables"
 paso_una_tarjeta = "1 resultado"
 paso_tarjetas = "{n} resultados"
 paso_datos_opcional = "No hacen falta"
+# Rediseño · La zona D se vuelve a pintar entera con cada cambio de datos, de módulo o de selección, y
+# lee el conjunto: su indicador dice qué está pasando mientras tanto (RF-IUS-05).
+variables_actualizando = "Actualizando lo que se puede calcular…"
 # WP-C · Tomar con un clic la desviación típica de una variable métrica cargada (RF-MUE-10, CU-07 4b).
 # La calcula el núcleo con la base y los decimales del convenio vigente, y bajo el campo queda de dónde
 # sale, para poder citarla. «{variable}» es el nombre de la columna; «{validos}», una cifra; «{base}»,

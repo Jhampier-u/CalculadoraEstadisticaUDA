@@ -350,7 +350,7 @@ las baterías completas pasan con todo integrado (apartado 3.1).
 | Robustez (WP-R) | La cola de escrituras de la rejilla, los guiones de producción en la imagen, la validación de toda actualización parcial, el contraste de la documentación de la API y la tabla de datos de las líneas | RNF-FIA-05, RNF-POR-03, RNF-BDD-03, RNF-ACC-02, RNF-ACC-05 |
 | **ERS v1.4** | Las erratas E-1 a E-19 sobre la v1.3, entre ellas la E-8 (catálogo y fórmula), la E-18 (criterio de RF-CAL-10) y la E-19 (registro de una medida) | RF-EXP-06, sin tocar código |
 | Rediseño de la interfaz | Identidad propia, tema claro y oscuro con su botón y su cookie técnica, letra Atkinson Hyperlegible servida por la propia aplicación, barra de pasos Datos → Análisis → Resultados y cabecera común | — (no cambia ningún veredicto; sí las citas de los informes) |
-| Funciones que faltaban (WP-A, WP-B, WP-C) | Declarar una métrica discreta o continua desde la rejilla, ordenar las categorías arrastrando, los indicadores de progreso, los conjuntos de datos guardados con nombre propio, tomar con un clic la desviación típica y la paleta accesible | RF-TIP-06, RF-TIP-05, RF-SES-05, RF-MUE-10, RF-GRA-08; RF-IUS-05 casi entero |
+| Funciones que faltaban (WP-A, WP-B, WP-C) | Declarar una métrica discreta o continua desde la rejilla, ordenar las categorías arrastrando, los indicadores de progreso, los conjuntos de datos guardados con nombre propio, tomar con un clic la desviación típica y la paleta accesible | RF-TIP-06, RF-TIP-05, RF-SES-05, RF-MUE-10, RF-GRA-08; RF-IUS-05, que quedó entero al añadirse después el indicador de la zona D |
 
 **Efecto sobre los criterios:** el **3** pierde su salvedad y pasa a cumplirse limpio; el **4** sigue
 cumpliéndose con cifras nuevas; los demás no cambian de veredicto.
@@ -410,15 +410,15 @@ anterior a la fase de corrección.
 
 | Estado | Requisitos (54 B y 1 C) | Medidas de la Tabla 16 (5 B y 2 C) | Total | En el cierre |
 |---|---:|---:|---:|---:|
-| Implementado | 47 | 7 | **54** | 38 |
-| Parcial | 4 | 0 | **4** | 17 |
+| Implementado | 48 | 7 | **55** | 38 |
+| Parcial | 3 | 0 | **3** | 17 |
 | No implementado | 0 | 0 | **0** | 3 |
 | Sin verificar | 4 | 0 | **4** | 4 |
 
 **No queda nada sin implementar**, ni de prioridad B ni de prioridad C. Lo que el cierre daba por no
 implementado —la asimetría, la curtosis y RF-MUE-10— está hecho, y con ello desaparece la salvedad del
-criterio 3. De los 54 requisitos B quedan 4 implementados solo en parte y 4 que no se pueden verificar
-desde el repositorio.
+criterio 3. De los 54 requisitos B quedan 3 implementados solo en parte —ninguno por el código de la
+aplicación— y 4 que no se pueden verificar desde el repositorio.
 
 ### Sin implementar
 
@@ -430,18 +430,23 @@ desde el repositorio.
 | Asimetría (Tabla 16, C) | Coeficiente de asimetría g₁ (Anexo A.7) | Hecha en el motor 1.1.0, con su validación de niveles 2 y 3. Devuelve la −1.098989 de la Tabla 36 |
 | Curtosis (Tabla 16, C) | Coeficiente de curtosis g₂ (Anexo A.7) | Igual. Devuelve la 2.388923 de la Tabla 36 |
 
-### Implementados en parte (prioridad B): 4
+### Implementados en parte (prioridad B): 3
+
+Ninguno de los tres depende ya del código de la aplicación.
 
 | Requisito | Qué falta |
 |---|---|
-| RF-IUS-05 · indicador de progreso | La zona D: se vuelve a pintar entera —leyendo el conjunto— sin indicador cuando cambian los datos, el módulo o la selección, y tampoco lo tienen las demás peticiones que la repintan. Quedan sin indicador algunas operaciones cortas más, que no llegan al segundo. La rejilla, la importación, el cálculo, los gráficos, las exportaciones y la cuenta sí lo tienen |
 | RNF-SEG-07 · vulnerabilidades en cada integración | El análisis y el flujo de integración continua existen, pero el repositorio sigue sin remoto, así que nunca se han ejecutado en una integración. No depende del código |
 | RNF-MAN-03 · análisis estático en la integración continua | `ruff`, `ruff format` y `mypy` pasan hoy sin un solo aviso, pero tampoco en una integración continua en marcha. No depende del código |
 | RNF-I18N-01 · textos externalizados | El núcleo lee sus textos de `core/es.toml`, y el glosario y el recorrido de sus `.toml`. Quedan las descripciones y los ejemplos de la documentación de OpenAPI, que FastAPI publica desde el código, y las páginas de error de Nginx, que sirve el proxy cuando la aplicación no responde |
 
-**Las trece filas restantes se cerraron** después del cierre: RF-TIP-05, RF-TIP-06, RF-CAL-10,
+**Las catorce filas restantes se cerraron** después del cierre: RF-TIP-05, RF-TIP-06, RF-CAL-10,
 RF-GRA-08, RF-EXP-06, RF-TUT-04, RF-SES-05, RNF-BDD-03, RNF-FIA-05, RNF-MAN-06, RNF-POR-03,
-RNF-ACC-02 y RNF-ACC-05. RF-EXP-06 no necesitó código: la ERS v1.4 incorpora la errata E-8, que deja
+RNF-ACC-02, RNF-ACC-05 y RF-IUS-05, la última: le faltaba el indicador de la zona D, que se vuelve a
+pintar entera —leyendo el conjunto— cada vez que cambian los datos, el módulo o la selección. Ahora lo
+declara la propia zona, con el texto «Actualizando lo que se puede calcular…» en su cabecera, fuera de
+lo que sustituyen las respuestas, y lo heredan todas sus peticiones. Sin indicador quedan solo
+operaciones que no llegan al segundo, a las que el requisito no obliga. RF-EXP-06 no necesitó código: la ERS v1.4 incorpora la errata E-8, que deja
 en el catálogo solo lo editable y pone la fórmula en el núcleo, que es lo que estaba implementado.
 
 ### Sin verificar (prioridad B): 4
