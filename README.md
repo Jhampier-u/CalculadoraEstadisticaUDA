@@ -216,7 +216,7 @@ una de gráficos, las figuras que da `POST /api/v1/charts` para lo mismo (E-21).
 | Qué | Cómo |
 |---|---|
 | Descriptivos | Una tabla de medidas por variable, en el orden de la Tabla 16 (RF-CAL-02) |
-| Frecuencias | La tabla de frecuencias de cada variable, con su nota de redondeo cuando la hay (RF-FRE-07) |
+| Frecuencias | La tabla de frecuencias de cada variable, con su primera columna titulada «Intervalo», «Valor» (una métrica discreta) o «Categoría» (RF-FRE-01), el criterio de cierre de los intervalos junto a ella (RF-FRE-05) y su nota de redondeo cuando la hay (RF-FRE-07) |
 | Valores | El texto que presenta la interfaz de programación, con los decimales del convenio: el mismo que llevarán las exportaciones (RF-OUT-05). La tarjeta no redondea nada |
 | Convenio y recuentos | El convenio aplicado, la versión del motor y, por variable, los valores válidos y omitidos (RF-CAL-05, RF-CAL-09) |
 | Lo que no es un número | Cada fila dice por qué: no calculable, no admitida por la escala o fallida, esta con el identificador de la petición. Una medida que falla no tumba la tarjeta (RNF-FIA-03) |
@@ -226,7 +226,7 @@ una de gráficos, las figuras que da `POST /api/v1/charts` para lo mismo (E-21).
 | Progreso | Lo que tarda más de un segundo muestra «Calculando…» junto al botón y en el lienzo; lo que tarda menos no lo enseña (RF-IUS-05) |
 | Gráficos | Una figura por variable y gráfico elegido: la especificación que da `POST /api/v1/charts` para lo mismo, que plotly.js dibuja tal cual y sin su barra de herramientas (RF-GRA-06). Con su título y sus casos (RF-GRA-03), una descripción para lectores de pantalla (RF-GRA-09), sus avisos, los datos que dibuja, la tabla de frecuencias o los valores de la caja (RF-GRA-04, RF-GRA-05), y su explicación (E-21) |
 | Título, ejes y «Otros» | «Título y ejes» cambia los rótulos de una figura, y un pastel de más de 8 sectores ofrece reunir los menores en «Otros». Lo escribe el servidor en la especificación, se guarda en la receta y se conserva al recalcular; el foco vuelve a la figura (RF-GRA-07, CU-06 3b). Un campo vacío vuelve al rótulo automático |
-| Lo que no se dibuja | Un gráfico que la escala ya no admite, o sin valores que representar, dice por qué en su lugar, sin impedir los demás (RF-GRA-02, CU-06 E1) |
+| Lo que no se dibuja | Un gráfico sin valores que representar no añade tarjeta: el lienzo dice cuál y por qué (CU-06 E1, decisión 7 del E-28). En una tarjeta que ya está en el lienzo, el gráfico que la escala o los datos dejan de admitir dice por qué en su lugar, sin impedir los demás (RF-GRA-02, RF-TIP-04) |
 
 - **Sin estado en el servidor.** Cada tarjeta lleva su receta, lo que se pidió, en la pantalla, y
   vuelve con cada petición del lienzo (`/fragmentos/tarjetas`). Las peticiones del lienzo van en
@@ -271,7 +271,7 @@ visible que abre un panel con todo lo necesario para reproducir el número a man
 | El convenio aplicado | Del resultado, tal como se calculó (RF-CAL-05) |
 | La sustitución numérica | Con los valores del conjunto; con más de 20 observaciones se abrevia y lo dice (RF-EXP-03) |
 | La posición y los valores entre los que se interpola | En la mediana, los cuartiles y los percentiles: la posición h, los dos valores ordenados y la fracción. En escala ordinal, la frecuencia relativa acumulada que alcanza el orden p, y el aviso cuando el resultado queda justo en el límite entre dos categorías (RF-EXP-04) |
-| El resultado | El mismo texto que muestra la tarjeta |
+| El resultado | El mismo texto que muestra la tarjeta. En una tabla de frecuencias, sus clases, su amplitud, dónde empiezan y sus casos, con la frecuencia de cada clase; en los datos de una caja, lo que dibuja |
 | Qué habría dado el convenio alternativo | Del resultado, cuando la medida depende de algún convenio (RF-EXP-05) |
 | La referencia bibliográfica | Del catálogo editable (RF-EXP-02) |
 
@@ -290,19 +290,24 @@ La exportación **no vuelve a calcular nada**: imprime lo que la pantalla muestr
 arma con las mismas vistas del lienzo que pintan las tarjetas
 ([`app/services/exports.py`](app/services/exports.py)), así que ninguna cifra puede discrepar de
 la pantalla (RF-OUT-05); hay una prueba que lo comprueba valor a valor, leyendo las tarjetas del
-navegador y buscando cada uno en el PDF y en el libro.
+navegador y buscando cada uno en el PDF y en el libro, y otra que, con 1 y con 5 decimales, exige
+cada cifra entera, junto a su nombre, entre las cadenas del PDF y las celdas del libro.
 
 | Formato | Qué lleva |
 |---|---|
 | PDF | Portada con la fecha y la hora, la versión del motor, los análisis y el identificador de la exportación; el resumen de los datos de origen y los convenios aplicados; una sección por tarjeta con sus tablas y sus gráficos ya dibujados, y las explicaciones si se piden (RF-OUT-01, RF-EXP-07) |
-| XLSX | Una hoja de datos, una de estadísticos con el valor presentado y el exacto, una por cada tabla de frecuencias y una de metadatos (RF-OUT-02) |
+| XLSX | Una hoja de datos, con cada celda como la muestra la rejilla y los números como números; una de estadísticos, con el valor presentado, los casos válidos y omitidos y el convenio de cada uno; una por cada tabla de frecuencias, con sus notas, sus recuentos y su convenio; y una de metadatos (RF-OUT-02, RF-CAL-05) |
 | PNG y SVG | Un gráfico cada una, de la misma especificación de figura que dibuja la pantalla: el PNG a 300 ppp (RF-OUT-03) |
 
 Tres decisiones que conviene conocer:
 
 - **El identificador de la exportación** se deriva de su contenido, como el de un análisis
   (RF-API-04): dos exportaciones de lo mismo se nombran igual. Va en el documento, en el nombre
-  del archivo y dentro de cada imagen, junto con la fecha y la versión del motor (RF-OUT-04).
+  del archivo y dentro de cada imagen, junto con la fecha, la versión del motor, los análisis y
+  los convenios aplicados (RF-OUT-04, RF-CAL-05); en el PNG, el convenio va en un bloque `iTXt`,
+  porque «n − 1» no cabe en el Latin-1 de `tEXt`. Un gráfico no registra análisis: su
+  identificador del análisis es la huella de su petición, con la versión de los datos y la del
+  motor, calculada sin escribir nada (decisión 11 del E-28).
 - **Ningún texto se convierte en fórmula.** Lo que empieza por `=`, `+`, `-` o `@` se escribe en
   la hoja como texto literal, con la marca `quotePrefix`, que impide interpretarlo **sin alterar
   el valor** (RF-IMP-11, RF-OUT-05).
@@ -893,6 +898,12 @@ son visibles para el usuario. Valores por defecto, según la Tabla 17 de la ERS:
 
 El cálculo interno va en doble precisión y sin redondeos intermedios; el redondeo es
 exclusivamente de presentación.
+
+La regla de Freedman-Diaconis calcula su rango intercuartílico con el método de cuantil del
+convenio, como manda el Anexo A.3. Hasta la versión 0.1.0 del motor lo hacía siempre con el tipo 7:
+el cambio altera resultados con el tipo 6, así que el motor pasó a la **1.0.0** (RNF-MAN-05), y un
+análisis guardado con la 0.1.0 avisa y ofrece recalcularse (RF-SES-07). Cuando las clases de la regla
+no llegan al máximo, se añaden hasta cubrirlo, y la explicación dice cuántas quedan y por qué.
 
 ## Licencia
 
