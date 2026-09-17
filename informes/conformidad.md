@@ -423,7 +423,7 @@ de líneas y al 99,80 % de ramas; el resto, con todas las pruebas salvo la valid
 motor **1.1.0** y todo lo integrado después: **3486** pruebas sin servicios (75,54 s), **518** de
 integración (8 min 20 s) y **123** de validación numérica (16,77 s), todas en verde; `ruff check`, `ruff format --check` y `mypy` sin un
 solo aviso («no issues found in 207 source files»). Cobertura vuelta a medir: el núcleo, solo con las
-pruebas unitarias (2822), al **99,92 % de líneas y 99,41 % de ramas**; el resto, con todas las
+pruebas unitarias (2823), al **99,92 % de líneas y 99,41 % de ramas**; el resto, con todas las
 pruebas salvo la validación (4002), al **96,20 %**. Las dos siguen por encima de lo que exigen
 RNF-MAN-01 y RNF-MAN-02, pero el núcleo deja de estar al 100 % de líneas: el detalle, en
 [`cierre-e30.md`](cierre-e30.md), criterio 4.
@@ -485,7 +485,7 @@ Lo que sí cambia es la evidencia de algunas filas, que se ha anotado en ellas:
 
 | Requisito A | Qué cambia |
 |---|---|
-| RNF-MAN-01 | La cobertura del núcleo pasa de 100,00 % de líneas y 99,80 % de ramas a **99,92 % y 99,41 %**, con 2822 pruebas unitarias en vez de 2295. Sigue muy por encima del 90 % que exige la ERS |
+| RNF-MAN-01 | La cobertura del núcleo pasa de 100,00 % de líneas y 99,80 % de ramas a **99,92 % y 99,41 %**, con 2823 pruebas unitarias en vez de 2295. Sigue muy por encima del 90 % que exige la ERS |
 | RNF-MAN-05 | El motor pasó de **1.0.0 a 1.1.0** al añadir la asimetría y la curtosis: incremento menor, porque ninguna medida existente cambia de valor |
 | RNF-PRI-03 | Hubo una diferencia **a favor de la aplicación** —la ERS no nombraba los conjuntos de datos guardados con nombre propio, que la aplicación conserva y el aviso de la pantalla sí nombra— y la **ERS v1.5** la corrigió: errata E-20 |
 | RNF-PRI-05 | El rediseño sirve la letra Atkinson Hyperlegible desde la propia aplicación, no desde un servicio de terceros: el requisito se sigue cumpliendo |

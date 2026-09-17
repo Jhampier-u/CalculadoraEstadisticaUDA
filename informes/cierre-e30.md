@@ -1,7 +1,7 @@
 # Cierre del proyecto (E-30), puesto al día
 
 Calculadora Estadística UDA · cierre del 16 de septiembre de 2026, con el despliegue y el rendimiento
-del 17 · **puesto al día el 17 de septiembre de 2026** sobre `ae78dd9`, con el motor **1.1.0**, el
+del 17 · **puesto al día el 17 de septiembre de 2026** sobre `78f9312`, con el motor **1.1.0**, el
 paquete de robustez, la **ERS v1.5**, el rediseño de la interfaz y las funciones que faltaban ya
 integrados · imagen `ce-uda:1.1.0`, construida sin caché desde el código que se entrega ·
 ERS v1.5, apartados 4.8 y 7.4
@@ -15,7 +15,7 @@ Este informe prepara la entrega:
 **Regla del cierre: no se da por cumplido nada que no se haya demostrado ejecutando algo.** Todo lo
 que este informe da por cumplido se ha vuelto a ejecutar sobre el código que se entrega, salvo lo que
 se dice expresamente. Las cifras de los criterios 2, 3 y 4 son de las ejecuciones del **17 de
-septiembre** sobre `ae78dd9`; las de los criterios 5 y 6, de la imagen **1.1.0**, construida sin caché
+septiembre** sobre `78f9312`; las de los criterios 5 y 6, de la imagen **1.1.0**, construida sin caché
 desde el código que se entrega y desplegada con el único comando sobre volúmenes nuevos esa misma
 tarde.
 
@@ -44,9 +44,9 @@ Los dos tienen ya prueba, y las baterías completas pasan con ellos corregidos.
 | # | Criterio (apartado 7.4) | Veredicto | Evidencia principal | Qué falta |
 |---|---|---|---|---|
 | 1 | Todos los requisitos A verificados y documentados | **No se cumple aún** | [`conformidad.md`](conformidad.md): 111 cumplidos, 2 parciales y 0 incumplidos de 113 | RNF-USA-01 (criterio 7) y RNF-SEG-01 (criterio 8) |
-| 2 | Batería de validación completa, sin fallos, con su informe | **Se cumple** | **123 pruebas** en verde el 17 de septiembre sobre `ae78dd9`; [`validacion-numerica.md`](validacion-numerica.md), regenerado con el motor 1.1.0: «Los tres niveles pasan» | — |
+| 2 | Batería de validación completa, sin fallos, con su informe | **Se cumple** | **123 pruebas** en verde el 17 de septiembre sobre `78f9312`; [`validacion-numerica.md`](validacion-numerica.md), regenerado con el motor 1.1.0: «Los tres niveles pasan» | — |
 | 3 | El Anexo B, por la interfaz de programación, devuelve exactamente los valores esperados | **Se cumple** | `test_anexo_b_api.py`: 7 de 7 (B.2 a B.8), dentro de las 518 de integración del 17 de septiembre. **La salvedad ha desaparecido:** el motor 1.1.0 implementa la asimetría (−1.098989) y la curtosis (2.388923) de la Tabla 36, y la interfaz de programación ya las sirve | — |
-| 4 | Cobertura del núcleo ≥ 90 % de líneas y de ramas | **Se cumple** | El 17 de septiembre, sobre `ae78dd9`: **99,92 % de líneas y 99,41 % de ramas**, con 2822 pruebas unitarias | — (deja de ser el 100 % de líneas del cierre: véase el apartado 4) |
+| 4 | Cobertura del núcleo ≥ 90 % de líneas y de ramas | **Se cumple** | El 17 de septiembre, sobre `78f9312`: **99,92 % de líneas y 99,41 % de ramas**, con 2823 pruebas unitarias | — (deja de ser el 100 % de líneas del cierre: véase el apartado 4) |
 | 5 | Despliegue en una máquina limpia con un único comando, operativo | **Se cumple, demostrado en esta máquina sin caché** | [`despliegue-limpio.md`](despliegue-limpio.md), **repetido con la imagen 1.1.0 del código que se entrega** (apartado 8): construcción sin caché en 1 min 15 s, el único comando en 14 s sobre volúmenes nuevos, los tres servicios sanos a los 21 s, 7 comprobaciones de comunicaciones y 11 funcionales a través del proxy; las copias, la recuperación y el reinicio quedan demostrados sobre la 1.0.0 | Verlo en un navegador: aquí, el antivirus bloquea el certificado propio |
 | 6 | Tabla 21 con 20 usuarios concurrentes sobre la Tabla 25 | **Se cumple** | [`rendimiento.md`](rendimiento.md), **sobre la imagen 1.1.0 del código que se entrega**: las 8 operaciones dentro de su p95 y de su máximo, 0 errores; el peor caso resiste | — · Conviene repetirlo en el servidor de la Universidad, que es donde importa |
 | 7 | Cinco usuarios de las tres clases, flujo básico en menos de 3 minutos sin ayuda | **No realizado** | Material listo en [`prueba-usuarios/`](prueba-usuarios/) | Hacer la prueba con cinco personas |
@@ -86,7 +86,7 @@ solo. RNF-POR-01 y RNF-POR-04, que también lo eran, quedaron cumplidos con el d
 
 ### Criterio 2 · Batería de validación numérica — se cumple
 
-**Evidencia, vuelta a ejecutar el 17 de septiembre sobre `ae78dd9`:** `pytest -m validation` →
+**Evidencia, vuelta a ejecutar el 17 de septiembre sobre `78f9312`:** `pytest -m validation` →
 **123 passed, 4002 deselected in 16.12s**, código 0. El informe
 [`informes/validacion-numerica.md`](validacion-numerica.md) lo regeneró la propia batería, ya con el
 motor **1.1.0** y la ERS **v1.4**:
@@ -110,7 +110,7 @@ instalar en ella las herramientas de prueba y R, que la imagen de producción no
 ### Criterio 3 · El Anexo B por la interfaz de programación — se cumple
 
 **Evidencia, vuelta a ejecutar el 17 de septiembre.** `tests/integration/test_anexo_b_api.py`, contra
-un MongoDB efímero: **7 de 7**, dentro de la batería de integración sobre `ae78dd9` (**518 passed in
+un MongoDB efímero: **7 de 7**, dentro de la batería de integración sobre `78f9312` (**518 passed in
 498.89s**). Cada prueba carga los datos con `POST /api/v1/datasets`, pide lo que comprueba el anexo y
 compara la respuesta con la tabla, al sexto decimal que fija el Anexo B. Las frecuencias relativas se
 comparan con los cuatro decimales de sus tablas.
@@ -139,11 +139,11 @@ Anexo B se devuelve completo por la interfaz de programación y **el criterio 3 
 
 ### Criterio 4 · Cobertura del núcleo — se cumple
 
-**Evidencia, vuelta a medir el 17 de septiembre sobre `ae78dd9`.** La orden que usa
+**Evidencia, vuelta a medir el 17 de septiembre sobre `78f9312`.** La orden que usa
 `python tasks.py cobertura` para el núcleo: `pytest tests/unit --cov=core --cov-branch`, solo con las
 pruebas unitarias.
 
-- Resultado de pytest: **2822 passed in 36.71s** (eran 2295 en el cierre).
+- Resultado de pytest: **2823 passed in 35.62s** (eran 2295 en el cierre).
 - Cifras del núcleo: **core · líneas 99,92 %, core · ramas 99,41 %** (mínimo 90 %). **Se cumple.**
 
 **Deja de ser el 100,00 % de líneas del cierre**, y conviene decirlo: el código que entró con el motor
@@ -295,7 +295,7 @@ RF-IUS-05 cerrado; las cifras son las de esa última tanda.
 | `ruff check .` | «All checks passed!» |
 | `ruff format --check .` | «238 files already formatted» |
 | `mypy` | «Success: no issues found in 207 source files» |
-| `pytest tests/unit --cov=core --cov-branch` | **2822 passed** in 36.71 s; núcleo 99,92 % de líneas y 99,41 % de ramas |
+| `pytest tests/unit --cov=core --cov-branch` | **2823 passed** in 35.62 s; núcleo 99,92 % de líneas y 99,41 % de ramas |
 | `pytest -m "not validation" --cov=app --cov=core --cov-branch` | **4002 passed** in 568.84 s; `app` al 96,20 % |
 
 **Pasan las 4127 pruebas del repositorio**: 3486 sin servicios, 518 de integración y 123 de
@@ -421,7 +421,7 @@ Además:
 
 Se revisaron uno a uno contra el código para este cierre —los 54 requisitos B, el requisito C y las 7
 medidas B y C de la Tabla 16— y se han **vuelto a revisar el 17 de septiembre** sobre `ae78dd9`, con
-todo lo integrado después. El detalle, con la evidencia y las citas de cada fila, está en
+todo lo integrado después, y otra vez tras cerrar RF-IUS-05 en `b05c500`. El detalle, con la evidencia y las citas de cada fila, está en
 [`requisitos-b-y-c.md`](requisitos-b-y-c.md); sustituye a la tabla de la revisión del E-28, que era
 anterior a la fase de corrección.
 

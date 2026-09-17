@@ -50,7 +50,7 @@ OpenAPI y las páginas de error de Nginx todavía en el código.
   | `pytest -m integration` (MongoDB, Nginx y vigilantes en contenedores efímeros) | **518 passed**, 3609 deselected, 8 min 20 s |
   | `pytest -m validation` | **123 passed**, 4004 deselected, 16.77 s |
   | `ruff check .` · `ruff format --check .` · `mypy` | «All checks passed!» · «238 files already formatted» · «no issues found in 207 source files» |
-  | `pytest tests/unit --cov=core --cov-branch` | **2822 passed**; núcleo **99,92 % de líneas y 99,41 % de ramas** |
+  | `pytest tests/unit --cov=core --cov-branch` | **2823 passed**; núcleo **99,92 % de líneas y 99,41 % de ramas** |
 
   **Pasan las 4127 pruebas del repositorio.** Se ejecutaron además sondas de solo lectura del núcleo:
   las advertencias de RF-CAL-10 sobre el Puntaje del Anexo B.1 y el glosario que se siembra.
