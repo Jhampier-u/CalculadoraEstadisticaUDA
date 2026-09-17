@@ -1,10 +1,12 @@
 # Requisitos B y C: estado en el código
 
-Calculadora Estadística UDA · **ERS v1.4** · motor 1.1.0 · puesta al día del 17 de septiembre de 2026
-sobre `d63a47a`, con el motor 1.1.0, el paquete de robustez, la ERS v1.4, el rediseño de la interfaz
-y las funciones que faltaban ya integrados. **Las líneas citadas son las de `d63a47a`**, el último
-commit que toca código, y se han vuelto a comprobar una a una: la revisión anterior las citaba contra
-`4cd32f4` y la mayoría se habían desplazado.
+Calculadora Estadística UDA · **ERS v1.5** · motor 1.1.0 · puesta al día del 17 de septiembre de 2026
+sobre `d63a47a`, con el motor 1.1.0, el paquete de robustez, la ERS v1.4 —y después la v1.5, cuyas
+erratas E-20 y E-21 no tocan ningún requisito B ni C—, el rediseño de la interfaz y las funciones que
+faltaban ya integrados. **Las líneas citadas son las de `d63a47a`**, el último commit que tocaba
+código cuando se hizo esta revisión, y se han vuelto a comprobar una a una: la revisión anterior las
+citaba contra `4cd32f4` y la mayoría se habían desplazado. La única excepción es RF-IUS-05, cerrado
+después en `b05c500`, que cita las líneas de ese commit.
 
 Sustituye a la tabla «Prioridad B y C» de [`conformidad.md`](conformidad.md), hecha antes de la fase
 de corrección del E-28. El recuento resumido, con los criterios de aceptación, está en

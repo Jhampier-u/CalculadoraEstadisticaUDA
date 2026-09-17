@@ -348,7 +348,7 @@ las baterías completas pasan con todo integrado (apartado 3.1).
 |---|---|---|
 | Motor **1.1.0** | Asimetría y curtosis del Anexo A.7, con su validación de niveles 2 y 3; las advertencias que faltaban de RF-CAL-10; el registro de una medida nueva solo en el núcleo; el glosario completo; los textos del núcleo, del glosario y del recorrido a archivos de recursos | asimetría y curtosis (C), RF-CAL-10, RNF-MAN-06, RF-TUT-04; RNF-I18N-01 en parte |
 | Robustez (WP-R) | La cola de escrituras de la rejilla, los guiones de producción en la imagen, la validación de toda actualización parcial, el contraste de la documentación de la API y la tabla de datos de las líneas | RNF-FIA-05, RNF-POR-03, RNF-BDD-03, RNF-ACC-02, RNF-ACC-05 |
-| **ERS v1.4** | Las erratas E-1 a E-19 sobre la v1.3, entre ellas la E-8 (catálogo y fórmula), la E-18 (criterio de RF-CAL-10) y la E-19 (registro de una medida) | RF-EXP-06, sin tocar código |
+| **ERS v1.4** y **v1.5** | La v1.4 trae las erratas E-1 a E-19 sobre la v1.3, entre ellas la E-8 (catálogo y fórmula), la E-18 (criterio de RF-CAL-10) y la E-19 (registro de una medida); la v1.5, publicada el mismo día, añade la E-20 (RNF-PRI-03: una cuenta conserva también los conjuntos guardados) y la E-21 (CU-11: esa copia no se borra si los datos están guardados como conjunto) | RF-EXP-06, sin tocar código |
 | Rediseño de la interfaz | Identidad propia, tema claro y oscuro con su botón y su cookie técnica, letra Atkinson Hyperlegible servida por la propia aplicación, barra de pasos Datos → Análisis → Resultados y cabecera común | — (no cambia ningún veredicto; sí las citas de los informes) |
 | Funciones que faltaban (WP-A, WP-B, WP-C) | Declarar una métrica discreta o continua desde la rejilla, ordenar las categorías arrastrando, los indicadores de progreso, los conjuntos de datos guardados con nombre propio, tomar con un clic la desviación típica y la paleta accesible | RF-TIP-06, RF-TIP-05, RF-SES-05, RF-MUE-10, RF-GRA-08; RF-IUS-05, que quedó entero al añadirse después el indicador de la zona D |
 
@@ -458,16 +458,17 @@ en el catálogo solo lo editable y pone la fórmula en el núcleo, que es lo que
 | RNF-FIA-01 · 99 % de disponibilidad | Una sonda externa en horario laboral, durante al menos un mes, en el despliegue real |
 | RNF-ACC-01 · WCAG 2.2 AA | Una auditoría criterio a criterio, con herramienta y con lector de pantalla, ahora en los dos temas. Ya no arrastra requisitos incumplidos: RF-GRA-08, RNF-ACC-02 y RNF-ACC-05 están hechos |
 
-### Dos diferencias conocidas con la ERS v1.4
+### Dos diferencias con la ERS v1.4, ya corregidas en la v1.5
 
-Decididas por el responsable el 17 de septiembre de 2026, **a favor de la aplicación**, y que se
-corregirán en la v1.5. Hasta que se publique quedan anotadas aquí y en
-[`requisitos-b-y-c.md`](requisitos-b-y-c.md), no como incumplimiento:
+Decididas por el responsable el 17 de septiembre de 2026, **a favor de la aplicación**, y publicadas
+ese mismo día en la **ERS v1.5** como erratas E-20 y E-21. Ya no hay diferencia entre lo que la
+aplicación hace y lo que la especificación dice:
 
-- **RNF-PRI-03** enumera lo que conserva una cuenta y no nombra los conjuntos de datos guardados, que
-  la aplicación conserva también. El aviso de privacidad de la pantalla sí los nombra.
-- **CU-11:** una copia de datos que además está guardada como conjunto no se borra al eliminar el
-  último análisis que la usa.
+- **RNF-PRI-03** (errata **E-20**) enumeraba lo que conserva una cuenta y no nombraba los conjuntos de
+  datos guardados, que la aplicación conserva también. El aviso de privacidad de la pantalla sí los
+  nombra.
+- **CU-11** (errata **E-21**): una copia de datos que además está guardada como conjunto no se borra
+  al eliminar el último análisis que la usa.
 
 ## 6. Lo que queda y quién lo hace
 
@@ -478,6 +479,5 @@ corregirán en la v1.5. Hasta que se publique quedan anotadas aquí y en
 | La prueba con cinco personas, sobre la interfaz rediseñada | Criterio 7 y RNF-USA-01 | El responsable del proyecto |
 | V2.7.4 y V10.3.3 de ASVS | Criterio 8 y RNF-SEG-01 | Quienes operan el correo y el DNS de la Universidad |
 | Crear el repositorio remoto y poner en marcha la integración continua | Publicar el código y cerrar RNF-SEG-07 y RNF-MAN-03 | El responsable, con sus credenciales |
-| Publicar la ERS v1.5 con las dos correcciones de RNF-PRI-03 y CU-11 | Que la especificación diga lo que la aplicación hace | El responsable |
 | Cubrir los tres puntos del núcleo que quedaron sin prueba, o dejar dicho por qué no | Volver al 100 % de líneas del criterio 4 | El equipo de desarrollo |
 | Levantar el acta de la demostración de RF-SES-05 en el navegador | Completar su verificación D | El equipo de desarrollo |

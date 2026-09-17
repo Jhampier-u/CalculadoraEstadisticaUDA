@@ -1,6 +1,6 @@
 # Revisión de conformidad con la ERS (E-28)
 
-Calculadora Estadística UDA · 16 de septiembre de 2026, puesta al día el mismo día tras la fase de corrección, el 17 tras el despliegue sin caché del E-30 y **el 17 de nuevo tras integrar el motor 1.1.0, el paquete de robustez, la ERS v1.4, el rediseño de la interfaz y las funciones B y C que faltaban** · ERS v1.4, apartado 4 completo
+Calculadora Estadística UDA · 16 de septiembre de 2026, puesta al día el mismo día tras la fase de corrección, el 17 tras el despliegue sin caché del E-30 y **el 17 de nuevo tras integrar el motor 1.1.0, el paquete de robustez, la ERS v1.4 y después la v1.5, el rediseño de la interfaz y las funciones B y C que faltaban** · ERS v1.5, apartado 4 completo
 
 ## Veredicto
 
@@ -330,7 +330,7 @@ vueltas a verificar se cita la prueba por su nombre, y un script comprobó que c
 |---|---|---|---|
 | RNF-PRI-01 | Cumplido (inspección) | Solo correo y fecha de alta; registros sin datos. `test_documentos.py:125`; `test_despliegue.py:545`; `test_aplicacion.py:356`; `test_correo.py:187`. | — |
 | RNF-PRI-02 | Cumplido | TTL en conjuntos y análisis; las copias excluyen lo que caduca. `test_persistencia.py:139, 167, 651`. | — |
-| RNF-PRI-03 | **Cumplido** (antes parcial) | Decisión 16 (WP6 `c35157f` y copia de lo guardado `92bc3ea`): una cuenta conserva lo guardado con una copia de sus datos, y lo demás caduca a las 24 horas; el aviso lo dice punto por punto. `test_endurecimiento.py::test_el_aviso_dice_lo_que_se_conserva_de_una_cuenta_y_lo_que_caduca`; `test_rutas_cuenta.py::test_guardar_un_analisis_conserva_una_copia_de_sus_datos_y_lo_demas_sigue_caducando`, `::test_en_una_cuenta_caduca_lo_que_no_se_guarda`, `::test_al_entrar_el_trabajo_anonimo_pasa_a_la_cuenta_con_su_caducidad`. **Diferencia conocida con la ERS v1.4, a favor de la aplicación:** el requisito enumera lo que conserva una cuenta —«los análisis guardados con nombre (CU-11) y una copia de los datos con que se calculó cada uno»— y no nombra los **conjuntos de datos guardados con nombre propio**, que WP-B añadió (RF-SES-05) y que la aplicación conserva también. El aviso de la pantalla sí los nombra, y una prueba lo exige (`test_endurecimiento.py::test_el_aviso_dice_desde_donde_se_ven_y_se_borran_los_conjuntos_guardados`), así que el usuario está informado de todo lo que se conserva, que es lo que pide el requisito. El responsable decidió el 17 de septiembre de 2026 corregir la ERS en la **v1.5**; hasta entonces queda anotado aquí. | — · Publicar la corrección en la ERS v1.5 |
+| RNF-PRI-03 | **Cumplido** (antes parcial) | Decisión 16 (WP6 `c35157f` y copia de lo guardado `92bc3ea`): una cuenta conserva lo guardado con una copia de sus datos, y lo demás caduca a las 24 horas; el aviso lo dice punto por punto. `test_endurecimiento.py::test_el_aviso_dice_lo_que_se_conserva_de_una_cuenta_y_lo_que_caduca`; `test_rutas_cuenta.py::test_guardar_un_analisis_conserva_una_copia_de_sus_datos_y_lo_demas_sigue_caducando`, `::test_en_una_cuenta_caduca_lo_que_no_se_guarda`, `::test_al_entrar_el_trabajo_anonimo_pasa_a_la_cuenta_con_su_caducidad`. **Hubo una diferencia con la ERS v1.4, a favor de la aplicación, ya corregida:** el requisito enumeraba lo que conserva una cuenta —«los análisis guardados con nombre (CU-11) y una copia de los datos con que se calculó cada uno»— y no nombraba los **conjuntos de datos guardados con nombre propio**, que WP-B añadió (RF-SES-05) y que la aplicación conserva también. El aviso de la pantalla sí los nombra, y una prueba lo exige (`test_endurecimiento.py::test_el_aviso_dice_desde_donde_se_ven_y_se_borran_los_conjuntos_guardados`). El responsable lo decidió el 17 de septiembre de 2026 y la **ERS v1.5** lo recoge en la errata **E-20**: ya no queda diferencia. | — |
 | RNF-PRI-04 | **Cumplido** (antes parcial) | WP6: la descarga trae todo lo que se conserva, guardado o no, también de una sesión anónima. `test_rutas_cuenta.py::test_la_descarga_trae_tambien_lo_que_no_se_ha_guardado`, `::test_una_sesion_anonima_con_datos_se_lleva_sus_conjuntos_y_sus_analisis`, `::test_criterio_de_cierre_el_titular_se_lleva_todos_sus_datos`. | — |
 | RNF-PRI-05 | Cumplido (inspección) | CSP propia; nada de terceros; Chromium sin red. `test_pantalla.py:378`; `test_endurecimiento.py:103`; `test_despliegue.py:289, 668`; `test_imagenes_graficos.py:114`. **Sigue cumpliéndose tras el rediseño:** la letra Atkinson Hyperlegible se sirve desde la propia aplicación, en `app/static/fuentes/`, con su licencia OFL al lado, y no desde ningún servicio de terceros. | — |
 | RNF-PRI-06 | Cumplido (inspección) | Sin agregados entre usuarios; la administración no lee datos. `test_rutas_admin.py:186, 200`. | — |
@@ -472,7 +472,8 @@ de las copias a los 122 s de parar MongoDB.
 ## Lo que cambió con la tanda del 17 de septiembre
 
 Sobre el cierre del E-30 se integraron, en este orden, el motor **1.1.0**, el paquete de robustez, la
-**ERS v1.4**, el rediseño de la interfaz y las funciones de prioridad B y C que faltaban. El detalle
+**ERS v1.4** y después la **v1.5**, el rediseño de la interfaz y las funciones de prioridad B y C que
+faltaban. El detalle
 está en [`cierre-e30.md`](cierre-e30.md), apartado 3.3, y el estado requisito a requisito de lo B y C,
 en [`requisitos-b-y-c.md`](requisitos-b-y-c.md).
 
@@ -486,13 +487,13 @@ Lo que sí cambia es la evidencia de algunas filas, que se ha anotado en ellas:
 |---|---|
 | RNF-MAN-01 | La cobertura del núcleo pasa de 100,00 % de líneas y 99,80 % de ramas a **99,92 % y 99,41 %**, con 2822 pruebas unitarias en vez de 2295. Sigue muy por encima del 90 % que exige la ERS |
 | RNF-MAN-05 | El motor pasó de **1.0.0 a 1.1.0** al añadir la asimetría y la curtosis: incremento menor, porque ninguna medida existente cambia de valor |
-| RNF-PRI-03 | Diferencia conocida **a favor de la aplicación**: la ERS no nombra los conjuntos de datos guardados con nombre propio, que la aplicación conserva y el aviso de la pantalla sí nombra. Se corrige en la ERS v1.5 |
+| RNF-PRI-03 | Hubo una diferencia **a favor de la aplicación** —la ERS no nombraba los conjuntos de datos guardados con nombre propio, que la aplicación conserva y el aviso de la pantalla sí nombra— y la **ERS v1.5** la corrigió: errata E-20 |
 | RNF-PRI-05 | El rediseño sirve la letra Atkinson Hyperlegible desde la propia aplicación, no desde un servicio de terceros: el requisito se sigue cumpliendo |
 | RNF-USA-01 | Sigue parcial y por lo mismo. La prueba con cinco personas se hará sobre la interfaz rediseñada |
 
-Además, **CU-11** tiene otra diferencia conocida a favor de la aplicación, también para la v1.5: una
-copia de datos que además está guardada como conjunto no se borra al eliminar el último análisis que
-la usa. No afecta a ningún requisito A.
+**CU-11** tenía otra diferencia a favor de la aplicación, corregida en la misma v1.5 (errata **E-21**):
+una copia de datos que además está guardada como conjunto no se borra al eliminar el último análisis
+que la usa. No afecta a ningún requisito A.
 
 ## Decisiones que la ERS deja abiertas
 
@@ -571,13 +572,14 @@ Las de la revisión, con lo que ha pasado con cada una:
   series contiguas (prioridad B).~~ **Resuelta en WP-C**: el peor par contiguo queda en 3,22:1, con
   su análisis de daltonismo en [`paleta-graficos.md`](paleta-graficos.md).
 
-Y dos que aparecieron después, las dos **a favor de la aplicación** y decididas el 17 de septiembre de
-2026 para corregirse en la **ERS v1.5**:
+Y dos que aparecieron después, las dos **a favor de la aplicación**, decididas por el responsable el 17
+de septiembre de 2026 y **resueltas ese mismo día en la ERS v1.5**:
 
-- **RNF-PRI-03** no nombra los conjuntos de datos guardados con nombre propio entre lo que conserva
-  una cuenta; la aplicación los conserva, y el aviso de la pantalla los nombra.
-- **CU-11:** una copia de datos que además está guardada como conjunto no se borra al eliminar el
-  último análisis que la usa.
+- ~~**RNF-PRI-03** no nombra los conjuntos de datos guardados con nombre propio entre lo que conserva
+  una cuenta; la aplicación los conserva, y el aviso de la pantalla los nombra.~~ **Resuelta:** errata
+  **E-20** de la v1.5.
+- ~~**CU-11:** una copia de datos que además está guardada como conjunto no se borra al eliminar el
+  último análisis que la usa.~~ **Resuelta:** errata **E-21** de la v1.5.
 
 ## Hecho de más
 
