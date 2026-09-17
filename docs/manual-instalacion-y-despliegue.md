@@ -1,6 +1,6 @@
 # Manual de instalación y despliegue
 
-Calculadora Estadística UDA · motor 1.0.0 · ERS v1.3, apartados 4.8, 6.3 y 6.4
+Calculadora Estadística UDA · motor 1.1.0 · ERS v1.4, apartados 4.8, 6.3 y 6.4
 
 Este manual es para quien instala y opera la aplicación en un servidor. Explica qué hace falta, cómo
 se configura, y cómo se arranca, se para y se actualiza. Los detalles de cada pieza, con sus

@@ -373,8 +373,8 @@ def test_b7_casos_negativos_tabla_41(api: TestClient) -> None:
         and "exige escala métrica" in histograma["mensaje"]
     )
 
-    # 4. Diagrama de caja de Facultad. La Tabla 41 dice «Exige escala métrica», pero la Tabla 18
-    # admite también la ordinal, con aviso, desde la v1.1: el motivo nombra las dos.
+    # 4. Diagrama de caja de Facultad. La Tabla 41 dice «Exige escala métrica u ordinal» desde la
+    # v1.4 (errata E-5), como la Tabla 18 desde la v1.1: el motivo nombra las dos.
     caja = _unico_detalle(_grafico(api, b1, variable="Facultad", tipo="caja"))
     assert caja["tipo"] == "grafico_no_admitido" and "«Facultad» es nominal" in caja["mensaje"]
     assert (

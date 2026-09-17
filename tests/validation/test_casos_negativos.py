@@ -80,8 +80,8 @@ def test_histograma_de_la_variable_facultad() -> None:
 def test_diagrama_de_caja_de_la_variable_facultad() -> None:
     """«Rechazo.» Se rechaza como gráfico y como elemento de un análisis.
 
-    La fila dice «Exige escala métrica», escrita antes de la enmienda ordinal: desde la
-    versión 1.1, la Tabla 18 admite también la caja ordinal con aviso, y el motivo lo dice.
+    La fila dice «Exige escala métrica u ordinal» desde la versión 1.4 (errata E-5): la Tabla 18
+    admite también la caja ordinal con aviso desde la 1.1, y el motivo lo dice.
     """
     for rechazo in (
         _rechazo(check_chart(ChartType.BOX, FACULTAD)),
