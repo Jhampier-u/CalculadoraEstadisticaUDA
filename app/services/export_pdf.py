@@ -171,7 +171,7 @@ def _cover(document: ExportDocument) -> list[Any]:
         _p(text("exportacion", "membrete"), _LETTERHEAD),
         _p(text("exportacion", "titulo"), _TITLE),
         _pairs(
-            list(document.metadata),
+            list(document.provenance),
             (text("exportacion", "columna_dato"), text("exportacion", "columna_valor")),
         ),
     ]
@@ -197,11 +197,10 @@ def _cover(document: ExportDocument) -> list[Any]:
                 (0.5 * _PAGE_WIDTH, 0.5 * _PAGE_WIDTH),
             )
         )
-    if document.convention:
-        parts += [
-            _p(text("exportacion", "convenios_aplicados"), _SECTION),
-            _p(document.convention),
-        ]
+    if document.conventions:
+        # Uno por párrafo: los análisis de un documento pueden llevar convenios distintos (RF-CAL-05).
+        parts.append(_p(text("exportacion", "convenios_aplicados"), _SECTION))
+        parts += [_p(convention) for convention in document.conventions]
     return parts
 
 

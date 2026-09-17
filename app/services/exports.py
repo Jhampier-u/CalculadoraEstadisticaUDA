@@ -159,8 +159,28 @@ class ExportDocument:
 
     @property
     def analysis_ids(self) -> tuple[str, ...]:
-        """Los análisis registrados que contiene, sin repetir y en su orden (RF-OUT-04)."""
-        found = (card.analysis.id for card in self.cards if card.analysis is not None)
+        """Los análisis que contiene, sin repetir y en su orden (RF-OUT-04).
+
+        Los registrados, por su identificador; y cada gráfico generado, que no registra análisis,
+        por el suyo, la huella de su petición (decisión 11 del E-28).
+        """
+        found: list[str] = []
+        for card in self.cards:
+            if card.analysis is not None:
+                found.append(card.analysis.id)
+            found += [figure.identifier for figure in card.view.figures if figure.identifier]
+        return tuple(dict.fromkeys(found))
+
+    @property
+    def conventions(self) -> tuple[str, ...]:
+        """Los convenios con que se calculó lo que contiene, sin repetir y en su orden (RF-CAL-05).
+
+        Los de sus tarjetas, que pueden ser distintos: con la interfaz de programación se exportan
+        análisis calculados con convenios diferentes. Sin tarjetas, el del documento, si lo trae.
+        """
+        found = [card.view.convention for card in self.cards if card.view.convention]
+        if not found and self.convention:
+            found.append(self.convention)
         return tuple(dict.fromkeys(found))
 
     @property
@@ -168,8 +188,9 @@ class ExportDocument:
         return export_identifier(self)
 
     @property
-    def metadata(self) -> tuple[tuple[str, str], ...]:
-        """Lo que lleva toda exportación, en filas de nombre y valor (RF-OUT-04)."""
+    def provenance(self) -> tuple[tuple[str, str], ...]:
+        """De dónde sale el documento, en filas de nombre y valor (RF-OUT-04): la fecha y la hora
+        de generación, la versión del motor, los análisis y el identificador de la exportación."""
         rows = [
             (text("exportacion", "metadato_generado"), self.generated_on),
             (text("exportacion", "metadato_motor"), ENGINE_VERSION),
@@ -178,6 +199,16 @@ class ExportDocument:
             rows.append((text("exportacion", "metadato_analisis"), ", ".join(self.analysis_ids)))
         rows.append((text("exportacion", "metadato_identificador"), self.identifier))
         return tuple(rows)
+
+    @property
+    def metadata(self) -> tuple[tuple[str, str], ...]:
+        """Lo que lleva toda exportación: su procedencia (RF-OUT-04) y los convenios aplicados, uno
+        por fila (RF-CAL-05). Son las filas de la hoja de metadatos del XLSX y las que van dentro
+        de cada imagen, PNG o SVG; la portada del PDF dice los convenios en su propio apartado."""
+        applied = text("exportacion", "convenios_aplicados")
+        conventions = tuple((applied, convention) for convention in self.conventions)
+        *head, last = self.provenance
+        return (*head, *conventions, last)
 
     @property
     def file_stem(self) -> str:
@@ -198,6 +229,7 @@ def export_identifier(document: ExportDocument) -> str:
                 "titulo": card.view.title,
                 "huella": card.view.recipe.fingerprint,
                 "analisis": None if card.analysis is None else card.analysis.id,
+                "graficos": [figure.identifier for figure in card.view.figures],
                 "imagenes": sorted(f"{variable}/{kind}" for variable, kind in card.images),
             }
             for card in document.cards

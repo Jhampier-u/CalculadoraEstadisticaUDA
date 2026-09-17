@@ -162,6 +162,7 @@ def chart_card(
         recipe,
         typed_columns(stored, names),
         dataset_id=body.dataset_id,
+        dataset_modified_at=stored.document.modified_at,
         conventions=conventions,
         labels=labels,
         convention=conventions.describe(),

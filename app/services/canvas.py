@@ -37,6 +37,7 @@ import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from types import MappingProxyType
 from typing import Annotated, Any, Final, Literal, get_args
 
@@ -77,7 +78,7 @@ from app.schemas.common import (
 )
 from app.schemas.sampling import MarginOfErrorResult, SampleSizeRequest, SampleSizeResult
 from app.services.catalog import Editorial
-from app.services.charts import chart_response, frequency_listing
+from app.services.charts import chart_id, chart_response, frequency_listing
 from app.services.conventions import Conventions
 from app.services.formulas import formula_mathml
 from app.services.presentation import present_number
@@ -1026,6 +1027,11 @@ class FigureView:
     error: str | None = None
     """Por qué no se ha generado: la Tabla 18 no lo admite o no hay valores (CU-06 E1)."""
 
+    identifier: str | None = None
+    """El identificador del gráfico, la huella de su petición (:func:`app.services.charts.chart_id`):
+    el «identificador del análisis» de sus exportaciones (RF-OUT-04, decisión 11 del E-28).
+    ``None`` si no se ha generado."""
+
     @property
     def variable(self) -> str:
         return self.settings.variable
@@ -1119,6 +1125,7 @@ def _figure(
     editorial: Mapping[str, Editorial],
     *,
     metric: bool,
+    identifier: str,
 ) -> FigureView:
     data = chart.data
     table = None
@@ -1155,6 +1162,7 @@ def _figure(
             and len(table.rows) > PIE_CATEGORY_LIMIT
         ),
         groups_others=pie and settings.group_others,
+        identifier=identifier,
     )
 
 
@@ -1170,6 +1178,7 @@ def build_chart_card(
     variables: Mapping[str, TypedVariable],
     *,
     dataset_id: str,
+    dataset_modified_at: datetime,
     conventions: Conventions,
     labels: Mapping[str, str],
     convention: str,
@@ -1188,6 +1197,8 @@ def build_chart_card(
         variables: las variables del conjunto que usa la receta, con la que ordena las líneas;
             las de la receta que falten ya no están en los datos.
         dataset_id: el conjunto de datos del que salen.
+        dataset_modified_at: su última modificación, la versión de los datos, con la que se
+            identifica cada gráfico (RF-OUT-04, decisión 11 del E-28).
         conventions: el convenio vigente, con el que se calculan los datos de cada figura.
         labels: el nombre de cada medida en el catálogo, para los datos de cada figura.
         convention: el convenio vigente, como lo resume la zona E.
@@ -1226,8 +1237,17 @@ def build_chart_card(
                 (first, *_) = error.errors(include_url=False)
                 figure = _not_drawn(settings, validation_message(first))
             else:
-                metric = variables[name].variable.scale is Scale.METRIC
-                figure = _figure(settings, chart, decimals, labels, editorial, metric=metric)
+                # Lo que se pide con los rótulos que quedan propios: lo mismo que pediría la API.
+                request = _chart_request(recipe, settings, dataset_id, conventions)
+                figure = _figure(
+                    settings,
+                    chart,
+                    decimals,
+                    labels,
+                    editorial,
+                    metric=variables[name].variable.scale is Scale.METRIC,
+                    identifier=chart_id(request, dataset_modified_at=dataset_modified_at),
+                )
             figures.append(figure)
             drawn.append(
                 {

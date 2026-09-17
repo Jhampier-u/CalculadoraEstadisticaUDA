@@ -13,6 +13,8 @@ Escritas antes que la implementación.
 
 from __future__ import annotations
 
+import re
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import plotly.graph_objects as go
@@ -21,7 +23,8 @@ import pytest
 
 from app.errors import ApiError
 from app.schemas.charts import Chart, ChartRequest
-from app.services.charts import OUTLINE, PALETTE, chart_response, sector_colors
+from app.services import charts
+from app.services.charts import OUTLINE, PALETTE, chart_id, chart_response, sector_colors
 from app.services.results import (
     box_plot_result,
     frequency_table_result,
@@ -537,3 +540,57 @@ def test_sin_casos_con_los_dos_valores_no_se_genera_el_grafico_de_lineas() -> No
         )
     (detalle,) = error.value.details
     assert detalle.type == "grafico_no_calculable"
+
+
+# ─────────────────── el identificador de un gráfico (RF-OUT-04, decisión 11 del E-28) ───────────────────
+
+MODIFICADO = datetime(2026, 9, 16, 12, 0, tzinfo=UTC)
+
+
+def _identificador(momento: datetime = MODIFICADO, **campos: Any) -> str:
+    return chart_id(
+        ChartRequest.model_validate({"conjuntoId": ID, **campos}), dataset_modified_at=momento
+    )
+
+
+def test_el_identificador_de_un_grafico_es_la_huella_de_lo_que_se_pide(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Decisión 11: un gráfico no registra análisis, así que su «identificador del análisis» es una
+    huella de su contenido, calculada como la de un análisis y sin escribir nada: el conjunto y su
+    versión, las variables, el tipo de gráfico, sus opciones y la versión del motor."""
+    histograma = _identificador(variable="Puntaje", tipo="histograma")
+    assert re.fullmatch(r"[0-9a-f]{24}", histograma)
+    # La misma petición da siempre el mismo, también si pide sus imágenes o escribe lo de siempre.
+    assert _identificador(variable="Puntaje", tipo="histograma") == histograma
+    assert (
+        _identificador(
+            variable="Puntaje", tipo="histograma", representaciones=["png"], agruparOtros=False
+        )
+        == histograma
+    )
+    distintos = {
+        "otro gráfico": _identificador(variable="Puntaje", tipo="caja"),
+        "otra variable": _identificador(variable="Facultad", tipo="barras"),
+        "otro convenio": _identificador(
+            variable="Puntaje", tipo="histograma", opciones={"tipoCuartil": 6}
+        ),
+        "otro título": _identificador(variable="Puntaje", tipo="histograma", titulo="Puntajes"),
+        "otra versión de los datos": _identificador(
+            MODIFICADO + timedelta(milliseconds=1), variable="Puntaje", tipo="histograma"
+        ),
+        "otro conjunto": chart_id(
+            ChartRequest.model_validate(
+                {
+                    "conjuntoId": "6650a1b2c3d4e5f6a7b8c9d1",
+                    "variable": "Puntaje",
+                    "tipo": "histograma",
+                }
+            ),
+            dataset_modified_at=MODIFICADO,
+        ),
+    }
+    monkeypatch.setattr(charts, "ENGINE_VERSION", "2.0.0")
+    distintos["otra versión del motor"] = _identificador(variable="Puntaje", tipo="histograma")
+    assert histograma not in distintos.values()
+    assert len(set(distintos.values())) == len(distintos)

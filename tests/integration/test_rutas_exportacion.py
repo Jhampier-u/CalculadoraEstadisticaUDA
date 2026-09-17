@@ -37,7 +37,9 @@ from test_rutas_lienzo import navegador as navegador
 from app.repositories.datasets import DatasetRepository, StoredDataset
 from app.resources import text
 from arbol_html import Nodo, por_id
+from core.models import CalcOptions, QuantileType, VarianceBasis
 from core.version import ENGINE_VERSION
+from imagen_texto import metadatos_svg, textos_png
 from pdf_texto import imagenes, texto
 
 pytestmark = pytest.mark.integration
@@ -532,3 +534,144 @@ def test_el_muestreo_se_exporta_con_su_caso(pantalla: Pantalla) -> None:
     escrito = _llano(texto(respuesta.content))
     assert _e("muestra_titulo", caso="M-1") in escrito
     assert "385" in escrito
+
+
+# ─────────── de dónde sale toda exportación (RF-OUT-04, RF-CAL-05, decisión 11 del E-28) ───────────
+
+_FIGURA_HISTOGRAMA = json.dumps({"tarjeta": 1, "variable": "Puntaje", "tipo": "histograma"})
+
+
+def _analisis_con_opciones(pantalla: Pantalla, medidas: list[str], opciones: dict[str, Any]) -> str:
+    respuesta = pantalla.cliente.post(
+        "/api/v1/analyses",
+        json={
+            "conjuntoId": _conjunto(pantalla),
+            "variables": ["Puntaje"],
+            "medidas": medidas,
+            "opciones": opciones,
+        },
+    )
+    assert respuesta.status_code == 201, respuesta.text
+    identificador: str = respuesta.json()["id"]
+    return identificador
+
+
+def test_la_imagen_de_un_grafico_dice_cuando_con_que_motor_de_que_grafico_y_con_que_convenio(
+    pantalla: Pantalla, exportacion: Exportacion
+) -> None:
+    """RF-OUT-04, RF-CAL-05 y decisión 11, en las imágenes que dibuja Chromium desde la pantalla.
+
+    Un gráfico no registra análisis, y sus imágenes salían sin identificador del análisis y sin
+    convenio: ahora llevan la huella de su petición y el convenio vigente, el tipo 6 aquí.
+    """
+    pantalla.cambiar_convenio(tipoCuartil="6")
+    pantalla.calcular("graficos", ["Puntaje"], graficos=["histograma"])
+    png = exportacion.pedir("png", figura=_FIGURA_HISTOGRAMA)
+    svg = exportacion.pedir("svg", figura=_FIGURA_HISTOGRAMA)
+    assert png.status_code == svg.status_code == 200
+    en_el_png, en_el_svg = textos_png(png.content), metadatos_svg(svg.content)
+    for leidos in (en_el_png, en_el_svg):
+        assert [nombre for nombre, _ in leidos] == [
+            _e("metadato_generado"),
+            _e("metadato_motor"),
+            _e("metadato_analisis"),
+            _e("convenios_aplicados"),
+            _e("metadato_identificador"),
+        ]
+        datos = dict(leidos)
+        assert re.fullmatch(r"\d{2}/\d{2}/\d{4} \d{2}:\d{2} UTC", datos[_e("metadato_generado")])
+        assert datos[_e("metadato_motor")] == ENGINE_VERSION
+        assert re.fullmatch(r"[0-9a-f]{24}", datos[_e("metadato_analisis")])
+        assert (
+            datos[_e("convenios_aplicados")]
+            == CalcOptions(quantile_type=QuantileType.TYPE_6).describe()
+        )
+        assert re.fullmatch(r"[0-9a-f]{16}", datos[_e("metadato_identificador")])
+    assert dict(en_el_png)[_e("metadato_analisis")] == dict(en_el_svg)[_e("metadato_analisis")]
+
+
+def test_la_misma_peticion_de_un_grafico_da_el_mismo_identificador_y_otra_no(
+    pantalla: Pantalla, exportacion: Exportacion
+) -> None:
+    """Decisión 11: la huella de la petición, calculada sin escribir nada. La misma desde la
+    interfaz de programación, en PNG o en SVG, y desde la pantalla; otra con otro gráfico o con
+    otra versión de los datos."""
+    grafico = {"conjuntoId": _conjunto(pantalla), "variable": "Puntaje", "tipo": "histograma"}
+
+    def identificador(formato: str, **cambios: str) -> str:
+        respuesta = pantalla.cliente.post(
+            f"/api/v1/exports/{formato}",
+            json={"elementos": [{"tipo": "grafico", "grafico": {**grafico, **cambios}}]},
+        )
+        assert respuesta.status_code == 200, respuesta.text
+        leidos = textos_png if formato == "png" else metadatos_svg
+        return dict(leidos(respuesta.content))[_e("metadato_analisis")]
+
+    uno = identificador("png")
+    assert identificador("png") == identificador("svg") == uno
+    pantalla.calcular("graficos", ["Puntaje"], graficos=["histograma"])
+    desde_la_pantalla = exportacion.pedir("png", figura=_FIGURA_HISTOGRAMA)
+    assert dict(textos_png(desde_la_pantalla.content))[_e("metadato_analisis")] == uno
+    assert identificador("png", tipo="caja") != uno
+    pantalla.editar_celda(fila=9, columna=1, valor="52")
+    assert _conjunto(pantalla) == grafico["conjuntoId"]
+    assert identificador("png") != uno
+
+
+def test_un_pdf_y_un_libro_solo_con_graficos_llevan_el_identificador_de_cada_uno(
+    pantalla: Pantalla, exportacion: Exportacion
+) -> None:
+    """RF-OUT-04 y decisión 11: salían sin identificador del análisis."""
+    pantalla.calcular("graficos", ["Puntaje"], graficos=["histograma", "caja"])
+    identificadores = []
+    for grafico in ("histograma", "caja"):
+        figura = json.dumps({"tarjeta": 1, "variable": "Puntaje", "tipo": grafico})
+        imagen = exportacion.pedir("png", figura=figura)
+        identificadores.append(dict(textos_png(imagen.content))[_e("metadato_analisis")])
+    assert len(set(identificadores)) == 2
+
+    portada = _llano(texto(exportacion.pedir("pdf").content))
+    assert all(identificador in portada for identificador in identificadores)
+    libro = load_workbook(io.BytesIO(exportacion.pedir("xlsx").content))
+    metadatos = list(libro[_e("hoja_metadatos")].iter_rows(values_only=True))
+    assert (_e("metadato_analisis"), ", ".join(identificadores)) in metadatos
+
+
+def test_el_libro_de_dos_analisis_con_convenios_distintos_lleva_el_de_cada_uno(
+    pantalla: Pantalla,
+) -> None:
+    """RF-CAL-05: con análisis de convenios distintos, el libro solo escribía el del primero."""
+    muestral = _analisis(pantalla, ["desv_tipica", "tabla_frecuencias"])
+    poblacional = _analisis_con_opciones(
+        pantalla, ["desv_tipica", "tabla_frecuencias"], {"baseVarianza": "poblacional"}
+    )
+    respuesta = pantalla.cliente.post(
+        "/api/v1/exports/xlsx",
+        json={
+            "elementos": [
+                {"tipo": "analisis", "analisisId": muestral},
+                {"tipo": "analisis", "analisisId": poblacional},
+            ]
+        },
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    libro = load_workbook(io.BytesIO(respuesta.content))
+    convenios = (
+        CalcOptions().describe(),
+        CalcOptions(variance_basis=VarianceBasis.POPULATION).describe(),
+    )
+
+    filas = list(libro[_e("hoja_estadisticos")].iter_rows(values_only=True))
+    columna = filas[0].index(_e("columna_convenio"))
+    # Tabla 36: 13.245 con la base muestral y 12.966 con la poblacional.
+    assert {fila[columna]: fila[2] for fila in filas[1:]} == dict(
+        zip(convenios, ("13.245", "12.966"), strict=True)
+    )
+    hojas = [h for h in libro.sheetnames if h.startswith(_e("hoja_frecuencias"))]
+    for hoja, convenio in zip(hojas, convenios, strict=True):
+        escritas = list(libro[hoja].iter_rows(values_only=True))
+        assert (_e("columna_convenio"), convenio) in [fila[:2] for fila in escritas]
+    metadatos = list(libro[_e("hoja_metadatos")].iter_rows(values_only=True))
+    assert [valor for nombre, valor in metadatos if nombre == _e("convenios_aplicados")] == list(
+        convenios
+    )

@@ -56,6 +56,7 @@ from app.services.canvas import (
 )
 from app.services.chart_images import (
     IMAGE_WIDTH,
+    ChartRenderer,
     RenderPriority,
     png_with_text,
     svg_with_metadata,
@@ -73,9 +74,10 @@ from app.services.exports import (
 )
 from app.services.sampling import sampling_result
 from core.catalog import measure_info
-from core.models import CalcOptions
+from core.models import CalcOptions, QuantileType, VarianceBasis
 from core.scales import TypedVariable, type_variable
 from core.version import ENGINE_VERSION
+from imagen_texto import metadatos_svg, textos_png
 from pdf_texto import (
     caracteres_sin_glifo,
     fuentes,
@@ -96,6 +98,8 @@ B1_FACULTAD = (
 
 CONJUNTO = "6650a1b2c3d4e5f6a7b8c9d0"
 GENERADO = datetime(2026, 9, 15, 19, 30, tzinfo=UTC)
+MODIFICADO = datetime(2026, 9, 15, 18, 0, tzinfo=UTC)
+"""La última modificación del conjunto: la versión de los datos de la que salen los gráficos."""
 MEDIDAS = ("media", "mediana", "moda", "varianza", "desv_tipica", "minimo", "maximo", "rango", "q1", "q2", "q3", "tabla_frecuencias")  # fmt: skip
 
 TIPIFICADAS: Mapping[str, TypedVariable] = {
@@ -107,14 +111,23 @@ TIPIFICADAS: Mapping[str, TypedVariable] = {
 # ─────────────────────────────── el material ───────────────────────────────
 
 
-def _analisis(variables: tuple[str, ...], medidas: tuple[str, ...]) -> Analysis:
+def _analisis(
+    variables: tuple[str, ...],
+    medidas: tuple[str, ...],
+    *,
+    opciones: Mapping[str, Any] | None = None,
+    identificador: str = "6650a1b2c3d4e5f6a7b8ca01",
+) -> Analysis:
     peticion = AnalysisRequest.model_validate(
-        {"conjuntoId": CONJUNTO, "variables": list(variables), "medidas": list(medidas)}
+        {
+            "conjuntoId": CONJUNTO,
+            "variables": list(variables),
+            "medidas": list(medidas),
+            "opciones": dict(opciones or {}),
+        }
     )
     calculadas = compute_variables(peticion, TIPIFICADAS, request_id="prueba")
-    return build_analysis(
-        peticion, calculadas, analysis_id="6650a1b2c3d4e5f6a7b8ca01", created_at=GENERADO
-    )
+    return build_analysis(peticion, calculadas, analysis_id=identificador, created_at=GENERADO)
 
 
 def _png(tono: int = 255) -> bytes:
@@ -451,30 +464,106 @@ def test_la_hoja_de_datos_lleva_el_conjunto_de_origen(libro: Any) -> None:
     assert len(filas) == len(B1_PUNTAJE) + 1
 
 
-def test_la_hoja_de_estadisticos_lleva_el_valor_presentado_y_el_exacto(
+def test_la_hoja_de_estadisticos_lleva_lo_que_se_ve_con_sus_recuentos_y_su_convenio(
     libro: Any, documento: ExportDocument
 ) -> None:
-    """RF-OUT-05 con RF-CAL-11: se exporta lo que se ve, y al lado el valor sin redondear."""
+    """RF-OUT-05, Tabla 16 y RF-CAL-05: el valor presentado, los casos válidos y omitidos de su
+    variable, que «se muestran siempre junto a cualquier otro resultado», y el convenio aplicado.
+
+    Ya no lleva la columna «Valor exacto»: exportaba cifras sin los decimales configurados, y
+    «las cifras exportadas deberán respetar el número de decimales configurado» (RF-OUT-05). Era
+    alcance que la ERS no pide (revisión E-28).
+    """
     hoja = libro[text("exportacion", "hoja_estadisticos")]
     filas = list(hoja.iter_rows(values_only=True))
-    cabecera = filas[0]
-    assert cabecera == (
+    assert filas[0] == (
         text("exportacion", "columna_variable"),
         text("exportacion", "columna_medida"),
         text("exportacion", "columna_valor"),
-        text("exportacion", "columna_valor_exacto"),
+        text("exportacion", "columna_validos"),
+        text("exportacion", "columna_omitidos"),
+        text("exportacion", "columna_convenio"),
     )
     (tarjeta,) = documento.cards
     esperadas = [
-        (bloque.name, fila.label, fila.value)
+        (
+            bloque.name,
+            fila.label,
+            fila.value,
+            bloque.valid_n,
+            bloque.missing_n,
+            tarjeta.view.convention,
+        )
         for bloque in tarjeta.view.blocks
         for fila in bloque.measures
         if fila.value is not None
     ]
-    assert [fila[:3] for fila in filas[1:]] == esperadas
+    assert filas[1:] == esperadas
     (media,) = [fila for fila in filas[1:] if fila[1] == measure_info("media").label]
-    assert media[2] == "74.125"
-    assert media[3] == pytest.approx(74.125)
+    assert media == (
+        "Puntaje",
+        measure_info("media").label,
+        "74.125",
+        24,
+        0,
+        CalcOptions().describe(),
+    )
+
+
+_POBLACIONAL_TIPO_6 = {"baseVarianza": "poblacional", "tipoCuartil": 6}
+_CONVENIO_POBLACIONAL_TIPO_6 = CalcOptions(
+    variance_basis=VarianceBasis.POPULATION, quantile_type=QuantileType.TYPE_6
+).describe()
+
+
+def test_cada_analisis_lleva_su_convenio_en_el_libro(puntaje: Analysis) -> None:
+    """RF-CAL-05: con análisis de convenios distintos, el libro solo escribía el del primero."""
+    otro = _analisis(
+        ("Puntaje",),
+        ("desv_tipica", "q3", "tabla_frecuencias"),
+        opciones=_POBLACIONAL_TIPO_6,
+        identificador="6650a1b2c3d4e5f6a7b8ca02",
+    )
+    assert otro.convention == _CONVENIO_POBLACIONAL_TIPO_6 != puntaje.convention
+    documento = _documento((_tarjeta(puntaje), _tarjeta(otro)))
+    libro = load_workbook(io.BytesIO(build_xlsx(documento)))
+
+    filas = list(libro[text("exportacion", "hoja_estadisticos")].iter_rows(values_only=True))
+    columna = filas[0].index(text("exportacion", "columna_convenio"))
+    desviaciones = {
+        fila[columna]: fila[2] for fila in filas[1:] if fila[1] == measure_info("desv_tipica").label
+    }
+    # Tabla 36: 13.245 con la base muestral y 12.966 con la poblacional.
+    assert desviaciones == {
+        CalcOptions().describe(): "13.245",
+        _CONVENIO_POBLACIONAL_TIPO_6: "12.966",
+    }
+
+    convenio = text("exportacion", "columna_convenio")
+    assert (convenio, puntaje.convention) in _notas(_hoja_de_frecuencias(libro, "Puntaje"), 7)
+    hoja = f"{text('exportacion', 'hoja_frecuencias_de', prefijo=text('exportacion', 'hoja_frecuencias'), variable='Puntaje')} (2)"
+    assert (convenio, otro.convention) in _notas(list(libro[hoja].iter_rows(values_only=True)), 7)
+
+    metadatos = list(libro[text("exportacion", "hoja_metadatos")].iter_rows(values_only=True))
+    aplicados = [
+        fila[1] for fila in metadatos if fila[0] == text("exportacion", "convenios_aplicados")
+    ]
+    assert aplicados == [puntaje.convention, otro.convention]
+
+
+def test_los_metadatos_llevan_cada_convenio_aplicado_una_vez_y_en_su_orden(
+    puntaje: Analysis,
+) -> None:
+    """RF-CAL-05 y RF-OUT-04: lo que dice de dónde sale el documento dice también con qué convenios."""
+    otro = _analisis(("Puntaje",), ("media",), opciones=_POBLACIONAL_TIPO_6)
+    documento = _documento((_tarjeta(puntaje), _tarjeta(otro), _tarjeta(puntaje)))
+    clave = text("exportacion", "convenios_aplicados")
+    assert [valor for nombre, valor in documento.metadata if nombre == clave] == [
+        CalcOptions().describe(),
+        _CONVENIO_POBLACIONAL_TIPO_6,
+    ]
+    portada = _llano(texto(build_pdf(documento)))
+    assert CalcOptions().describe() in portada and _CONVENIO_POBLACIONAL_TIPO_6 in portada
 
 
 def _hoja_de_frecuencias(libro: Any, variable: str) -> list[tuple[Any, ...]]:
@@ -628,28 +717,114 @@ def test_el_mismo_documento_da_el_mismo_libro(documento: ExportDocument) -> None
 # ─────────────────────────────── las imágenes ───────────────────────────────
 
 
-def test_el_png_declara_dentro_su_procedencia(documento: ExportDocument) -> None:
-    """RF-OUT-04: la imagen también dice cuándo, con qué motor y de qué análisis sale."""
+def test_el_png_declara_dentro_su_procedencia_y_su_convenio(documento: ExportDocument) -> None:
+    """RF-OUT-04 y RF-CAL-05: la imagen dice cuándo, con qué motor, de qué análisis y con qué convenio.
+
+    El convenio lleva el signo menos de «n − 1», que no es Latin-1, el único texto que admite un
+    bloque ``tEXt``: va en uno ``iTXt``, el de texto UTF-8 del formato PNG. Antes se omitía.
+    """
+    assert (text("exportacion", "convenios_aplicados"), CalcOptions().describe()) in (
+        documento.metadata
+    )
     marcado = png_with_text(_png(), documento.metadata)
     assert marcado.startswith(b"\x89PNG\r\n\x1a\n")
-    assert marcado.count(b"tEXt") == len(documento.metadata)
-    for clave, valor in documento.metadata:
-        assert clave.encode("latin-1") in marcado
-        assert valor.encode("latin-1") in marcado
+    assert textos_png(marcado) == list(documento.metadata)
+    assert marcado.count(b"iTXt") == 1
     # Los bloques de la imagen siguen ahí y en su orden.
     assert marcado.index(b"IHDR") < marcado.index(b"tEXt") < marcado.index(b"IDAT")
+    assert marcado.index(b"IHDR") < marcado.index(b"iTXt") < marcado.index(b"IDAT")
 
 
-def test_el_svg_declara_dentro_su_procedencia(documento: ExportDocument) -> None:
+def test_el_svg_declara_dentro_su_procedencia_y_su_convenio(documento: ExportDocument) -> None:
     marcado = svg_with_metadata(
         b'<svg xmlns="http://www.w3.org/2000/svg"><g/></svg>', documento.metadata
     )
     escrito = marcado.decode("utf-8")
     assert escrito.startswith("<svg")
-    assert "<metadata>" in escrito and "</metadata>" in escrito
-    for clave, valor in documento.metadata:
-        assert clave in escrito and valor in escrito
+    assert metadatos_svg(marcado) == list(documento.metadata)
     assert escrito.rstrip().endswith("</svg>")
+
+
+def _exportadas_con_chromium(documento: ExportDocument, *formatos: ExportFormat) -> list[bytes]:
+    """El documento exportado con el dibujante de la aplicación: Chromium, manejado por Kaleido."""
+
+    async def exportar() -> list[bytes]:
+        dibujante = ChartRenderer()
+        peticion = SimpleNamespace(
+            app=SimpleNamespace(state=SimpleNamespace(chart_renderer=dibujante))
+        )
+        try:
+            return [
+                bytes((await exports_api.export_response(peticion, formato, documento)).body)  # type: ignore[arg-type]
+                for formato in formatos
+            ]
+        finally:
+            await dibujante.close()
+
+    return asyncio.run(exportar())
+
+
+def test_la_imagen_real_de_un_grafico_dice_cuando_con_que_motor_de_que_grafico_y_con_que_convenio() -> (
+    None
+):
+    """RF-OUT-04, RF-CAL-05 y decisión 11, en las imágenes que dibuja Chromium: la fecha y la hora,
+    la versión del motor, el identificador del gráfico, el convenio y el de la exportación."""
+    tarjeta = _tarjeta_de_graficos(("histograma",))
+    (figura,) = tarjeta.figures
+    assert figura.identifier is not None
+    documento = _documento((CardExport(view=tarjeta),))
+    esperados = [
+        (text("exportacion", "metadato_generado"), "15/09/2026 19:30 UTC"),
+        (text("exportacion", "metadato_motor"), ENGINE_VERSION),
+        (text("exportacion", "metadato_analisis"), figura.identifier),
+        (text("exportacion", "convenios_aplicados"), CalcOptions().describe()),
+        (text("exportacion", "metadato_identificador"), documento.identifier),
+    ]
+    png, svg = _exportadas_con_chromium(documento, ExportFormat.PNG, ExportFormat.SVG)
+    assert struct.unpack(">II", png[16:24]) == (3000, 1875)
+    assert textos_png(png) == esperados
+    assert metadatos_svg(svg) == esperados
+
+
+def test_un_documento_solo_con_graficos_lleva_el_identificador_de_cada_uno() -> None:
+    """RF-OUT-04 y decisión 11: un PDF o un XLSX solo con gráficos salía sin identificador."""
+    tarjeta = _tarjeta_de_graficos(("histograma", "caja"))
+    identificadores = [figura.identifier for figura in tarjeta.figures]
+    assert all(re.fullmatch(r"[0-9a-f]{24}", i or "") for i in identificadores)
+    assert len(set(identificadores)) == 2
+    documento = _documento((CardExport(view=tarjeta),))
+    fila = (text("exportacion", "metadato_analisis"), ", ".join(map(str, identificadores)))
+    assert fila in documento.metadata
+    portada = _llano(texto(build_pdf(documento)))
+    assert all(str(identificador) in portada for identificador in identificadores)
+    libro = load_workbook(io.BytesIO(build_xlsx(documento)))
+    assert fila in list(libro[text("exportacion", "hoja_metadatos")].iter_rows(values_only=True))
+    # Un gráfico que no se ha generado no tiene nada que identificar.
+    sin_generar = _tarjeta_de_graficos(("histograma",), variables=("Facultad",))
+    (figura,) = sin_generar.figures
+    assert (figura.error is not None, figura.identifier) == (True, None)
+    nombres = [nombre for nombre, _ in _documento((CardExport(view=sin_generar),)).metadata]
+    assert text("exportacion", "metadato_analisis") not in nombres
+
+
+def test_el_identificador_de_la_exportacion_cambia_con_el_de_sus_graficos() -> None:
+    """RF-API-04: otra versión de los datos es otra exportación, aunque dibuje lo mismo."""
+    receta = Recipe(number=1, module="graficos", variables=("Puntaje",), measures=(), charts=("histograma",))  # fmt: skip
+    tarjetas = [
+        build_chart_card(
+            receta,
+            TIPIFICADAS,
+            dataset_id=CONJUNTO,
+            dataset_modified_at=momento,
+            conventions=Conventions(options=CalculationOptions()),
+            labels={},
+            convention=CalcOptions().describe(),
+        )
+        for momento in (MODIFICADO, MODIFICADO.replace(minute=1))
+    ]
+    uno, otro = (_documento((CardExport(view=tarjeta),)) for tarjeta in tarjetas)
+    assert tarjetas[0].recipe.fingerprint == tarjetas[1].recipe.fingerprint
+    assert uno.identifier != otro.identifier
 
 
 def test_una_figura_sin_svg_reconocible_no_se_toca() -> None:
@@ -676,12 +851,15 @@ def test_copiar_una_tabla_ofrece_texto_y_tabla(raiz_repositorio: Path) -> None:
 
 
 def _tarjeta_de_graficos(
-    graficos: tuple[str, ...] = ("histograma",), ajustes: tuple[FigureSettings, ...] = ()
+    graficos: tuple[str, ...] = ("histograma",),
+    ajustes: tuple[FigureSettings, ...] = (),
+    *,
+    variables: tuple[str, ...] = ("Puntaje",),
 ) -> CardView:
     receta = Recipe(
         number=1,
         module="graficos",
-        variables=("Puntaje",),
+        variables=variables,
         measures=(),
         charts=graficos,
         figures=ajustes,
@@ -690,6 +868,7 @@ def _tarjeta_de_graficos(
         receta,
         TIPIFICADAS,
         dataset_id=CONJUNTO,
+        dataset_modified_at=MODIFICADO,
         conventions=Conventions(options=CalculationOptions()),
         labels={},
         convention=CalcOptions().describe(),

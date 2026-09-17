@@ -58,7 +58,7 @@ from app.services.canvas import (
     parse_recipe,
     recalculation_summary,
 )
-from app.services.charts import chart_response
+from app.services.charts import chart_id, chart_response
 from app.services.conventions import Conventions
 from app.services.formulas import formula_mathml
 from core.analysis import request_measure
@@ -71,6 +71,8 @@ from core.version import ENGINE_VERSION
 
 ETIQUETAS = {clave: measure_info(clave).label for clave in MEASURE_RULES}
 CONJUNTO_ID = "0123456789abcdef01234567"
+MODIFICADO = datetime(2026, 9, 14, 9, 30, tzinfo=UTC)
+"""La última modificación del conjunto: la versión de los datos que dibujan los gráficos."""
 ANALISIS_ID = "89abcdef0123456789abcdef"
 CONVENIO = CalcOptions().describe()
 
@@ -808,6 +810,7 @@ def _tarjeta_grafica(
         receta,
         _conjunto(),
         dataset_id=CONJUNTO_ID,
+        dataset_modified_at=MODIFICADO,
         conventions=Conventions(CalculationOptions.model_validate(opciones or {})),
         labels=ETIQUETAS,
         convention=CONVENIO,
@@ -880,6 +883,22 @@ def test_cada_figura_es_la_especificacion_del_servicio_de_graficos() -> None:
         assert figura.warnings == tuple(esperado.warnings)
     # La caja ordinal lleva el aviso de la Tabla 18.
     assert tarjeta.figures[2].warnings and "Escala ordinal" in tarjeta.figures[2].warnings[0]
+
+
+def test_cada_figura_lleva_el_identificador_de_su_grafico() -> None:
+    """RF-OUT-04 y decisión 11: la huella de lo que se pide al servicio de gráficos, con la versión
+    de los datos. La exportación lo escribe como el identificador del análisis."""
+    receta = _receta_grafica(["Puntaje", "Facultad"], ["histograma"])
+    puntaje, facultad = _tarjeta_grafica(receta).figures
+    peticion = ChartRequest.model_validate(
+        {"conjuntoId": CONJUNTO_ID, "variable": "Puntaje", "tipo": "histograma"}
+    )
+    assert puntaje.identifier == chart_id(peticion, dataset_modified_at=MODIFICADO)
+    # El histograma de Facultad no se ha generado: no hay nada que identificar.
+    assert (facultad.error is not None, facultad.identifier) == (True, None)
+    assert _tarjeta_grafica(receta).figures[0].identifier == puntaje.identifier
+    otro_convenio = _tarjeta_grafica(receta, opciones={"reglaIntervalos": "freedman_diaconis"})
+    assert otro_convenio.figures[0].identifier != puntaje.identifier
 
 
 def test_el_histograma_de_la_tarjeta_usa_los_intervalos_de_la_tabla_38() -> None:

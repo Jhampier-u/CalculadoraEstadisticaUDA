@@ -146,21 +146,35 @@ def png_with_resolution(png: bytes, dpi: int) -> bytes:
     return _PNG_SIGNATURE + b"".join(chunks)
 
 
-def png_with_text(png: bytes, entries: Sequence[tuple[str, str]]) -> bytes:
-    """El PNG con su procedencia escrita en bloques ``tEXt``, tras la cabecera (RF-OUT-04).
+def _text_chunk(key: str, value: str) -> bytes | None:
+    """Un dato de texto del PNG: ``tEXt`` si cabe en Latin-1 y, si no, ``iTXt``, en UTF-8.
 
-    Los bloques ``tEXt`` del formato PNG llevan texto Latin-1; lo que se escribe aquí —fechas,
-    versiones e identificadores— lo es. Lo que no quepa se omite antes que corromper la imagen.
+    La clave va siempre en Latin-1, como manda el formato en los dos bloques; una que no quepa no
+    se escribe, antes que corromper la imagen. El ``iTXt`` va sin comprimir y en español.
+    """
+    try:
+        keyword = key.encode("latin-1")[:79]
+    except UnicodeEncodeError:
+        return None
+    try:
+        return _chunk(b"tEXt", keyword + b"\x00" + value.encode("latin-1"))
+    except UnicodeEncodeError:
+        translated = key.encode("utf-8")
+        return _chunk(
+            b"iTXt", keyword + b"\x00\x00\x00es\x00" + translated + b"\x00" + value.encode("utf-8")
+        )
+
+
+def png_with_text(png: bytes, entries: Sequence[tuple[str, str]]) -> bytes:
+    """El PNG con su procedencia escrita en bloques de texto, tras la cabecera (RF-OUT-04).
+
+    Las fechas, las versiones y los identificadores caben en un ``tEXt``, que solo admite Latin-1.
+    El convenio aplicado (RF-CAL-05) lleva «n − 1», con el signo menos tipográfico, que no cabe: va
+    en un ``iTXt``, el bloque de texto UTF-8 del formato. Antes se omitía.
     """
     if not png.startswith(_PNG_SIGNATURE):
         raise ValueError("no es un PNG")
-    written: list[bytes] = []
-    for key, value in entries:
-        try:
-            pair = key.encode("latin-1")[:79] + b"\x00" + value.encode("latin-1")
-        except UnicodeEncodeError:
-            continue
-        written.append(_chunk(b"tEXt", pair))
+    written = [chunk for key, value in entries if (chunk := _text_chunk(key, value)) is not None]
     chunks: list[bytes] = []
     position = len(_PNG_SIGNATURE)
     while position < len(png):

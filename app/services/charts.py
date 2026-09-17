@@ -29,8 +29,11 @@ Plotly calcularía.
 from __future__ import annotations
 
 import dataclasses
+import hashlib
+import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any, Final
 
 from app.errors import ApiError
@@ -73,7 +76,7 @@ from core.models import (
 from core.scales import TypedVariable
 from core.version import ENGINE_VERSION
 
-__all__ = ["OUTLINE", "PALETTE", "chart_response", "frequency_listing", "sector_colors"]
+__all__ = ["OUTLINE", "PALETTE", "chart_id", "chart_response", "frequency_listing", "sector_colors"]
 
 PALETTE: Final = (
     "#0072B2",  # azul
@@ -640,6 +643,36 @@ _BUILDERS: Final[Mapping[ChartType, Callable[[_Context], _Drawing]]] = {
     ChartType.LINE: _lines,
     ChartType.PIE: _pie,
 }
+
+
+_IDENTITY_FORMAT: Final = "ce-uda-grafico/1"
+
+
+def chart_id(body: ChartRequest, *, dataset_modified_at: datetime) -> str:
+    """El identificador de un gráfico, derivado de su contenido (RF-OUT-04, decisión 11 del E-28).
+
+    Un gráfico no se registra como análisis: ``POST /api/v1/charts`` no escribe nada (RF-API-04).
+    Su «identificador del análisis», el que llevan sus exportaciones, se calcula como el de un
+    análisis (:func:`app.services.analyses.analysis_id`) y tampoco escribe nada: la huella SHA-256
+    de la petición completa —el conjunto, la variable y la que ordena, el tipo de gráfico, sus
+    convenios, sus agrupaciones y sus rótulos, con los valores por defecto ya aplicados—, de la
+    última modificación del conjunto y de la versión del motor. Las imágenes que pida no cuentan:
+    son cómo se entrega, no lo que se dibuja. La misma petición da siempre el mismo identificador,
+    y eso es lo que permite rastrearla. Sus 24 cifras hexadecimales tienen la forma de un
+    identificador de recurso.
+    """
+    identity = {
+        "formato": _IDENTITY_FORMAT,
+        "motorVersion": ENGINE_VERSION,
+        "conjuntoModificadoEn": dataset_modified_at.astimezone(UTC).isoformat(
+            timespec="milliseconds"
+        ),
+        "peticion": body.model_dump(mode="json", by_alias=True, exclude={"renderings"}),
+    }
+    canonical = json.dumps(
+        identity, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:24]
 
 
 def chart_response(body: ChartRequest, variables: Mapping[str, TypedVariable]) -> Chart:

@@ -281,6 +281,7 @@ async def _card(
             stored,
             (*recipe.variables, *order),
             dataset_id=str(stored.id),
+            dataset_modified_at=stored.document.modified_at,
             conventions=conventions,
             labels=labels,
             convention=convention,

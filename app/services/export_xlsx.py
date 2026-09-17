@@ -9,9 +9,12 @@ Lo escribe openpyxl, el mismo paquete con el que se importan las hojas de cálcu
   escribe siempre como texto y con la marca de texto literal de la hoja (``quotePrefix``), que
   es lo que impide que la aplicación lo interprete **sin alterar el valor**: lo exportado sigue
   siendo, carácter a carácter, lo que había (RF-OUT-05).
-- **Lo presentado y lo exacto** (RF-OUT-05 con RF-CAL-11). La columna que se lee lleva el mismo
-  texto que la pantalla, con los decimales del convenio; al lado va el valor sin redondear, para
-  poder seguir calculando con él. El redondeo nunca lo hace esta capa.
+- **Lo que se ve, y nada más** (RF-OUT-05). Cada cifra lleva el mismo texto que la pantalla, con
+  los decimales del convenio: «las cifras exportadas deberán respetar el número de decimales
+  configurado». Hasta la revisión E-28 los estadísticos llevaban al lado el valor sin redondear,
+  que la ERS no pide y que no respetaba los decimales. El redondeo nunca lo hace esta capa.
+- **Cada resultado con su convenio y sus recuentos** (RF-CAL-05, Tabla 16): un libro puede
+  reunir análisis calculados con convenios distintos.
 - **El mismo libro byte a byte.** Las fechas del archivo son las de la generación, no las del
   reloj de la máquina, así que exportar dos veces lo mismo da el mismo archivo (RF-API-04).
 """
@@ -30,9 +33,8 @@ from openpyxl.styles import Alignment, Font
 from openpyxl.worksheet.worksheet import Worksheet
 
 from app.resources import text
-from app.schemas.analyses import MeasureComputed
 from app.services.canvas import CardView, FrequencyTableView
-from app.services.exports import CardExport, ExportDocument
+from app.services.exports import ExportDocument
 from core.models import CellValue
 
 __all__ = ["DANGEROUS_PREFIXES", "SHEET_NAME_LIMIT", "build_xlsx", "neutral_text"]
@@ -100,30 +102,27 @@ def _data_sheets(book: Workbook, document: ExportDocument) -> None:
             _row(sheet, row)
 
 
-def _exact(card: CardExport, position: int, index: int) -> float | int | None:
-    """El valor sin redondear de un resultado, tal como lo registró el análisis (RF-CAL-11)."""
-    analysis = card.analysis
-    if analysis is None or not 0 <= position < len(analysis.variables):
-        return None
-    results = analysis.variables[position].results
-    if not 0 <= index < len(results):
-        return None
-    item = results[index]
-    if isinstance(item, MeasureComputed) and isinstance(item.value, int | float):
-        return item.value
-    return None
-
-
 def _statistics_sheet(book: Workbook, document: ExportDocument) -> None:
-    """Los estadísticos de todas las tarjetas, con el valor presentado y el exacto (RF-OUT-02)."""
-    sheet = _sheet(book, text("exportacion", "hoja_estadisticos"), [_WIDE, _WIDE, _NARROW, _NARROW])
+    """Los estadísticos de todas las tarjetas (RF-OUT-02), cada uno con lo que lo acompaña.
+
+    El valor, con el texto y los decimales de la pantalla (RF-OUT-05); los casos válidos y omitidos
+    de su variable, que la Tabla 16 manda mostrar junto a cualquier resultado; y el convenio con el
+    que se calculó, que puede ser distinto en cada análisis (RF-CAL-05).
+    """
+    sheet = _sheet(
+        book,
+        text("exportacion", "hoja_estadisticos"),
+        [_WIDE, _WIDE, _NARROW, _NARROW, _NARROW, 60],
+    )
     _row(
         sheet,
         (
             text("exportacion", "columna_variable"),
             text("exportacion", "columna_medida"),
             text("exportacion", "columna_valor"),
-            text("exportacion", "columna_valor_exacto"),
+            text("exportacion", "columna_validos"),
+            text("exportacion", "columna_omitidos"),
+            text("exportacion", "columna_convenio"),
         ),
         header=True,
     )
@@ -132,8 +131,17 @@ def _statistics_sheet(book: Workbook, document: ExportDocument) -> None:
             for row in block.measures:
                 if row.value is None:
                     continue
-                exact = _exact(card, block.position, row.result_index)
-                _row(sheet, (block.name, row.label, row.value, exact))
+                _row(
+                    sheet,
+                    (
+                        block.name,
+                        row.label,
+                        row.value,
+                        block.valid_n,
+                        block.missing_n,
+                        card.view.convention,
+                    ),
+                )
 
 
 def _frequency_sheets(book: Workbook, document: ExportDocument) -> None:
@@ -194,6 +202,7 @@ def _frequency_sheets(book: Workbook, document: ExportDocument) -> None:
                     _row(sheet, (note,))
             _row(sheet, (text("exportacion", "columna_validos"), table.total_absolute))
             _row(sheet, (text("exportacion", "columna_omitidos"), table.missing))
+            _row(sheet, (text("exportacion", "columna_convenio"), card.view.convention))
 
 
 def _frequency_tables(card: CardView) -> Iterator[tuple[str, FrequencyTableView]]:
@@ -218,7 +227,7 @@ def _sampling_sheets(book: Workbook, document: ExportDocument) -> None:
 
 
 def _metadata_sheet(book: Workbook, document: ExportDocument) -> None:
-    """De dónde sale el libro (RF-OUT-04), más el convenio con el que se calculó."""
+    """De dónde sale el libro (RF-OUT-04), con cada convenio con el que se calculó (RF-CAL-05)."""
     sheet = _sheet(book, text("exportacion", "hoja_metadatos"), [_WIDE, 60])
     _row(
         sheet,
@@ -227,8 +236,6 @@ def _metadata_sheet(book: Workbook, document: ExportDocument) -> None:
     )
     for name, value in document.metadata:
         _row(sheet, (name, value))
-    if document.convention:
-        _row(sheet, (text("exportacion", "convenios_aplicados"), document.convention))
 
 
 # ─────────────────────────────── el archivo ───────────────────────────────

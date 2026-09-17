@@ -774,7 +774,6 @@ origen_xlsx = "importado de una hoja de cálculo"
 convenios_aplicados = "Convenios aplicados"
 columna_dato = "Dato"
 columna_valor = "Valor"
-columna_valor_exacto = "Valor exacto"
 columna_variable = "Variable"
 columna_medida = "Medida"
 columna_escala = "Escala"
@@ -804,9 +803,10 @@ muestra_n = "Tamaño exigido"
 muestra_tamano = "Tamaño de la muestra"
 muestra_fcp = "Factor de corrección por población finita"
 # WP4 · Exportación (E-28). Los casos válidos y omitidos, que la Tabla 16 manda mostrar junto a
-# cualquier resultado, también en el libro.
+# cualquier resultado, y el convenio con el que se calculó cada uno (RF-CAL-05), también en el libro.
 columna_validos = "Válidos"
 columna_omitidos = "Omitidos"
+columna_convenio = "Convenio aplicado"
 
 # ─────────────────────────── tutorial y glosario (E-24) ───────────────────────────
 # El contenido del recorrido y del glosario vive en la base de datos (RF-TUT-05); aquí
