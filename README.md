@@ -181,7 +181,7 @@ deshabilitada con un aviso, sino que no se ofrece, y consultarla da el motivo.
 | Medidas | Por familias, como en la herramienta de referencia: recuento, tendencia central, dispersión, posición, otras y tablas, con el nombre del catálogo, que el administrador puede editar. El diagrama de caja está en Gráficos |
 | Percentiles | Sus órdenes, separados por punto y coma y con punto o coma decimal, se validan al salir del campo, y el error se dice junto a él |
 | Gráficos | Con su condición, si la tienen, y lo que CU-06 pide decidir antes de dibujar: barras y pastel de una métrica piden aceptar que se agrupe en intervalos (2a), y el de líneas, qué ordena su eje: el orden de las filas, otra variable con un orden con significado o el orden declarado de las categorías (3a). Hasta decidirlo, no se ofrece «Calcular», y la zona dice qué falta. La caja ordinal lleva su aviso |
-| Identificadores | En su grupo, atenuados, con su motivo y sin casilla; una acción los devuelve al análisis |
+| Identificadores | En su grupo, atenuados, con sus recuentos (RF-TIP-07), su motivo y sin casilla; una acción los devuelve al análisis |
 | Cambios | La zona se vuelve a pintar cuando la rejilla guarda un cambio. Lo elegido que deja de admitirse, por un cambio de escala o de selección, se retira y se anuncia con su motivo (RF-TIP-04) |
 
 - **Una sola fuente.** Qué se admite, y por qué no, lo responde `core/compatibility.py`; el
@@ -237,6 +237,27 @@ una de gráficos, las figuras que da `POST /api/v1/charts` para lo mismo (E-21).
   botón, con Esc o fuera de él, y devuelve el foco a su acceso. Los gráficos los dibuja
   [`app/static/js/graficos.js`](app/static/js/graficos.js): pide plotly.js con el primer gráfico
   y le entrega la especificación del servidor; no calcula ni retoca nada.
+
+### Tamaño de muestra
+
+Con el módulo «Tamaño de muestra» de la zona C, la zona D es el formulario de CU-07, sin datos ni
+sesión (RF-MUE-09). La pantalla no calcula nada por su cuenta: lo escrito se convierte en la
+petición de `POST /api/v1/sample-size`, se valida con su esquema y lo calcula su servicio
+(apartado 4.1.2).
+
+| Qué | Cómo |
+|---|---|
+| Datos | Qué se calcula —el tamaño o, con una muestra ya disponible, el margen de error (CU-07 2a)—, el parámetro, el nivel de confianza (80, 85, 90, 95, 98 o 99 %, u otro entre 50 y 99.9 %: RF-MUE-02), el margen de error o el tamaño disponible, la proporción esperada, con 0.5 propuesto (RF-MUE-08), o la desviación típica, y la población N, opcional. Con punto o coma decimal |
+| Errores | Cada uno junto a su campo, con el mensaje y el rango de la interfaz de programación (RF-IUS-07, CU-07 E1). Lo que falta se pide sin darlo por error, y hasta tenerlo no se ofrece «Calcular» |
+| Tarjeta | Un aviso encima de los resultados dice si se ha corregido por población finita (RF-MUE-06). Después, el tamaño exigido y sin redondear (RF-MUE-05); la z, siempre con seis decimales, como la Tabla 40 (RF-MUE-04); con población, el tamaño sin corregir y el factor; el margen alcanzable, en el cálculo inverso; la advertencia del censo (RF-MUE-07) y la nota de p = 0.5 si no se indicó la proporción. Lo demás lleva los decimales del convenio, y cambiarlos la vuelve a presentar |
+| Explicación | Cada resultado tiene su acceso al panel del cálculo: nombre, definición, fórmula, convenio, sustitución numérica completa, resultado y referencia (RF-EXP-01, RF-EXP-02) |
+| Exportación | En PDF y XLSX, con lo mismo que la tarjeta (RF-OUT-05), y el aviso de la corrección como una fila más; detrás de las demás tarjetas. Un lienzo solo con muestreos se exporta sin datos de origen |
+
+- **La receta guarda la petición** de la interfaz de programación: recalcular la tarjeta es
+  volver a pedirla. Cambiar de módulo conserva lo elegido: lo escrito en el muestreo viaja oculto
+  en la zona D de los demás módulos, y la selección de variables, en el formulario del muestreo.
+- **En `POST /api/v1/exports/{formato}`** un elemento «muestra» no trae convenio: se presenta con
+  los decimales por defecto de la Tabla 17 y la z con seis, nunca con los del elemento anterior.
 
 ### Panel «¿Cómo se calculó?»
 

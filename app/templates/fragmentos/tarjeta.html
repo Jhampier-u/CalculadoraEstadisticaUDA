@@ -85,6 +85,9 @@
     {% endfor %}
   </section>
   {% endfor %}
+  {% if tarjeta.sampling %}
+  {% include "fragmentos/tarjeta_muestreo.html" %}
+  {% endif %}
   {% for figura in tarjeta.figures %}
   {% set f = 'tarjeta-' ~ n ~ '-figura-' ~ loop.index0 %}
   {% include "fragmentos/figura.html" %}

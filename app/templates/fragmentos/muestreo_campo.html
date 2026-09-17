@@ -1,0 +1,9 @@
+{# Un dato del formulario del tamaño de muestra: su etiqueta, lo escrito y, junto a él, por qué no vale, si no vale, y cómo escribirlo (RF-IUS-07, CU-07 E1). La descripción lee primero el error y después la ayuda. #}
+<div class="campo muestreo__campo">
+  <label class="campo__etiqueta" for="muestra-{{ campo.name }}">{{ campo.label }}</label>
+  <input class="campo__control" id="muestra-{{ campo.name }}" name="{{ campo.name }}" value="{{ campo.value }}" inputmode="{{ 'numeric' if campo.integer else 'decimal' }}" autocomplete="off" aria-describedby="{% if campo.error %}muestra-{{ campo.name }}-error {% endif %}muestra-{{ campo.name }}-ayuda"{% if campo.error %} aria-invalid="true"{% endif %}>
+  {% if campo.error %}
+  <p class="campo__aviso" id="muestra-{{ campo.name }}-error">{{ campo.error }}</p>
+  {% endif %}
+  <p class="campo__ayuda" id="muestra-{{ campo.name }}-ayuda">{{ campo.help }}</p>
+</div>

@@ -31,19 +31,21 @@ from typing import Final
 from app.repositories.datasets import StoredDataset
 from app.resources import text
 from app.schemas.analyses import Analysis
-from app.schemas.common import EstimationTarget
+from app.schemas.common import CalculationOptions
 from app.schemas.sampling import MarginOfErrorResult, SampleSizeResult
 from app.services.canvas import (
     CardView,
     Editorial,
     ExplanationView,
+    SamplingBlock,
     explanation_view,
+    sampling_block,
 )
-from app.services.presentation import present_number
 from core.models import CellValue
 from core.version import ENGINE_VERSION
 
 __all__ = [
+    "SAMPLING_DECIMALS",
     "CardExport",
     "ExplainedResult",
     "ExportDocument",
@@ -51,6 +53,7 @@ __all__ = [
     "SourceView",
     "card_explanations",
     "export_identifier",
+    "sampling_export",
     "sampling_view",
     "source_view",
 ]
@@ -253,56 +256,33 @@ def card_explanations(
             yield ExplainedResult(figure.variable, figure.data_label, figure.explanation)
 
 
-def sampling_view(result: SampleSizeResult | MarginOfErrorResult, *, decimals: int) -> SamplingView:
-    """Un cálculo de muestreo en filas de nombre y valor, con sus decimales (Tabla 19)."""
+def sampling_export(block: SamplingBlock) -> SamplingView:
+    """Una tarjeta de muestreo tal como se exporta: las mismas filas que muestra (RF-OUT-05).
 
-    def number(value: float | int | None) -> str | None:
-        return None if value is None else present_number(value, decimals)
-
-    rows: list[tuple[str, str | None]] = [
-        (
-            text("exportacion", "muestra_parametro"),
-            text(
-                "exportacion",
-                "muestra_media"
-                if result.parameter is EstimationTarget.MEAN
-                else "muestra_proporcion",
-            ),
-        ),
-        (text("exportacion", "muestra_confianza"), number(result.confidence)),
-        (text("exportacion", "muestra_z"), number(result.z)),
-        (text("exportacion", "muestra_margen"), number(result.margin_of_error)),
-        (text("exportacion", "muestra_proporcion_usada"), number(result.proportion)),
-        (text("exportacion", "muestra_desviacion"), number(result.std_dev)),
-        (text("exportacion", "muestra_poblacion"), number(result.population_size)),
-    ]
-    if isinstance(result, SampleSizeResult):
-        rows += [
-            (text("exportacion", "muestra_n0"), number(result.n0)),
-            (text("exportacion", "muestra_n_sin_redondear"), number(result.unrounded_n)),
-            (text("exportacion", "muestra_n"), str(result.n)),
-        ]
-        key = "muestra_titulo"
-    else:
-        rows.append((text("exportacion", "muestra_tamano"), str(result.sample_size)))
-        key = "muestra_titulo_margen"
-    rows.append((text("exportacion", "muestra_fcp"), number(result.fpc)))
-    title = text("exportacion", key, caso=result.case)
-    explanation = ExplanationView(
-        name=title,
-        definition=result.explanation.definition,
-        formula_latex=result.explanation.formula_latex,
-        formula_mathml=None,
-        convention=result.explanation.convention,
-        substitution=result.explanation.substitution,
-        ordering=None,
-        result=None,
-        alternative=result.explanation.alternative,
-        reference=result.explanation.reference,
-    )
+    Las advertencias y la nota de la proporción van detrás de las filas, como en la tarjeta.
+    """
     return SamplingView(
-        title=title,
-        rows=tuple((name, value) for name, value in rows if value is not None),
-        warnings=tuple(result.warnings),
-        explanation=explanation,
+        title=block.title, rows=block.rows, warnings=block.notes, explanation=block.explanation
     )
+
+
+SAMPLING_DECIMALS: Final[int] = CalculationOptions().decimals
+"""Los decimales de un muestreo de ``POST /api/v1/exports/{formato}``: los de la Tabla 17.
+
+Un elemento «muestra» no trae convenio, así que se presenta con el de por defecto. Nunca con los
+del elemento anterior, como antes de la revisión E-28: lo exportado de un cálculo no puede
+depender de lo que se exporte a su lado (RF-OUT-05).
+"""
+
+
+def sampling_view(
+    result: SampleSizeResult | MarginOfErrorResult,
+    *,
+    decimals: int = SAMPLING_DECIMALS,
+    editorial: Mapping[str, Editorial] = _NO_EDITORIAL,
+) -> SamplingView:
+    """Un cálculo de muestreo de la interfaz de programación, presentado como su tarjeta (Tabla 19).
+
+    La z lleva seis decimales, como en la pantalla (RF-MUE-04); lo demás, ``decimals``.
+    """
+    return sampling_export(sampling_block(result, decimals=decimals, editorial=editorial))

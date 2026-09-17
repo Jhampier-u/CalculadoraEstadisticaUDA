@@ -19,6 +19,8 @@ from __future__ import annotations
 import pytest
 
 from app.resources import anexo_b, text
+from app.schemas.sampling import SampleSizeRequest
+from app.services.sampling_form import SamplingEntry
 from app.services.selection import (
     MEASURE_GROUPS,
     Module,
@@ -366,16 +368,49 @@ def test_frecuencias_y_muestra_no_ofrecen_medidas_ni_graficos() -> None:
         ("frecuencias", ("Facultad",), (), True),
         ("frecuencias", ("Nombre",), (), False),
         ("graficos", ("Puntaje",), (), False),
-        ("muestra", (), (), False),
+        ("muestra", ("Puntaje",), ("media",), False),
     ],
-    ids=["sin_variables", "sin_medidas", "variable_y_medida", "medida_retirada", "queda_una_medida", "frecuencias_sin_variables", "frecuencias", "identificador", "graficos_sin_graficos", "muestra"],
+    ids=["sin_variables", "sin_medidas", "variable_y_medida", "medida_retirada", "queda_una_medida", "frecuencias_sin_variables", "frecuencias", "identificador", "graficos_sin_graficos", "muestra_sin_sus_datos"],
 )  # fmt: skip
 def test_se_ofrece_calcular_solo_cuando_hay_algo_que_calcular(
     modulo: Module, variables: tuple[str, ...], medidas: tuple[str, ...], calculable: bool
 ) -> None:
-    """CU-04 pasos 5 y 6. El muestreo no calcula sobre los datos."""
+    """CU-04 pasos 5 y 6. El muestreo no calcula sobre las variables elegidas: sin su margen de
+    error no hay nada que calcular (véase la prueba siguiente)."""
     seleccion = _seleccion(modulo, variables=variables, medidas=medidas)
     assert seleccion.calculable is calculable
+
+
+def test_el_muestreo_se_calcula_sin_variables_ni_datos_cuando_su_formulario_esta_completo() -> None:
+    """CU-07 y RF-MUE-09: el módulo «Tamaño de muestra» no elige variables, ni las necesita. Se
+    ofrece calcular en cuanto su formulario da la petición de ``POST /api/v1/sample-size``."""
+    sin_datos = build_selection([], "muestra", SelectionRequest(), ETIQUETAS)
+    assert sin_datos.sampling is not None
+    assert (sin_datos.calculable, sin_datos.groups, sin_datos.selected) == (False, (), ())
+    completo = build_selection(
+        [], "muestra", SelectionRequest(sampling=SamplingEntry(margin_of_error="0.05")), ETIQUETAS
+    )
+    assert completo.calculable
+    assert completo.sampling is not None
+    assert completo.sampling.request == SampleSizeRequest.model_validate(
+        {
+            "calculo": "tamano_muestra",
+            "parametro": "proporcion",
+            "nivelConfianza": 0.95,
+            "margenError": 0.05,
+            "proporcion": 0.5,
+        }
+    )
+    # Con datos cargados, lo mismo: sus variables no se ofrecen en este módulo.
+    con_datos = build_selection(
+        _conjunto(),
+        "muestra",
+        SelectionRequest(variables=("Puntaje",), sampling=SamplingEntry(margin_of_error="0.05")),
+        ETIQUETAS,
+    )
+    assert (con_datos.calculable, con_datos.groups, con_datos.selected) == (True, (), ())
+    # Y en los demás módulos no hay formulario de muestreo.
+    assert _seleccion("descriptivos", variables=("Puntaje",)).sampling is None
 
 
 def test_lo_que_se_calcula_es_lo_elegido_de_lo_que_se_ofrece_en_su_orden() -> None:

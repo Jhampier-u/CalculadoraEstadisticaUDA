@@ -25,6 +25,9 @@ Tabla 13 (zona F), RF-CAL-02, RF-CAL-05, RF-CAL-09, RNF-FIA-03 y los casos de us
   notación matemática, el convenio, la sustitución, la posición de las medidas que ordenan
   (RF-EXP-04) y el resultado. El nombre, la definición y la referencia son los del catálogo de la
   base de datos, que el administrador edita sin tocar el código (RF-EXP-06).
+- **El tamaño de muestra** (CU-07) no necesita datos (RF-MUE-09): su tarjeta presenta lo que da
+  el servicio de ``POST /api/v1/sample-size`` para la petición que guarda su receta, con los
+  decimales del convenio salvo la z, que lleva seis, como la Tabla 40 (RF-MUE-04).
 """
 
 from __future__ import annotations
@@ -66,26 +69,31 @@ from app.schemas.charts import Chart, ChartRequest, LineOrder
 from app.schemas.common import (
     RESOURCE_ID_PATTERN,
     ChartKind,
+    EstimationTarget,
     ExplanationBlock,
     MeasurementScale,
     OrdinalQuantileBlock,
     QuantileInterpolationBlock,
 )
+from app.schemas.sampling import MarginOfErrorResult, SampleSizeRequest, SampleSizeResult
 from app.services.catalog import Editorial
 from app.services.charts import chart_response
 from app.services.conventions import Conventions
 from app.services.formulas import formula_mathml
 from app.services.presentation import present_number
+from app.services.sampling import sampling_result
 from app.services.selection import MEASURE_GROUPS
 from core.catalog import measure_info
 from core.compatibility import PIE_CATEGORY_LIMIT
 from core.explain import format_number
+from core.sampling import DEFAULT_PROPORTION
 from core.scales import TypedVariable, category_text
 from core.version import ENGINE_VERSION
 
 __all__ = [
     "CARD_MODULES",
     "LABEL_MAX_LENGTH",
+    "Z_DECIMALS",
     "CanvasError",
     "CardModule",
     "CardView",
@@ -101,23 +109,30 @@ __all__ = [
     "Recalculation",
     "Recipe",
     "ResultState",
+    "SamplingBlock",
+    "SamplingRow",
     "VariableBlock",
     "build_card",
     "build_chart_card",
+    "build_sampling_card",
     "card_from_analysis",
     "card_title",
     "explanation_view",
     "next_card_number",
     "parse_recipe",
     "recalculation_summary",
+    "recipe_title",
+    "sampling_block",
+    "sampling_title",
 ]
 
 LABEL_MAX_LENGTH: Final = 200
 """Largo máximo de un título o de una etiqueta de eje ajustados en una tarjeta."""
 
-CardModule = Literal["descriptivos", "frecuencias", "graficos"]
+CardModule = Literal["descriptivos", "frecuencias", "graficos", "muestra"]
 CARD_MODULES: Final[tuple[CardModule, ...]] = get_args(CardModule)
-"""Los módulos que añaden tarjetas: descriptivos y frecuencias (E-20) y gráficos (E-21)."""
+"""Los módulos que añaden tarjetas: descriptivos y frecuencias (E-20), gráficos (E-21) y el tamaño
+de muestra (CU-07)."""
 
 Recalculation = Literal["convenios", "datos"]
 """Por qué se recalculan las tarjetas: un convenio nuevo (CU-04 6a) o datos nuevos (RF-TIP-04)."""
@@ -160,7 +175,7 @@ class _RecipeFields(BaseModel):
 
     tarjeta: int = Field(ge=1)
     modulo: CardModule
-    variables: list[Annotated[str, StringConstraints(min_length=1)]] = Field(min_length=1)
+    variables: list[Annotated[str, StringConstraints(min_length=1)]] = Field(default_factory=list)
     medidas: list[str] = Field(default_factory=list)
     percentiles: list[Annotated[float, Field(ge=0, le=100)]] = Field(default_factory=list)
     graficos: list[ChartKind] = Field(default_factory=list)
@@ -168,6 +183,9 @@ class _RecipeFields(BaseModel):
     criterioOrden: LineOrder | None = None  # noqa: N815
     variableOrden: Annotated[str, StringConstraints(min_length=1)] | None = None  # noqa: N815
     figuras: list[_FigureFields] = Field(default_factory=list)
+    muestra: SampleSizeRequest | None = None
+    """La petición de ``POST /api/v1/sample-size`` de una tarjeta de muestreo (CU-07)."""
+
     huella: Annotated[str, StringConstraints(pattern=r"^(?:[0-9a-f]{64})?$")]
     analisis: Annotated[str, StringConstraints(pattern=RESOURCE_ID_PATTERN)] | None
 
@@ -188,6 +206,26 @@ class _RecipeFields(BaseModel):
 
     @model_validator(mode="after")
     def _what_the_module_draws(self) -> _RecipeFields:
+        if self.modulo == "muestra":
+            # Sin datos (RF-MUE-09): solo la petición, y nada de lo que se calcula sobre variables.
+            about_data = (
+                self.variables,
+                self.medidas,
+                self.percentiles,
+                self.graficos,
+                self.figuras,
+                self.agruparEnIntervalos,
+                self.criterioOrden,
+                self.variableOrden,
+                self.analisis,
+            )
+            if self.muestra is None or any(about_data):
+                raise ValueError("una tarjeta de muestreo lleva su petición y nada más")
+            return self
+        if self.muestra is not None:
+            raise ValueError("solo una tarjeta de muestreo lleva una petición de muestreo")
+        if not self.variables:
+            raise ValueError("una tarjeta de datos necesita al menos una variable")
         charts = self.modulo == "graficos"
         if charts != bool(self.graficos) or charts == bool(self.medidas):
             raise ValueError(
@@ -264,6 +302,9 @@ class Recipe:
     analysis_id: str | None = None
     """El análisis registrado que presenta; ``None`` si no hay ninguno."""
 
+    sampling: SampleSizeRequest | None = None
+    """Lo que se pidió en una tarjeta de muestreo, como en ``POST /api/v1/sample-size`` (CU-07)."""
+
     def settings_for(self, variable: str, chart: str) -> FigureSettings:
         """Lo ajustado en una figura, o lo de siempre si no se ha ajustado."""
         return next(
@@ -310,11 +351,18 @@ class Recipe:
                 ],
                 "huella": self.fingerprint,
                 "analisis": self.analysis_id,
+                # Solo en las de muestreo: las recetas de las demás tarjetas se escriben como antes.
+                **self._sampling_fields(),
             },
             ensure_ascii=False,
             separators=(",", ":"),
             allow_nan=False,
         )
+
+    def _sampling_fields(self) -> dict[str, Any]:
+        if self.sampling is None:
+            return {}
+        return {"muestra": self.sampling.model_dump(mode="json", exclude_none=True)}
 
 
 def parse_recipe(written: str) -> Recipe:
@@ -350,6 +398,7 @@ def parse_recipe(written: str) -> Recipe:
         ),
         fingerprint=fields.huella,
         analysis_id=fields.analisis,
+        sampling=fields.muestra,
     )
 
 
@@ -365,6 +414,14 @@ def card_title(module: CardModule, variables: Sequence[str]) -> str:
         modulo=text("pantalla", f"modulo_{module}"),
         variables=", ".join(variables),
     )
+
+
+def recipe_title(recipe: Recipe) -> str:
+    """El título de la tarjeta de una receta: el de su módulo y sus variables, o el de su caso de
+    muestreo (Tabla 19)."""
+    if recipe.sampling is None:
+        return card_title(recipe.module, recipe.variables)
+    return sampling_title(sampling_result(recipe.sampling))
 
 
 def recalculation_summary(reason: Recalculation, *, changed: int, total: int) -> str:
@@ -475,6 +532,8 @@ class CardView:
     failure: str | None = None
     changed: bool = False
     reason: Recalculation | None = None
+    sampling: SamplingBlock | None = None
+    """El resultado de una tarjeta de muestreo (CU-07)."""
 
     @property
     def notice(self) -> str | None:
@@ -1112,4 +1171,227 @@ def build_chart_card(
         absent=absent,
         changed=bool(recipe.fingerprint) and recipe.fingerprint != fingerprint,
         reason=reason,
+    )
+
+
+# ─────────────────────────────── el tamaño de muestra (CU-07) ───────────────────────────────
+
+
+Z_DECIMALS: Final = 6
+"""Decimales de la puntuación z, con cualquier convenio: los de la Tabla 40 (RF-MUE-04).
+
+Con los del convenio, tres por defecto, se leería «1.960», que se confunde con la z de una tabla
+impresa: justo lo que RF-MUE-03 prohíbe.
+"""
+
+
+@dataclass(frozen=True, slots=True)
+class SamplingRow:
+    """Un resultado o un dato de una tarjeta de muestreo, ya presentado."""
+
+    key: str
+    label: str
+    value: str
+
+
+@dataclass(frozen=True, slots=True)
+class SamplingBlock:
+    """Lo que muestra una tarjeta de muestreo: CU-07, pasos 7 y 8.
+
+    Los resultados numéricos son el tamaño redondeado al entero superior y sin redondear
+    (RF-MUE-05) y la z (RF-MUE-04), con el tamaño sin corregir y el factor si se ha corregido por
+    población finita (Anexo A.6); en el cálculo inverso, el margen alcanzable. Si se ha corregido
+    (RF-MUE-06) no es una cifra: la tarjeta lo señala aparte, y el documento lo escribe como una
+    fila más. Los datos son lo que se pidió. Las exportaciones escriben estas filas (RF-OUT-05).
+    """
+
+    title: str
+    results: tuple[SamplingRow, ...]
+    correction: SamplingRow
+    """Si se ha corregido por población finita, como fila del documento exportado."""
+
+    signal: str
+    """Lo mismo, dicho en la tarjeta junto a los resultados (RF-MUE-06)."""
+
+    corrected: bool
+    data: tuple[SamplingRow, ...]
+    warnings: tuple[str, ...]
+    """Las advertencias del servicio, como la del censo (RF-MUE-07)."""
+
+    note: str | None
+    """Que se ha usado p = 0.5 por no indicar la proporción (RF-MUE-08)."""
+
+    explanation: ExplanationView
+
+    @property
+    def rows(self) -> tuple[tuple[str, str], ...]:
+        """Los resultados, la corrección y los datos, en filas de nombre y valor (RF-OUT-05)."""
+        return tuple((row.label, row.value) for row in (*self.results, self.correction, *self.data))
+
+    @property
+    def notes(self) -> tuple[str, ...]:
+        """Las advertencias y la nota de la proporción, en el orden de la tarjeta."""
+        return (*self.warnings, *(() if self.note is None else (self.note,)))
+
+
+def sampling_title(result: SampleSizeResult | MarginOfErrorResult) -> str:
+    """El título de un cálculo de muestreo, con su caso de la Tabla 19."""
+    key = "muestra_titulo" if isinstance(result, SampleSizeResult) else "muestra_titulo_margen"
+    return text("exportacion", key, caso=result.case)
+
+
+def _row(key: str, section: str, label: str, value: str) -> SamplingRow:
+    return SamplingRow(key, text(section, label), value)
+
+
+def _sampling_results(
+    result: SampleSizeResult | MarginOfErrorResult, decimals: int
+) -> tuple[SamplingRow, ...]:
+    """Los resultados numéricos, con los decimales del convenio salvo la z y el tamaño exigido, que
+    es un entero (RF-MUE-04, RF-MUE-05). Con población, el tamaño sin corregir y el factor que la
+    corrige (Anexo A.6)."""
+    z = _row("z", "exportacion", "muestra_z", present_number(result.z, Z_DECIMALS))
+    factor = (
+        ()
+        if result.fpc is None
+        else (_row("fcp", "exportacion", "muestra_fcp", present_number(result.fpc, decimals)),)
+    )
+    if isinstance(result, MarginOfErrorResult):
+        margin = present_number(result.margin_of_error, decimals)
+        return (
+            _row("margen_alcanzable", "pantalla", "muestra_margen_alcanzable", margin),
+            z,
+            *factor,
+        )
+    unrounded = present_number(result.unrounded_n, decimals)
+    uncorrected = (
+        ()
+        if result.population_size is None
+        else (_row("n0", "exportacion", "muestra_n0", present_number(result.n0, decimals)),)
+    )
+    return (
+        _row("n", "exportacion", "muestra_n", str(result.n)),
+        _row("n_sin_redondear", "exportacion", "muestra_n_sin_redondear", unrounded),
+        z,
+        *uncorrected,
+        *factor,
+    )
+
+
+def _sampling_correction(result: SampleSizeResult | MarginOfErrorResult) -> tuple[SamplingRow, str]:
+    """Si se ha corregido por población finita (RF-MUE-06): la fila del documento y la señal de la
+    tarjeta."""
+    population = result.population_size
+    if population is None:
+        value = text("pantalla", "muestra_correccion_no_aplicada")
+        signal = text("pantalla", "muestra_senal_no_aplicada")
+    else:
+        value = text("pantalla", "muestra_correccion_aplicada", poblacion=population)
+        signal = text("pantalla", "muestra_senal_aplicada", poblacion=population)
+    return _row("correccion", "pantalla", "muestra_correccion", value), signal
+
+
+def _sampling_data(result: SampleSizeResult | MarginOfErrorResult) -> tuple[SamplingRow, ...]:
+    """Lo que se pidió, escrito como en la explicación: sin ceros de relleno (CU-07 pasos 2 a 5)."""
+    parameter = (
+        "muestra_media" if result.parameter is EstimationTarget.MEAN else "muestra_proporcion"
+    )
+    level = text(
+        "pantalla", "muestra_confianza_nivel", nivel=format_number(result.confidence * 100)
+    )
+    rows = [
+        _row("parametro", "exportacion", "muestra_parametro", text("exportacion", parameter)),
+        _row("confianza", "exportacion", "muestra_confianza", level),
+    ]
+    if isinstance(result, MarginOfErrorResult):
+        rows.append(_row("tamano", "exportacion", "muestra_tamano", str(result.sample_size)))
+    else:
+        asked = format_number(result.margin_of_error)
+        rows.append(_row("margen", "exportacion", "muestra_margen", asked))
+    if result.proportion is not None:
+        proportion = format_number(result.proportion)
+        rows.append(_row("proporcion", "exportacion", "muestra_proporcion_usada", proportion))
+    if result.std_dev is not None:
+        std_dev = format_number(result.std_dev)
+        rows.append(_row("desviacion", "exportacion", "muestra_desviacion", std_dev))
+    if result.population_size is not None:
+        population = str(result.population_size)
+        rows.append(_row("poblacion", "exportacion", "muestra_poblacion", population))
+    return tuple(rows)
+
+
+def sampling_block(
+    result: SampleSizeResult | MarginOfErrorResult,
+    *,
+    decimals: int,
+    editorial: Mapping[str, Editorial] = _NO_EDITORIAL,
+) -> SamplingBlock:
+    """Lo que presenta la tarjeta de un cálculo de muestreo, leído del resultado del servicio.
+
+    Args:
+        result: lo que da ``POST /api/v1/sample-size`` para la petición de la tarjeta.
+        decimals: los decimales de presentación del convenio vigente.
+        editorial: lo editado en el catálogo, para el nombre, la definición y la referencia de la
+            explicación (RF-EXP-06).
+    """
+    results = _sampling_results(result, decimals)
+    if isinstance(result, MarginOfErrorResult):
+        key, shown = "margen_error", results[0].value
+    else:
+        key, shown = "tamano_muestra", str(result.n)
+    note = (
+        text("pantalla", "muestra_nota_proporcion", proporcion=format_number(DEFAULT_PROPORTION))
+        if result.proportion_assumed
+        else None
+    )
+    correction, signal = _sampling_correction(result)
+    return SamplingBlock(
+        title=sampling_title(result),
+        results=results,
+        correction=correction,
+        signal=signal,
+        corrected=result.fpc_applied,
+        data=_sampling_data(result),
+        warnings=tuple(result.warnings),
+        note=note,
+        explanation=_explanation(
+            result.explanation, shown, key=key, order=None, editorial=editorial
+        ),
+    )
+
+
+def build_sampling_card(
+    recipe: Recipe,
+    *,
+    conventions: Conventions,
+    editorial: Mapping[str, Editorial] = _NO_EDITORIAL,
+    reason: Recalculation | None = None,
+) -> CardView:
+    """La tarjeta de muestreo de una receta, con el convenio de ahora (CU-07).
+
+    El resultado lo da el servicio de ``POST /api/v1/sample-size`` para la petición de la receta:
+    la pantalla no tiene cálculo propio (apartado 4.1.2). No depende de los datos (RF-MUE-09), así
+    que un cambio en ellos no la cambia; los decimales del convenio, sí, porque cambian lo que
+    presenta (CU-04 6a).
+
+    Raises:
+        CanvasError: si la receta no es de muestreo.
+        ApiError: 422, si el resultado no es representable en doble precisión (Tabla 31).
+    """
+    if recipe.sampling is None:
+        raise CanvasError("la receta no es de una tarjeta de muestreo")
+    result = sampling_result(recipe.sampling)
+    block = sampling_block(result, decimals=conventions.options.decimals, editorial=editorial)
+    # Lo que presenta: cambia con los decimales, y no con los convenios que no intervienen.
+    fingerprint = _digest(
+        {"muestreo": [list(row) for row in block.rows], "notas": list(block.notes)}
+    )
+    return CardView(
+        recipe=dataclasses.replace(recipe, fingerprint=fingerprint, analysis_id=None),
+        title=block.title,
+        convention=conventions.describe(),
+        engine_version=result.engine_version,
+        changed=bool(recipe.fingerprint) and recipe.fingerprint != fingerprint,
+        reason=reason,
+        sampling=block,
     )

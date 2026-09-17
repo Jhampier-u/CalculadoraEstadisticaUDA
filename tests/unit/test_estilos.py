@@ -192,3 +192,14 @@ def test_nada_fuerza_una_anchura_mayor_de_360_px() -> None:
     ):
         pixeles = float(valor) * (16 if unidad in {"rem", "em"} else 1)
         assert pixeles <= 360, (propiedad, valor, unidad)
+
+
+def test_volver_a_pintar_la_zona_d_no_desplaza_la_pagina() -> None:
+    """Visto en el navegador con el formulario del tamaño de muestra (CU-07), y también en
+    Descriptivos con muchas medidas: cada cambio vuelve a pintar la zona D, y HTMX inserta el
+    contenido nuevo antes de quitar el viejo. Si la parte alta de la ventana caía dentro de la zona,
+    el navegador tomaba de ancla un elemento del contenido viejo y «compensaba» la altura insertada:
+    la página saltaba unos 1000 px, lejos del campo que se estaba rellenando. La zona D no sirve de
+    ancla del desplazamiento."""
+    reglas = re.findall(r"(?<![\w-])\.variables\s*\{([^}]*)\}", _hoja())
+    assert any(re.search(r"overflow-anchor\s*:\s*none\s*;", regla) for regla in reglas)
