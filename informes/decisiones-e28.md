@@ -134,12 +134,19 @@ celdas ilegibles quedan como ausentes y se cuentan en `nOmitido`.
 ### 16. Lo que se conserva de una cuenta (PR-5, RNF-PRI-03, RNF-PRI-04)
 
 «El sistema conserva el mínimo imprescindible durante el mínimo tiempo necesario.» Una cuenta
-conserva **lo que se guarda**: los análisis guardados con nombre (CU-11) y el conjunto de datos de
-cada uno, hasta que el usuario los borra.
+conserva **lo que se guarda**: los análisis guardados con nombre (CU-11) y una copia de los datos
+con que se calculó cada uno, hasta que el usuario los borra.
 
+- **La copia** (precisión de la fase de corrección). CU-11 pide almacenar el conjunto y
+  restaurarlo «tal como se guardaron». El conjunto de la rejilla se sigue editando, vaciando y
+  sustituyendo: vaciarlo, cargar un ejemplo o importar otro archivo borraba con él los análisis
+  guardados, y editarlo cambiaba los datos con los que se recalculaban. Por eso guardar conserva
+  una copia de los datos del análisis, que la rejilla no toca; «Abrir» la lleva a la rejilla como
+  un conjunto de trabajo nuevo; dos análisis guardados con los mismos datos comparten copia; y al
+  borrar el último, la copia se borra. Si los datos han cambiado desde el cálculo y la tarjeta aún
+  no se ha recalculado, no se guarda: esos datos ya no existen.
 - Lo demás caduca como en una sesión anónima, a las 24 horas de su última modificación: el
-  conjunto de la rejilla que no respalda ningún análisis guardado y los análisis calculados y no
-  guardados.
+  conjunto de la rejilla, también después de guardar, y los análisis calculados y no guardados.
 - Al entrar, el trabajo anónimo pasa a la cuenta con su caducidad; no se vuelve permanente.
 - El aviso de privacidad dice exactamente eso.
 - La descarga de datos (portabilidad) incluye todo lo que se conserva en ese momento, guardado o no.
@@ -158,4 +165,4 @@ cada uno, hasta que el usuario los borra.
 | E-11 | RF-OUT-04 | El identificador de un gráfico es la huella de su contenido. |
 | E-12 | RF-SES-11 | La administración exige cuenta institucional con rol y clave de administración. |
 | E-13 | 4.1.2 | «La interfaz de usuario usa los mismos servicios que la interfaz de programación; no existe una ruta de cálculo privilegiada.» |
-| E-16 | RNF-PRI-03, CU-11 | Lo que se conserva de una cuenta sin guardar caduca a las 24 horas. |
+| E-16 | RNF-PRI-03, CU-11 | Lo que se conserva de una cuenta sin guardar caduca a las 24 horas; guardar un análisis conserva una copia de los datos con que se calculó. |

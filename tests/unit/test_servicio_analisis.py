@@ -215,11 +215,18 @@ def test_los_metadatos_guardan_lo_pedido_con_sus_convenios_y_el_motor() -> None:
         variables=["Puntaje"], medidas=["percentil"], percentiles=[90], opciones={"decimales": 2}
     )
     creado = datetime(2026, 9, 14, 10, 30, tzinfo=UTC)
+    modificado = creado - timedelta(minutes=5)
     documento = analysis_document(
-        peticion, owner=PROPIETARIO, created_at=creado, expires_at=creado + timedelta(hours=24)
+        peticion,
+        owner=PROPIETARIO,
+        created_at=creado,
+        expires_at=creado + timedelta(hours=24),
+        dataset_modified_at=modificado,
     )
     escrito = documento.to_mongo()
     assert str(escrito["conjuntoId"]) == ID
+    # La versión de los datos con que se calculó: guardarlo comprueba que siguen siendo esos (CU-11).
+    assert escrito["conjuntoModificadoEn"] == modificado
     assert (escrito["variables"], escrito["medidas"], escrito["percentiles"]) == (
         ("Puntaje",),
         ("percentil",),

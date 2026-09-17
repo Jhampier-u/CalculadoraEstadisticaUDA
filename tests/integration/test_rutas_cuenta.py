@@ -31,10 +31,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from bson import ObjectId
 from fastapi.testclient import TestClient
 from pymongo import MongoClient
 from test_rutas_lienzo import AJUSTES, HX, Pantalla
 from test_rutas_lienzo import navegador as navegador
+from test_rutas_rejilla import _valores as valores_de_la_rejilla
 from test_rutas_tutorial import seguir_al_recorrido
 
 from app.api.dependencies import now as reloj_real
@@ -343,6 +345,22 @@ def _caducidades(base: Any, conjunto: Any) -> set[Any]:
     }
 
 
+def _filas(base: Any, conjunto: Any) -> list[list[Any]]:
+    """Las filas de un conjunto tal como están en la base de datos: las de su generación, en orden."""
+    metadatos = base[DATASETS].find_one({"_id": conjunto})
+    bloques = base[DATASETS].find(
+        {"conjuntoId": conjunto, "tipo": "bloque", "generacion": metadatos["generacion"]},
+        sort=[("desde", 1)],
+    )
+    return [fila for bloque in bloques for fila in bloque["filas"]]
+
+
+def _conjunto_de_la_rejilla(pantalla: Pantalla) -> ObjectId:
+    identificador = por_id(pantalla.recargar(), "rejilla-estado").get("data-conjunto")
+    assert identificador, "la rejilla no tiene conjunto"
+    return ObjectId(str(identificador))
+
+
 def test_al_entrar_el_trabajo_anonimo_pasa_a_la_cuenta_con_su_caducidad(
     pantalla: Pantalla, buzon: Correo, mongo_uri: str, nombre_base: str
 ) -> None:
@@ -380,21 +398,33 @@ def test_en_una_cuenta_caduca_lo_que_no_se_guarda(
         assert analisis["expiraEn"] == conjunto["expiraEn"]
 
 
-def test_guardar_un_analisis_lo_conserva_con_su_conjunto_y_lo_demas_sigue_caducando(
+def test_guardar_un_analisis_conserva_una_copia_de_sus_datos_y_lo_demas_sigue_caducando(
     pantalla: Pantalla, buzon: Correo, mongo_uri: str, nombre_base: str
 ) -> None:
-    """Decisión 16 y CU-11: lo guardado se conserva hasta que su dueño lo borre, aunque siga
-    editando la rejilla; otro análisis del mismo conjunto, sin guardar, caduca."""
+    """Decisión 16 y CU-11, paso 2: lo guardado se conserva hasta que su dueño lo borre, con una
+    copia de los datos con los que se calculó. La rejilla y otro análisis sin guardar caducan.
+
+    Hasta el E-28 se conservaba el conjunto de la propia rejilla, que se sigue editando: lo fijaba
+    esta prueba con el nombre «guardar un análisis lo conserva con su conjunto».
+    """
     _entrar(pantalla, buzon)
     pantalla.cargar_ejemplo("anexo_b1")
     pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
+    rejilla = _conjunto_de_la_rejilla(pantalla)
     _guardar(pantalla, "Conservado")
     with _base_de_datos(mongo_uri, nombre_base) as base:
         guardado = base[ANALYSES].find_one({"tipo": "analisis", "nombre": "Conservado"})
         assert guardado is not None and guardado["expiraEn"] is None
+        copia = guardado["conjuntoId"]
+        assert copia != rejilla
         bloques = list(base[ANALYSES].find({"tipo": "bloque", "analisisId": guardado["_id"]}))
-        assert bloques and all(b["expiraEn"] is None for b in bloques)
-        assert _caducidades(base, guardado["conjuntoId"]) == {None}
+        assert bloques and all((b["expiraEn"], b["conjuntoId"]) == (None, copia) for b in bloques)
+        metadatos = base[DATASETS].find_one({"_id": copia})
+        assert (metadatos["nombre"], metadatos["guardadoDe"]) == ("Conservado", rejilla)
+        assert _caducidades(base, copia) == {None}
+        assert _filas(base, copia) == _filas(base, rejilla)
+        assert len(_filas(base, copia)) == 24
+        assert None not in _caducidades(base, rejilla)
 
         pantalla.calcular("descriptivos", ["Puntaje"], ["mediana"])
         (otro,) = base[ANALYSES].find({"tipo": "analisis", "nombre": None})
@@ -402,13 +432,21 @@ def test_guardar_un_analisis_lo_conserva_con_su_conjunto_y_lo_demas_sigue_caduca
         assert UN_DIA - timedelta(seconds=5) <= otro["expiraEn"] - otro["creadoEn"] <= UN_DIA
 
         pantalla.editar_celda(1, 1, "63")
-        assert _caducidades(base, guardado["conjuntoId"]) == {None}
+        assert _caducidades(base, copia) == {None}
+        assert _filas(base, copia)[0] == [62, "Administración"]
+        assert _conjunto_de_la_rejilla(pantalla) == rejilla
 
 
-def test_borrar_el_ultimo_analisis_guardado_de_un_conjunto_le_devuelve_la_caducidad(
+def test_borrar_el_ultimo_analisis_guardado_con_unos_datos_borra_su_copia(
     pantalla: Pantalla, buzon: Correo, mongo_uri: str, nombre_base: str
 ) -> None:
-    """Decisión 16: el conjunto vuelve a caducar a las 24 horas, pero no mientras respalde otro."""
+    """Decisión 16 y PR-5: dos análisis guardados con los mismos datos comparten su copia, que se
+    conserva mientras quede uno y se borra, con sus bloques, al borrar el último. La rejilla no se
+    toca.
+
+    Hasta el E-28 no había copia: el conjunto de la rejilla volvía a caducar a las 24 horas, y lo
+    fijaba esta prueba con el nombre «le devuelve la caducidad».
+    """
     _entrar(pantalla, buzon)
     pantalla.cargar_ejemplo("anexo_b1")
     pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
@@ -417,28 +455,26 @@ def test_borrar_el_ultimo_analisis_guardado_de_un_conjunto_le_devuelve_la_caduci
     _guardar(pantalla, "Segundo")
     guardados = _guardados(pantalla)
     assert set(guardados) == {"Primero", "Segundo"}
+    rejilla = _conjunto_de_la_rejilla(pantalla)
 
     with _base_de_datos(mongo_uri, nombre_base) as base:
-        (conjunto,) = base[DATASETS].find({"tipo": "conjunto"})
-        for nombre, sigue_guardado in (("Primero", True), ("Segundo", False)):
-            antes = reloj_real()
+        (copia,) = base[DATASETS].find({"tipo": "conjunto", "guardadoDe": rejilla})
+        de_la_copia = {"$or": [{"_id": copia["_id"]}, {"conjuntoId": copia["_id"]}]}
+        for nombre, queda in (("Primero", True), ("Segundo", False)):
             respuesta = pantalla.cliente.post(
                 "/fragmentos/cuenta/eliminar-analisis",
                 data={"analisis": guardados[nombre], "confirmado": "true"},
                 headers=HX,
             )
             assert respuesta.status_code == 200, respuesta.text
-            (caducidad,) = _caducidades(base, conjunto["_id"])
-            if sigue_guardado:
-                assert caducidad is None, nombre
+            if queda:
+                assert _caducidades(base, copia["_id"]) == {None}, nombre
+                assert len(_filas(base, copia["_id"])) == 24
             else:
-                assert caducidad is not None
-                limite = reloj_real().replace(tzinfo=None) + UN_DIA
-                assert (
-                    antes.replace(tzinfo=None) + UN_DIA - timedelta(seconds=1)
-                    <= caducidad
-                    <= limite
-                )
+                assert base[DATASETS].count_documents(de_la_copia) == 0
+                assert base[ANALYSES].count_documents({"conjuntoId": copia["_id"]}) == 0
+        assert len(_filas(base, rejilla)) == 24
+        assert None not in _caducidades(base, rejilla)
 
 
 def test_lo_de_una_cuenta_no_lo_ve_otra(pantalla: Pantalla, buzon: Correo) -> None:
@@ -515,8 +551,8 @@ def test_eliminar_un_analisis_guardado_pide_confirmacion_y_sin_ella_no_lo_borra(
     texto = panel.texto()
     assert _t("cuenta_eliminar_analisis_titulo") in texto
     assert "Para borrar" in texto and "Puntaje" in texto
-    # Es el único guardado de su conjunto: el panel avisa de que el conjunto deja de conservarse.
-    assert _t("cuenta_eliminar_analisis_conjunto", horas=24) in texto
+    # Es el único guardado con sus datos: el panel avisa de que la copia de los datos se borra.
+    assert _t("cuenta_eliminar_analisis_conjunto") in texto
     (formulario,) = panel.buscar(lambda n: n.etiqueta == "form")
     assert formulario.get("hx-post") == "/fragmentos/cuenta/eliminar-analisis"
     assert _campos_de(formulario) == {
@@ -548,8 +584,8 @@ def test_al_confirmar_se_elimina_el_analisis_guardado(pantalla: Pantalla, buzon:
     lista = _pedir_eliminar(pantalla, "Para borrar")
     (panel,) = lista.buscar(lambda n: n.etiqueta == "section" and "panel" in str(n.get("class")))
     assert "Para borrar" in panel.texto() and "Se queda" not in panel.texto()
-    # Queda otro guardado del mismo conjunto: el conjunto se sigue conservando y no se avisa.
-    assert _t("cuenta_eliminar_analisis_conjunto", horas=24) not in panel.texto()
+    # Queda otro guardado con los mismos datos: su copia se sigue conservando y no se avisa.
+    assert _t("cuenta_eliminar_analisis_conjunto") not in panel.texto()
     (formulario,) = panel.buscar(lambda n: n.etiqueta == "form")
     respuesta = pantalla.cliente.post(
         str(formulario.get("hx-post")), data=_campos_de(formulario), headers=HX
@@ -725,19 +761,23 @@ def test_abrir_desde_mi_cuenta_lleva_el_analisis_y_su_conjunto_a_la_pantalla(
     pantalla.cargar_ejemplo("anexo_b1")
     pantalla.calcular("descriptivos", ["Puntaje"], ["media", "varianza"])
     _guardar(pantalla, "Para abrir")
-    conjunto = por_id(pantalla.recargar(), "rejilla-estado").get("data-conjunto")
-    assert conjunto
+    conjunto = _conjunto_de_la_rejilla(pantalla)
 
     otro = pantalla.cliente.post(
         "/api/v1/datasets",
         json={"nombre": "Otro", "columnas": [{"nombre": "Nota"}], "filas": [[1], [2], [3]]},
     )
     assert otro.status_code == 201, otro.text
-    assert por_id(pantalla.recargar(), "rejilla-estado").get("data-conjunto") != conjunto
+    assert _conjunto_de_la_rejilla(pantalla) == ObjectId(otro.json()["id"])
 
     pantalla_de_trabajo, carga, lienzo = _abrir_desde_mi_cuenta(pantalla, "Para abrir")
 
-    assert por_id(pantalla_de_trabajo, "rejilla-estado").get("data-conjunto") == conjunto
+    # La rejilla vuelve a tener los datos del análisis. Desde el E-28 son una copia de trabajo de
+    # los guardados, y no el conjunto de entonces, que la rejilla pudo cambiar o borrar después.
+    abierto = por_id(pantalla_de_trabajo, "rejilla-estado").get("data-conjunto")
+    assert abierto and abierto not in {str(conjunto), otro.json()["id"]}
+    filas = valores_de_la_rejilla(pantalla_de_trabajo)
+    assert [fila[:2] for fila in filas[:2]] == [["62", "Administración"], ["71", "Filosofía"]]
     assert carga.get("hx-post") == "/fragmentos/cuenta/abrir"
     (tarjeta,) = lienzo.buscar(
         lambda n: n.etiqueta == "article" and "tarjeta" in str(n.get("class") or "")
@@ -815,6 +855,103 @@ def test_un_analisis_sin_su_conjunto_se_conserva_pero_no_se_recalcula(
     assert _t("cuenta_sin_conjunto") in recalculo.text
 
 
+# ─────────── lo guardado no depende de la rejilla (CU-11, pasos 2 y 4, E-28) ───────────
+#
+# Guardar conservaba el conjunto de la rejilla, el mismo que se sigue editando. Vaciar la rejilla,
+# cargar otro ejemplo o importar otro archivo lo eliminaba con todos sus análisis, también los
+# guardados; y editarlo cambiaba los datos con los que «Abrir» y «Recalcular» los restauraban.
+# CU-11 pide almacenar el conjunto y restaurarlo «tal como se guardaron»: guardar conserva una
+# copia de los datos del análisis, que la rejilla no toca.
+
+
+def _vaciar(pantalla: Pantalla) -> None:
+    """«Vaciar la rejilla», ya confirmado (RNF-USA-03)."""
+    estado = _campos_de(por_id(pantalla.recargar(), "rejilla-estado"))
+    respuesta = pantalla.cliente.post(
+        "/fragmentos/rejilla/vaciar", data={**estado, "confirmado": "true"}, headers=HX
+    )
+    assert respuesta.status_code == 200, respuesta.text
+
+
+def _recalcular(pantalla: Pantalla, nombre: str) -> Any:
+    """Lo que carga el lienzo tras «Recalcular» en «Mi cuenta»: el guardado y el recalculado."""
+    respuesta = pantalla.cliente.post(
+        "/fragmentos/cuenta/recalcular", data={"analisis": _guardados(pantalla)[nombre]}, headers=HX
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    return respuesta
+
+
+def test_vaciar_la_rejilla_o_cargar_otros_datos_no_borra_lo_guardado(
+    pantalla: Pantalla, buzon: Correo
+) -> None:
+    """CU-11: el análisis «queda disponible en el espacio privado del usuario»."""
+    _entrar(pantalla, buzon)
+    pantalla.cargar_ejemplo("anexo_b1")
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media", "varianza"])
+    _guardar(pantalla, "Antes de vaciar")
+
+    _vaciar(pantalla)
+    assert not por_id(pantalla.recargar(), "rejilla-estado").get("data-conjunto")
+    assert "Antes de vaciar" in _guardados(pantalla)
+    pantalla.cargar_ejemplo("michelson")
+    assert "Antes de vaciar" in _guardados(pantalla)
+
+    pantalla_de_trabajo, _, lienzo = _abrir_desde_mi_cuenta(pantalla, "Antes de vaciar")
+    assert _t("cuenta_recuperado", nombre="Antes de vaciar") in lienzo.texto()
+    for valor in ("74.125", "175.418"):
+        assert valor in lienzo.texto(), valor
+    assert valores_de_la_rejilla(pantalla_de_trabajo)[0][:2] == ["62", "Administración"]
+
+    # Y lo abierto se puede sustituir sin perder lo guardado ni sus datos.
+    pantalla.cargar_ejemplo("michelson")
+    assert _t("cuenta_recalculado_igual") in _recalcular(pantalla, "Antes de vaciar").text
+
+
+def test_editar_la_rejilla_no_cambia_los_datos_guardados(pantalla: Pantalla, buzon: Correo) -> None:
+    """CU-11, pasos 4 y 5b: se restaura y se recalcula con los datos tal como se guardaron, aunque
+    después se editen en la rejilla, antes o después de abrirlos."""
+    _entrar(pantalla, buzon)
+    pantalla.cargar_ejemplo("anexo_b1")
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
+    _guardar(pantalla, "Datos de entonces")
+    pantalla.editar_celda(1, 1, "99")
+
+    pantalla_de_trabajo, _, _ = _abrir_desde_mi_cuenta(pantalla, "Datos de entonces")
+    assert valores_de_la_rejilla(pantalla_de_trabajo)[0][:2] == ["62", "Administración"]
+    assert _t("cuenta_recalculado_igual") in _recalcular(pantalla, "Datos de entonces").text
+
+    pantalla.editar_celda(1, 1, "10")
+    assert _t("cuenta_recalculado_igual") in _recalcular(pantalla, "Datos de entonces").text
+
+
+def test_no_se_guarda_un_resultado_cuyos_datos_ya_han_cambiado(
+    pantalla: Pantalla, buzon: Correo
+) -> None:
+    """CU-11, paso 2: se almacena el conjunto con el que se calculó el resultado.
+
+    Si los datos han cambiado y el lienzo aún no ha recalculado la tarjeta, esos datos ya no
+    existen: no se guarda un análisis con otros, y se dice qué hacer (RF-IUS-07).
+    """
+    _entrar(pantalla, buzon)
+    pantalla.cargar_ejemplo("anexo_b1")
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
+    receta = pantalla.recetas()[0]
+    pantalla.editar_celda(1, 1, "99")
+
+    respuesta = pantalla.cliente.post(
+        "/fragmentos/cuenta/guardar", data={"receta": receta, "nombre": "A destiempo"}, headers=HX
+    )
+
+    assert respuesta.status_code == 409, respuesta.text
+    assert _t("cuenta_guardar_datos_cambiados") in respuesta.text
+    assert _guardados(pantalla) == {}
+
+    # Con la tarjeta recalculada sobre los datos de ahora, sí.
+    pantalla.recalcular("datos")
+    _guardar(pantalla, "Con los datos de ahora")
+
+
 def test_sin_cuenta_no_se_guarda_nada(pantalla: Pantalla) -> None:
     """RF-SES-05: guardar es de las cuentas; sin ella, se dice y no se escribe."""
     pantalla.cargar_ejemplo("anexo_b1")
@@ -889,12 +1026,17 @@ def test_criterio_de_cierre_el_titular_se_lleva_todos_sus_datos(
     datos = descarga.json()
     assert datos["cuenta"]["correo"] == CORREO
     assert datos["cuenta"]["altaEn"]
-    (conjunto,) = datos["conjuntos"]
-    # Guardar un análisis pone su nombre también al conjunto, que es lo que lo conserva (E-25).
-    assert conjunto["nombre"] == "Mi primer análisis"
-    assert [columna["nombre"] for columna in conjunto["columnas"]] == ["Puntaje", "Facultad"]
-    assert conjunto["filas"][0] == [62, "Administración"]
-    assert len(conjunto["filas"]) == 24
+    # Guardar un análisis conserva una copia de sus datos con su nombre (CU-11, E-28); la rejilla
+    # sigue siendo otro conjunto, que caduca.
+    conjuntos = {conjunto["nombre"]: conjunto for conjunto in datos["conjuntos"]}
+    assert len(conjuntos) == 2
+    copia = conjuntos.pop("Mi primer análisis")
+    assert copia["expiraEn"] is None
+    assert [columna["nombre"] for columna in copia["columnas"]] == ["Puntaje", "Facultad"]
+    assert copia["filas"][0] == [62, "Administración"]
+    assert len(copia["filas"]) == 24
+    (rejilla,) = conjuntos.values()
+    assert rejilla["expiraEn"] is not None and rejilla["filas"] == copia["filas"]
     (analisis,) = datos["analisis"]
     assert analisis["nombre"] == "Mi primer análisis"
     assert analisis["variables"] == ["Puntaje"]
@@ -926,8 +1068,10 @@ def test_la_descarga_trae_tambien_lo_que_no_se_ha_guardado(
     pantalla.calcular("descriptivos", ["Puntaje"], ["mediana"])
 
     datos = pantalla.cliente.get("/cuenta/datos").json()
-    (conjunto,) = datos["conjuntos"]
-    assert len(conjunto["filas"]) == 24
+    # La rejilla, que caduca, y la copia de los datos del análisis guardado, que no (E-28).
+    caducidades = sorted(conjunto["expiraEn"] is None for conjunto in datos["conjuntos"])
+    assert caducidades == [False, True]
+    assert all(len(conjunto["filas"]) == 24 for conjunto in datos["conjuntos"])
     analisis = {a["nombre"]: a for a in datos["analisis"]}
     assert set(analisis) == {"Guardado", None}
     assert analisis["Guardado"]["expiraEn"] is None

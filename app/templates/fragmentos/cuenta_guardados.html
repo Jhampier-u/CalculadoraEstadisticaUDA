@@ -29,7 +29,7 @@
         <h3 class="panel__titulo" id="cuenta-confirmar-titulo">{{ t('cuenta_eliminar_analisis_titulo') }}</h3>
         <p class="panel__texto">{{ t('cuenta_eliminar_analisis_confirmar', nombre=guardado.name, variables=guardado.variables, fecha=guardado.created_on) }}</p>
         {% if guardado.last_of_dataset %}
-        <p class="panel__texto">{{ t('cuenta_eliminar_analisis_conjunto', horas=horas_caducidad) }}</p>
+        <p class="panel__texto">{{ t('cuenta_eliminar_analisis_conjunto') }}</p>
         {% endif %}
         <form class="panel__acciones" hx-post="/fragmentos/cuenta/eliminar-analisis" hx-target="#cuenta-guardados" hx-swap="outerHTML">
           <input type="hidden" name="analisis" value="{{ guardado.id }}">

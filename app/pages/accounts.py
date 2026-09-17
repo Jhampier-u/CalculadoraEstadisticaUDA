@@ -355,7 +355,16 @@ def _recipe(written: str) -> Recipe | None:
 
 @router.post("/fragmentos/cuenta/guardar", response_class=HTMLResponse)
 async def keep(request: Request, form: Annotated[SaveForm, Form()]) -> Response:
-    """Guarda un análisis del lienzo con un nombre, y con él su conjunto (RF-SES-05, CU-11)."""
+    """Guarda un análisis del lienzo con un nombre, y con él una copia de sus datos (CU-11).
+
+    CU-11 pide almacenar el conjunto de datos y restaurarlo «tal como se guardaron». El de la
+    rejilla se sigue editando, vaciando y sustituyendo, así que se conserva una copia de los datos
+    con los que se calculó, que la rejilla no toca (E-28). Si esos datos ya han cambiado, porque
+    el lienzo aún no ha recalculado la tarjeta, ya no existen: se dice y no se guarda.
+
+    Primero la copia, que caduca; después el análisis, sobre ella; y por último la copia pierde
+    la caducidad. Un guardado interrumpido no deja nada para siempre, y repetirlo lo completa.
+    """
     owner = account_owner(request)
     name = form.name.strip()
     recipe = _recipe(form.recipe)
@@ -366,10 +375,27 @@ async def keep(request: Request, form: Annotated[SaveForm, Form()]) -> Response:
     try:
         database = await database_of(request)
         analyses = AnalysisRepository(database)
-        saved = await analyses.keep(recipe.analysis_id, owner, name=name)
+        datasets = DatasetRepository(database)
+        moment = now()
+        analysis = await analyses.metadata(recipe.analysis_id, owner, now=moment)
+        if analysis is None:
+            return _message(request, t("cuenta_analisis_no_encontrado"), status=404)
+        copy = await datasets.save_copy(
+            analysis.dataset_id,
+            owner,
+            modified_at=analysis.dataset_modified_at,
+            name=name,
+            now=moment,
+            expires_at=expiry(moment, settings_of(request)),
+        )
+        if copy is None:
+            return _message(request, t("cuenta_guardar_datos_cambiados"), status=409)
+        saved = await analyses.keep(
+            recipe.analysis_id, owner, name=name, dataset_id=copy, now=moment
+        )
         if saved is None:
             return _message(request, t("cuenta_analisis_no_encontrado"), status=404)
-        await DatasetRepository(database).keep(str(saved.dataset_id), owner, name=name)
+        await datasets.keep_saved(copy, owner)
     except ConnectionFailure as error:
         _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
         return _message(request, t("cuenta_sin_base_de_datos"), status=503)
@@ -448,34 +474,43 @@ async def open_on_screen(request: Request, form: Annotated[OpenForm, Form()]) ->
     """Lleva un análisis guardado de «Mi cuenta» a la pantalla de trabajo (RF-SES-05, RF-SES-07).
 
     «Mi cuenta» no tiene lienzo, así que abrir o recalcular no puede pintar tarjetas en ella: sus
-    botones apuntaban a un lienzo que la página no tiene (E-28). Esto deja abierto en la rejilla
-    el conjunto del análisis (CU-11, paso 4) y lleva a la pantalla, cuyo lienzo lo carga con las
-    mismas rutas que lo recuperan (:func:`open_saved`) y lo recalculan
-    (:func:`recalculate_saved`). Sin conjunto no se ofrece el recálculo: se abre la instantánea,
-    que lo explica (CU-11 E1).
+    botones apuntaban a un lienzo que la página no tiene (E-28). Esto abre en la rejilla los
+    datos del análisis tal como se guardaron (CU-11, paso 4), en un conjunto de trabajo nuevo que
+    se edita sin tocar lo guardado, y lleva a la pantalla, cuyo lienzo lo carga con las mismas
+    rutas que lo recuperan (:func:`open_saved`) y lo recalculan (:func:`recalculate_saved`). Sin
+    datos no se ofrece el recálculo: se abre la instantánea, que lo explica (CU-11 E1).
     """
     owner = account_owner(request)
     if owner is None:
         return _page_message(request, t("cuenta_sin_sesion"), status=403)
     try:
         database = await database_of(request)
-        stored = await AnalysisRepository(database).get(form.analysis, owner, now=now())
+        moment = now()
+        stored = await AnalysisRepository(database).get(form.analysis, owner, now=moment)
         if stored is None:
             return _page_message(request, t("cuenta_analisis_no_encontrado"), status=404)
-        dataset_id = str(stored.document.dataset_id)
-        with_dataset = await DatasetRepository(database).touch(dataset_id, owner, now=now())
+        opened = await DatasetRepository(database).open_saved(
+            stored.document.dataset_id,
+            owner,
+            now=moment,
+            expires_at=expiry(moment, settings_of(request)),
+        )
     except ConnectionFailure as error:
         _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
         return _page_message(request, t("cuenta_sin_base_de_datos"), status=503)
     query = {"analisis": form.analysis}
-    if form.recalculate == "true" and with_dataset:
+    if form.recalculate == "true" and opened is not None:
         query["recalcular"] = "true"
     return RedirectResponse(f"/?{urlencode(query)}", status_code=303)
 
 
 @router.post("/fragmentos/cuenta/abrir", response_class=HTMLResponse)
 async def open_saved(request: Request, form: Annotated[AnalysisForm, Form()]) -> Response:
-    """Recupera un análisis guardado tal como se guardó (RF-SES-06, CU-11 pasos 3 a 5)."""
+    """Recupera un análisis guardado tal como se guardó (RF-SES-06, CU-11 pasos 3 a 5).
+
+    Sus datos ya los ha abierto en la rejilla :func:`open_on_screen`; aquí solo se mira si la copia
+    guardada sigue existiendo, para decirlo si no (CU-11 E1).
+    """
     owner = account_owner(request)
     if owner is None:
         return _message(request, t("cuenta_sin_sesion"), status=403)
@@ -486,10 +521,8 @@ async def open_saved(request: Request, form: Annotated[AnalysisForm, Form()]) ->
             return _message(request, t("cuenta_analisis_no_encontrado"), status=404)
         analysis = stored_analysis(stored.snapshot, created_at=stored.document.created_at)
         labels = {key: entry.name for key, entry in stored_editorial(await load_catalog(database)).items()}  # fmt: skip
-        dataset = await DatasetRepository(database).get(analysis.dataset_id, owner, now=now())
-        if dataset is not None:
-            # El conjunto vuelve a ser el abierto en la rejilla (CU-11 paso 4).
-            await DatasetRepository(database).touch(analysis.dataset_id, owner, now=now())
+        saved_data = str(stored.document.dataset_id)
+        dataset = await DatasetRepository(database).get(saved_data, owner, now=now())
     except ConnectionFailure as error:
         _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
         return _message(request, t("cuenta_sin_base_de_datos"), status=503)
@@ -566,8 +599,8 @@ async def remove_saved(request: Request, form: Annotated[RemoveForm, Form()]) ->
     """Borra un análisis guardado, con confirmación explícita (RF-SES-05, RNF-USA-03).
 
     Sin ella, la lista vuelve con el panel que dice qué se pierde, como en la rejilla (E-28).
-    Si era el último guardado de su conjunto, el conjunto vuelve a caducar a las 24 horas: una
-    cuenta solo conserva lo que guarda (decisión 16 del E-28), y el panel también lo dice.
+    Si era el último guardado con sus datos, la copia de los datos se borra con él: una cuenta
+    solo conserva lo que guarda (decisión 16 del E-28), y el panel también lo dice.
     """
     owner = account_owner(request)
     if owner is None:
@@ -578,10 +611,7 @@ async def remove_saved(request: Request, form: Annotated[RemoveForm, Form()]) ->
         database = await database_of(request)
         removed = await AnalysisRepository(database).remove(form.analysis, owner)
         if removed is not None:
-            moment = now()
-            await DatasetRepository(database).release(
-                removed.dataset_id, owner, expires_at=expiry(moment, settings_of(request))
-            )
+            await DatasetRepository(database).discard_saved(removed.dataset_id, owner)
         guardados = await _saved(request, owner)
     except ConnectionFailure as error:
         _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
@@ -601,14 +631,7 @@ async def _confirm_removal(request: Request, owner: str, analysis: str) -> Respo
         return _message(request, t("cuenta_sin_base_de_datos"), status=503)
     if all(guardado.id != analysis for guardado in guardados):
         return _message(request, t("cuenta_analisis_no_encontrado"), status=404)
-    return _saved_list(
-        request,
-        {
-            "guardados": guardados,
-            "confirmar": analysis,
-            "horas_caducidad": settings_of(request).session_hours,
-        },
-    )
+    return _saved_list(request, {"guardados": guardados, "confirmar": analysis})
 
 
 # ─────────────────────────────── borrar la cuenta ───────────────────────────────

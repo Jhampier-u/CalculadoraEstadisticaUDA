@@ -11,10 +11,10 @@ responde:
   las celdas vacías y, en las incompatibles, lo que se escribió, señalado en «incidencias»
   (RF-DAT-07) para que la rejilla lo muestre.
 - **Caducidad** (RF-SES-02, decisión 16 del E-28): 24 horas, o las de
-  ``CE_HORAS_CADUCIDAD_SESION``, desde la última modificación de un conjunto, sea de una sesión
-  anónima o de una cuenta. Una cuenta conserva lo que guarda: el conjunto que respalda un
-  análisis guardado no caduca, y eso lo decide el repositorio al escribir
-  (:class:`app.repositories.datasets.DatasetRepository`).
+  ``CE_HORAS_CADUCIDAD_SESION``, desde la última modificación de un conjunto de trabajo, sea de
+  una sesión anónima o de una cuenta. Una cuenta conserva lo que guarda: guardar un análisis
+  conserva una copia de sus datos, que no caduca ni se edita
+  (:class:`app.repositories.datasets.DatasetRepository`, CU-11).
 """
 
 from __future__ import annotations
