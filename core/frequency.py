@@ -45,6 +45,7 @@ from fractions import Fraction
 from core.catalog import MeasureInfo, measure_info
 from core.explain import (
     NO_VALID_DATA,
+    enumerate_terms,
     enumerate_texts,
     format_number,
     not_computable,
@@ -274,6 +275,29 @@ def _by_value(variable: Variable, values: Sequence[Scalar]) -> list[FrequencyCla
     ]
 
 
+def _by_value_substitution(variable: Variable, classes: Sequence[FrequencyClass], n: int) -> str:
+    """La sustitución de una tabla por valores: fᵢ, hᵢ, Fᵢ y Hᵢ de cada clase (RF-EXP-02).
+
+    Con cada división a la vista, para reproducir las relativas a mano. Con más de 20 clases se
+    enumeran las tres primeras y la última, y se dice (RF-EXP-03).
+    """
+
+    def term(item: FrequencyClass) -> str:
+        return (
+            f"{item.label} (f = {item.absolute}, h = {item.absolute}/{n} = "
+            f"{format_number(item.relative)}, F = {item.cumulative_absolute}, "
+            f"H = {item.cumulative_absolute}/{n} = {format_number(item.cumulative_relative)})"
+        )
+
+    listing, abbreviated = enumerate_terms(classes, term, "; ")
+    return with_abbreviation_note(
+        f"{len(classes)} clases sobre n = {n} observaciones válidas de «{variable.name}»: "
+        f"{listing}.",
+        abbreviated,
+        len(classes),
+    )
+
+
 def _by_interval(values: Sequence[float], layout: _Layout) -> list[FrequencyClass]:
     """Reparte los valores en clases [Lᵢ, Uᵢ), con la última cerrada (RF-FRE-05).
 
@@ -380,10 +404,7 @@ def frequency_table(
             definition=info.definition,
             formula_latex=_BY_VALUE_FORMULA,
             convention=f"Una clase por valor distinto, presentadas en {order}.",
-            substitution=(
-                f"{len(classes)} valores distintos sobre {n} observaciones válidas de "
-                f"«{variable.name}»."
-            ),
+            substitution=_by_value_substitution(variable, classes, n),
             reference=info.reference,
         )
         table = FrequencyTable(
@@ -589,12 +610,15 @@ def _layout(
             f"Límite inferior L₁ = ⌊{format_number(lowest)} / {shown_width}⌋ × {shown_width} = "
             f"{format_number(_to_float(lower, 'El límite inferior de la primera clase'))}."
         )
-    # Con amplitud o límite manuales las clases calculadas pueden no cubrir el
-    # máximo; se amplían hasta que lo cubran, para no perder observaciones.
+    # Las clases de la regla, o las fijadas a mano, pueden no llegar al máximo: L₁ se redondea a la
+    # baja y la amplitud, o la fija el usuario. Se amplían hasta cubrirlo, para no perder
+    # observaciones (Anexo A.4, decisión 6 del E-28), y la sustitución lo dice.
     needed = math.ceil((_as_written(highest) - lower) / width)
     if needed > MAX_CLASSES:
         raise _too_many_classes(needed, "estos ajustes necesitarían")
     total_classes = max(effective_count, needed, 1)
+    if total_classes > effective_count:
+        steps.append(_expansion_step(effective_count, width, lower, highest, total_classes))
 
     return _Layout(
         class_count=total_classes,
@@ -602,6 +626,33 @@ def _layout(
         lower_bound=lower,
         steps=tuple(steps),
         warnings=warnings,
+    )
+
+
+def _expansion_step(
+    count: int, width: Fraction, lower: Fraction, highest: float, total: int
+) -> str:
+    """Por qué la tabla tiene más clases que las de la regla o las fijadas a mano (Anexo A.4).
+
+    ``count`` clases de amplitud ``width`` desde ``lower`` no llegan a ``highest``, el máximo
+    observado: se añaden hasta ``total``, ⌈(xmáx − L₁) / i⌉, las que lo cubren.
+    """
+    shown_width = format_number(_to_float(width, "La amplitud de clase"))
+    shown_lower = format_number(_to_float(lower, "El límite inferior de la primera clase"))
+    reach = format_number(_to_float(lower + count * width, "El límite de la última clase"))
+    maximum = format_number(highest)
+    widened = (
+        f"a k = ⌈({maximum} − {shown_lower}) / {shown_width}⌉ = {total} clases, para que ninguna "
+        "observación quede fuera (Anexo A.4)."
+    )
+    if count == 1:
+        return (
+            f"La única clase, de amplitud {shown_width} desde L₁ = {shown_lower}, llega hasta "
+            f"{reach} y deja fuera el máximo, {maximum}: se amplía {widened}"
+        )
+    return (
+        f"Las {count} clases de amplitud {shown_width} desde L₁ = {shown_lower} llegan hasta "
+        f"{reach} y dejan fuera el máximo, {maximum}: se amplían {widened}"
     )
 
 

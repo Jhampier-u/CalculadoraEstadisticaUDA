@@ -135,10 +135,10 @@ def enumerate_values(values: Sequence[float], separator: str = " + ") -> tuple[s
     return enumerate_terms(values, format_number, separator)
 
 
-def enumerate_terms(
-    values: Sequence[float], term: Callable[[float], str], separator: str = " + "
+def enumerate_terms[T](
+    values: Sequence[T], term: Callable[[T], str], separator: str = " + "
 ) -> tuple[str, bool]:
-    """Como :func:`enumerate_values`, pero cada valor se escribe con ``term``.
+    """Como :func:`enumerate_values`, pero cada elemento se escribe con ``term``.
 
     Solo se escriben los términos que se muestran: con 100 000 valores, cuatro.
     """

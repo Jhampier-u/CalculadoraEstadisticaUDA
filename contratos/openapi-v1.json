@@ -3024,7 +3024,7 @@
                                 "definicion": "Recuento de cuántas observaciones toma cada valor o caen en cada intervalo, acompañado de la proporción que representan y de los totales acumulados.",
                                 "formulaLatex": "f_i,\\quad h_i = f_i/n,\\quad F_i = \\sum_{j\\le i} f_j,\\quad H_i = F_i/n",
                                 "convenio": "Una clase por valor distinto, presentadas en frecuencia descendente, con desempate alfabético.",
-                                "sustitucion": "5 valores distintos sobre 24 observaciones válidas de «Facultad».",
+                                "sustitucion": "5 clases sobre n = 24 observaciones válidas de «Facultad»: Administración (f = 8, h = 8/24 = 0.333333, F = 8, H = 8/24 = 0.333333); Filosofía (f = 6, h = 6/24 = 0.25, F = 14, H = 14/24 = 0.583333); Ciencia y Tecnología (f = 5, h = 5/24 = 0.208333, F = 19, H = 19/24 = 0.791667); Medicina (f = 3, h = 3/24 = 0.125, F = 22, H = 22/24 = 0.916667); Diseño (f = 2, h = 2/24 = 0.083333, F = 24, H = 24/24 = 1).",
                                 "referencia": "Lind, cap. 2.",
                                 "alternativa": null,
                                 "ordenacion": null
@@ -3382,7 +3382,7 @@
                                 "definicion": "Recuento de cuántas observaciones toma cada valor o caen en cada intervalo, acompañado de la proporción que representan y de los totales acumulados.",
                                 "formulaLatex": "f_i,\\quad h_i = f_i/n,\\quad F_i = \\sum_{j\\le i} f_j,\\quad H_i = F_i/n",
                                 "convenio": "Una clase por valor distinto, presentadas en el orden de categorías declarado por el usuario (RF-FRE-06).",
-                                "sustitucion": "5 valores distintos sobre 12 observaciones válidas de «Satisfacción».",
+                                "sustitucion": "5 clases sobre n = 12 observaciones válidas de «Satisfacción»: Muy baja (f = 1, h = 1/12 = 0.083333, F = 1, H = 1/12 = 0.083333); Baja (f = 2, h = 2/12 = 0.166667, F = 3, H = 3/12 = 0.25); Media (f = 3, h = 3/12 = 0.25, F = 6, H = 6/12 = 0.5); Alta (f = 4, h = 4/12 = 0.333333, F = 10, H = 10/12 = 0.833333); Muy alta (f = 2, h = 2/12 = 0.166667, F = 12, H = 12/12 = 1).",
                                 "referencia": "Lind, cap. 2.",
                                 "alternativa": null,
                                 "ordenacion": null

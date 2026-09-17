@@ -348,6 +348,81 @@ def test_la_explicacion_muestra_como_se_eligieron_los_intervalos(puntaje: Variab
         assert fragmento in sustitucion, f"falta {fragmento!r} en: {sustitucion}"
 
 
+def test_la_sustitucion_de_una_tabla_por_valores_lleva_sus_recuentos(facultad: Variable) -> None:
+    """RF-EXP-02: «la sustitución numérica con los valores concretos del conjunto de datos».
+
+    Decir cuántos valores distintos hay no permite reproducir la tabla: hacen falta fᵢ, hᵢ, Fᵢ y
+    Hᵢ de cada uno, con la división que da cada relativa (Anexo A.4).
+    """
+    sustitucion = frequency_table(facultad, POR_DEFECTO).explanation.substitution
+    assert sustitucion.startswith("5 clases sobre n = 24 observaciones válidas de «Facultad»: ")
+    for fragmento in (
+        "Administración (f = 8, h = 8/24 = 0.333333, F = 8, H = 8/24 = 0.333333)",
+        "Filosofía (f = 6, h = 6/24 = 0.25, F = 14, H = 14/24 = 0.583333)",
+        "Diseño (f = 2, h = 2/24 = 0.083333, F = 24, H = 24/24 = 1)",
+    ):
+        assert fragmento in sustitucion, f"falta {fragmento!r} en: {sustitucion}"
+    assert "abreviada" not in sustitucion
+
+
+def test_la_sustitucion_de_una_ordinal_lleva_tambien_sus_categorias_sin_casos() -> None:
+    """RF-FRE-06: una categoría declarada que no aparece es una fila con cero, y se sustituye."""
+    nivel = Variable(
+        name="Nivel",
+        scale=Scale.ORDINAL,
+        values=("bajo", "alto", "alto"),
+        categories=("bajo", "medio", "alto"),
+    )
+    sustitucion = frequency_table(nivel, POR_DEFECTO).explanation.substitution
+    assert "medio (f = 0, h = 0/3 = 0, F = 1, H = 1/3 = 0.333333)" in sustitucion
+
+
+def test_con_mas_de_veinte_clases_la_sustitucion_se_abrevia_y_lo_dice() -> None:
+    """RF-EXP-03: con 25 valores distintos, los tres primeros, el último y la nota."""
+    variable = Variable(name="X", scale=Scale.NOMINAL, values=tuple(f"C{i:02d}" for i in range(25)))
+    sustitucion = frequency_table(variable, POR_DEFECTO).explanation.substitution
+    assert "C00 (f = 1, h = 1/25 = 0.04, F = 1, H = 1/25 = 0.04)" in sustitucion
+    assert "C24 (f = 1, h = 1/25 = 0.04, F = 25, H = 25/25 = 1)" in sustitucion
+    assert "C10" not in sustitucion
+    assert "enumeración abreviada: 25 valores en total" in sustitucion
+
+
+def test_si_las_clases_de_la_regla_no_cubren_el_maximo_se_dice_cuantas_son_y_por_que() -> None:
+    """Anexo A.4 y decisión 6 del E-28: se añaden clases hasta cubrir el máximo, y se explica.
+
+    Con 9, 12 y 19 (n = 3): 2² = 4 ≥ 3 ⇒ k = 2; i₀ = (19 − 9) / 2 = 5, u = 10⁰ / 2 = 0.5 e
+    i = ⌈5 / 0.5⌉ × 0.5 = 5; L₁ = ⌊9 / 5⌋ × 5 = 5. Dos clases de amplitud 5 desde 5 llegan hasta
+    15 y el 19 quedaría fuera: hacen falta ⌈(19 − 5) / 5⌉ = ⌈2.8⌉ = 3. La sustitución decía «k = 2».
+    """
+    tabla = frequency_table(Variable(name="X", scale=Scale.METRIC, values=(9.0, 12.0, 19.0)))
+    assert [c.label for c in tabla.classes] == ["[5, 10)", "[10, 15)", "[15, 20]"]
+    sustitucion = tabla.explanation.substitution
+    assert "Regla 2^k ≥ n: 2^2 = 4 ≥ 3 ⇒ k = 2." in sustitucion
+    assert sustitucion.endswith(
+        "Las 2 clases de amplitud 5 desde L₁ = 5 llegan hasta 15 y dejan fuera el máximo, 19: "
+        "se amplían a k = ⌈(19 − 5) / 5⌉ = 3 clases, para que ninguna observación quede fuera "
+        "(Anexo A.4)."
+    )
+
+
+def test_una_sola_clase_fijada_a_mano_que_no_cubre_el_maximo_tambien_se_explica(
+    puntaje: Variable,
+) -> None:
+    """Con una clase de amplitud 10 desde 30, hacen falta ⌈(95 − 30) / 10⌉ = ⌈6.5⌉ = 7."""
+    tabla = frequency_table(puntaje, POR_DEFECTO, class_count=1, width=10, lower_bound=30)
+    assert tabla.n_classes == 7
+    assert tabla.explanation.substitution.endswith(
+        "La única clase, de amplitud 10 desde L₁ = 30, llega hasta 40 y deja fuera el máximo, 95: "
+        "se amplía a k = ⌈(95 − 30) / 10⌉ = 7 clases, para que ninguna observación quede fuera "
+        "(Anexo A.4)."
+    )
+
+
+def test_sin_ampliar_las_clases_la_sustitucion_no_habla_de_ampliarlas(puntaje: Variable) -> None:
+    """Tabla 38: 5 clases de amplitud 15 desde 30 llegan a 105 y cubren el 95."""
+    assert "amplían" not in frequency_table(puntaje, POR_DEFECTO).explanation.substitution
+
+
 def test_la_explicacion_declara_el_criterio_de_cierre_de_los_intervalos(
     puntaje: Variable,
 ) -> None:
