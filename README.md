@@ -458,6 +458,12 @@ Y lo que no se ve:
 - El enlace de acceso solo abre la sesión en el navegador que lo pidió. Abierto en otro, ni entra
   ni se gasta: quien mande su propio enlace a otra persona no la mete en su cuenta ni se lleva el
   trabajo que tenga abierto. Al entrar, el testigo de sesión se renueva.
+- El testigo del enlace no viaja en la dirección (ASVS 4.0.3 V8.3.1): va en el fragmento
+  (`/cuenta/verificar#testigo=…`), que el navegador no envía al servidor, y la página lo lee, lo borra
+  de la dirección y lo envía en el cuerpo de un `POST` (`app/static/js/enlace.js`).
+- Un error que la pantalla no puede pintar donde se produjo —el proxy que responde 502 o 504, una red
+  que se cae— se dice en un aviso fijo al pie de la página, con la causa y qué hacer
+  (`app/static/js/avisos.js`, RF-IUS-07); la rejilla tiene el suyo.
 - Las cookies de sesión son `Secure` en todos los entornos, también en desarrollo.
 - Salir cierra la sesión en el servidor, no solo en el navegador: cada usuario tiene una
   generación de sesión firmada en su cookie, que sube al salir, y una copia de la cookie deja de

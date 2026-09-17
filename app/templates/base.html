@@ -13,9 +13,15 @@
   <script src="/static/js/graficos.js" defer></script>
   <script src="/static/js/portapapeles.js" defer></script>
   <script src="/static/js/cuenta.js" defer></script>
+  <script src="/static/js/avisos.js" defer></script>
   {% block guiones %}{% endblock %}
 </head>
 <body>
 {% block cuerpo %}{% endblock %}
+{# Los errores de fuera de la rejilla, con su causa y qué hacer (RF-IUS-07, E-28): lo pinta avisos.js. #}
+<div class="aviso-pantalla" id="aviso-pantalla" role="alert" hidden data-mensaje-sin-conexion="{{ t('pantalla_sin_conexion') }}"{% for estado in estados_de_error %} data-mensaje-{{ estado }}="{{ t('pantalla_error_' ~ estado) }}"{% endfor %} data-mensaje-error="{{ t('pantalla_error_desconocido', estado='{estado}') }}">
+  <p class="aviso-pantalla__texto" data-texto-aviso></p>
+  <button class="boton" type="button" data-cerrar-aviso>{{ t('pantalla_aviso_cerrar') }}</button>
+</div>
 </body>
 </html>

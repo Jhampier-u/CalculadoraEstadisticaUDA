@@ -14,9 +14,9 @@ server_tokens off;
 # Registros sin datos del usuario (RNF-FIA-04, RNF-PRI-01, E-27).
 #
 # El formato de serie de la imagen empieza por la dirección del cliente y sigue con la línea
-# entera de la petición. La dirección identifica a una persona, y la línea lleva el enlace de
-# un solo uso de /cuenta/verificar en la consulta y los nombres que el usuario da a sus
-# variables en la ruta. Aquí se anota lo que hace falta para operar el servicio —cuándo,
+# entera de la petición. La dirección identifica a una persona, y la línea lleva los nombres que
+# el usuario da a sus variables en la ruta (hasta el E-28, también el enlace de un solo uso de
+# /cuenta/verificar, que desde entonces va en el fragmento y el navegador no lo envía). Aquí se anota lo que hace falta para operar el servicio —cuándo,
 # qué código, cuánto tardó— y el identificador de correlación, que es el mismo que anota la
 # aplicación: con él se encuentra en su registro la plantilla de la ruta, que no lleva datos.
 log_format calculadora escape=json
