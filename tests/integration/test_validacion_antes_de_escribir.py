@@ -195,6 +195,96 @@ async def test_conservar_una_copia_que_su_modelo_no_admite_no_la_hace_permanente
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("nombre", ["", "   "])
+async def test_un_conjunto_no_se_guarda_con_un_nombre_en_blanco(base: Db, nombre: str) -> None:
+    """RF-SES-05 (WP-B): guardar los datos con nombre escribe el nombre y quita la caducidad. En blanco,
+    la copia no se hace permanente ni se escribe el nombre, y la lista de «Mi cuenta» sigue leyéndose."""
+    repositorio = DatasetRepository(base, block_bytes=300)
+    conjunto = await _con_bloques(repositorio, CUENTA)
+    ahora = _ahora()
+
+    with pytest.raises(ValueError):
+        await repositorio.save_named(
+            conjunto,
+            CUENTA,
+            generation=None,
+            name=nombre,
+            now=ahora,
+            expires_at=ahora + timedelta(hours=24),
+        )
+
+    assert None not in {documento["expiraEn"] for documento in await _todo(base, DATASETS)}
+    assert await repositorio.saved_datasets(CUENTA, now=_ahora()) == []
+
+
+@pytest.mark.asyncio
+async def test_guardar_con_nombre_una_copia_con_un_bloque_danado_no_la_hace_permanente(
+    base: Db,
+) -> None:
+    """RF-SES-05 (WP-B): como al conservar la copia de un análisis guardado, un bloque que su modelo no
+    admite no deja de caducar."""
+    repositorio = DatasetRepository(base, block_bytes=300)
+    conjunto = await _con_bloques(repositorio, CUENTA)
+    leido = await repositorio.get(str(conjunto), CUENTA, now=_ahora())
+    assert leido is not None
+    ahora = _ahora()
+    copia = await repositorio.save_copy(
+        conjunto,
+        CUENTA,
+        modified_at=leido.document.modified_at,
+        name="Copia",
+        now=ahora,
+        expires_at=ahora + timedelta(hours=24),
+    )
+    assert copia is not None
+    await base[DATASETS].update_one(
+        {"tipo": "bloque", "conjuntoId": copia}, {"$set": {"desde": -1}}
+    )
+    antes = await _todo(base, DATASETS)
+
+    with pytest.raises(ValueError):
+        await repositorio.save_named(
+            conjunto,
+            CUENTA,
+            generation=None,
+            name="Guardado",
+            now=_ahora(),
+            expires_at=_ahora() + timedelta(hours=24),
+        )
+
+    assert await _todo(base, DATASETS) == antes
+
+
+@pytest.mark.asyncio
+async def test_eliminar_un_conjunto_guardado_que_su_modelo_no_admite_no_lo_retira_a_medias(
+    base: Db,
+) -> None:
+    """WP-B: si lo usa un análisis guardado, eliminarlo le quita la marca de guardado y conserva sus
+    datos. Esa escritura también valida el documento que dejaría: uno dañado no se modifica."""
+    repositorio = DatasetRepository(base, block_bytes=300)
+    conjunto = await _con_bloques(repositorio, CUENTA)
+    ahora = _ahora()
+    guardado = await repositorio.save_named(
+        conjunto,
+        CUENTA,
+        generation=None,
+        name="Guardado",
+        now=ahora,
+        expires_at=ahora + timedelta(hours=24),
+    )
+    assert guardado is not None
+    await AnalysisRepository(base).save(ANALISIS, _analisis(guardado.id, CUENTA), INSTANTANEA)
+    await base[ANALYSES].update_one({"tipo": "analisis"}, {"$set": {"nombre": "Guardado"}})
+    await base[DATASETS].update_one({"_id": guardado.id}, {"$set": {"nFilas": -1}})
+    antes = await _todo(base, DATASETS)
+
+    with pytest.raises(ValueError):
+        await repositorio.forget_named(str(guardado.id), CUENTA)
+
+    assert await _todo(base, DATASETS) == antes
+
+
+@pytest.mark.asyncio
 async def test_cambiar_las_columnas_no_prorroga_un_bloque_que_su_modelo_no_admite(base: Db) -> None:
     """RF-SES-02: cambiar las columnas prorroga la caducidad de los metadatos y de los bloques."""
     repositorio = DatasetRepository(base, block_bytes=300)

@@ -1,5 +1,6 @@
-{# Segunda de las tres acciones de RF-SES-08: se pide confirmación, sin preguntar por qué. #}
+{# Segunda de las tres acciones de RF-SES-08: se pide confirmación, sin preguntar por qué. Borrarlo todo puede tardar: mientras tanto, su indicador de progreso ocupa el lugar del aviso (RF-IUS-05, WP-B). #}
 <div class="cuenta__borrar" id="cuenta-borrar">
-  <p class="tarjeta__retirada">{{ t('cuenta_borrar_confirmar') }}</p>
-  <button class="boton boton--destructivo" type="button" hx-post="/fragmentos/cuenta/borrar" hx-vals='{"confirmado": "true"}' hx-target="#cuenta-borrar" hx-swap="outerHTML">{{ t('cuenta_borrar_ahora') }}</button>
+  <p class="tarjeta__retirada cuenta__pregunta">{{ t('cuenta_borrar_confirmar') }}</p>
+  <p class="progreso cuenta__progreso" id="cuenta-borrar-progreso"><span class="progreso__barra"></span>{{ t('cuenta_eliminando') }}</p>
+  <button class="boton boton--destructivo" type="button" hx-post="/fragmentos/cuenta/borrar" hx-vals='{"confirmado": "true"}' hx-target="#cuenta-borrar" hx-swap="outerHTML" hx-indicator="#cuenta-borrar-progreso">{{ t('cuenta_borrar_ahora') }}</button>
 </div>

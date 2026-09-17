@@ -11,7 +11,8 @@ la aplicación cumplía por dentro pero no enseñaba:
   portabilidad no: ``/cuenta/datos`` entrega en un JSON todo lo que el sistema guarda de
   quien lo pide, con sus filas tal como las escribió y sus análisis tal como se calcularon.
   Todo lo que se conserva en ese momento: cada conjunto y cada análisis, guardados con nombre o
-  no, que también se conservan hasta que caducan (decisión 16 del E-28).
+  no, que también se conservan hasta que caducan (decisión 16 del E-28). Desde WP-B, cada conjunto
+  dice además cuándo se guardó con nombre propio, si lo está (``guardadoEn``, RF-SES-05).
 
 La descarga **no admite decir de quién son los datos**: son los de quien pide, y de nadie
 más. El propietario sale de la cookie, igual que en el resto de la aplicación.
@@ -69,6 +70,7 @@ def _dataset(stored: StoredDataset) -> dict[str, Any]:
         "creadoEn": _moment(document.created_at),
         "modificadoEn": _moment(document.modified_at),
         "expiraEn": _moment(document.expires_at),
+        "guardadoEn": _moment(document.saved_at),
         "columnas": [
             {"nombre": columna.name, "escala": str(columna.scale)} for columna in document.columns
         ],

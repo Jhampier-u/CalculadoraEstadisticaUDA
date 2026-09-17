@@ -110,13 +110,17 @@
   {% endif %}
   {% endfor %}
   {% if con_cuenta and tarjeta.recipe.analysis_id %}
-  {# Guardar esta tarjeta en la cuenta, con un nombre (E-25, RF-SES-05, CU-11). #}
-  <form class="tarjeta__guardar" hx-post="/fragmentos/cuenta/guardar" hx-include="#tarjeta-{{ n }}-receta" hx-target="#lienzo-estado" hx-swap="innerHTML">
+  {# Guardar esta tarjeta en la cuenta, con un nombre (E-25, RF-SES-05, CU-11), con su indicador de progreso (RF-IUS-05, WP-B). #}
+  <form class="tarjeta__guardar" hx-post="/fragmentos/cuenta/guardar" hx-include="#tarjeta-{{ n }}-receta" hx-target="#lienzo-estado" hx-swap="innerHTML" hx-indicator="#tarjeta-{{ n }}-guardar-progreso">
     <div class="campo">
       <label class="campo__etiqueta" for="tarjeta-{{ n }}-nombre">{{ t('cuenta_guardar_nombre') }}</label>
       <input class="campo__control" id="tarjeta-{{ n }}-nombre" name="nombre" value="{{ tarjeta.title }}" maxlength="120" autocomplete="off">
     </div>
-    <button class="boton" type="submit">{{ t('cuenta_guardar') }}</button>
+    <button class="boton" type="submit">
+      <svg class="icono" aria-hidden="true" focusable="false"><use href="/static/img/iconos.svg#guardar"></use></svg>
+      {{ t('cuenta_guardar') }}
+    </button>
+    <p class="progreso progreso--control" id="tarjeta-{{ n }}-guardar-progreso"><span class="progreso__barra"></span>{{ t('cuenta_guardando') }}</p>
   </form>
   {% endif %}
   {% for bloque in tarjeta.blocks %}

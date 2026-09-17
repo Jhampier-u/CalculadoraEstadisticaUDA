@@ -1,4 +1,4 @@
-{# Los análisis guardados de la cuenta (RF-SES-05). Solo los ve su dueño (RF-SES-10). Abrir y recalcular llevan a la pantalla de trabajo, que es donde está el lienzo, y eliminar pide confirmación y dice qué se pierde (E-28, RNF-USA-03). #}
+{# Los análisis guardados de la cuenta (RF-SES-05). Solo los ve su dueño (RF-SES-10). Abrir y recalcular llevan a la pantalla de trabajo, que es donde está el lienzo, y eliminar pide confirmación y dice qué se pierde (E-28, RNF-USA-03), con su indicador de progreso (RF-IUS-05, WP-B). #}
 <div class="cuenta__guardados" id="cuenta-guardados">
   {% if mensaje is defined and mensaje %}
   <p class="cuenta__mensaje" role="status">{{ mensaje }}</p>
@@ -22,16 +22,20 @@
           <button class="boton" type="submit" name="recalcular" value="true">{{ t('cuenta_recalcular') }}</button>
           {% endif %}
         </form>
-        <button class="boton boton--discreto" type="button" hx-post="/fragmentos/cuenta/eliminar-analisis" hx-vals='{"analisis": "{{ guardado.id }}"}' hx-target="#cuenta-guardados" hx-swap="outerHTML">{{ t('cuenta_eliminar_analisis') }}</button>
+        <button class="boton boton--discreto" type="button" hx-post="/fragmentos/cuenta/eliminar-analisis" hx-vals='{"analisis": "{{ guardado.id }}"}' hx-target="#cuenta-guardados" hx-swap="outerHTML">
+          <svg class="icono" aria-hidden="true" focusable="false"><use href="/static/img/iconos.svg#borrar"></use></svg>
+          {{ t('cuenta_eliminar_analisis') }}
+        </button>
       </div>
       {% if confirmar is defined and confirmar == guardado.id %}
       <section class="panel cuenta__confirmar" aria-labelledby="cuenta-confirmar-titulo">
         <h3 class="panel__titulo" id="cuenta-confirmar-titulo">{{ t('cuenta_eliminar_analisis_titulo') }}</h3>
-        <p class="panel__texto">{{ t('cuenta_eliminar_analisis_confirmar', nombre=guardado.name, variables=guardado.variables, fecha=guardado.created_on) }}</p>
+        <p class="panel__texto cuenta__pregunta">{{ t('cuenta_eliminar_analisis_confirmar', nombre=guardado.name, variables=guardado.variables, fecha=guardado.created_on) }}</p>
+        <p class="progreso cuenta__progreso cuenta__progreso--aviso" id="cuenta-confirmar-progreso"><span class="progreso__barra"></span>{{ t('cuenta_eliminando') }}</p>
         {% if guardado.last_of_dataset %}
         <p class="panel__texto">{{ t('cuenta_eliminar_analisis_conjunto') }}</p>
         {% endif %}
-        <form class="panel__acciones" hx-post="/fragmentos/cuenta/eliminar-analisis" hx-target="#cuenta-guardados" hx-swap="outerHTML">
+        <form class="panel__acciones" hx-post="/fragmentos/cuenta/eliminar-analisis" hx-target="#cuenta-guardados" hx-swap="outerHTML" hx-indicator="#cuenta-confirmar-progreso">
           <input type="hidden" name="analisis" value="{{ guardado.id }}">
           <input type="hidden" name="confirmado" value="true">
           <button class="boton boton--peligro" type="submit">{{ t('cuenta_eliminar_analisis_si') }}</button>

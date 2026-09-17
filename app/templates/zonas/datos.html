@@ -45,6 +45,9 @@
   <p class="rejilla__mensaje" id="rejilla-mensaje" role="status"></p>
   <div class="rejilla__panel" id="rejilla-panel"></div>
   {% include "fragmentos/rejilla.html" %}
+  {% if cuenta %}
+  {% include "fragmentos/datos_guardar.html" %}
+  {% endif %}
   {% else %}
   <div class="vacio">
     <p class="vacio__titulo">{{ t('rejilla_sin_base_de_datos') }}</p>

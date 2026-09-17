@@ -3273,6 +3273,112 @@ select.campo__control {
   gap: var(--espacio-2) var(--espacio-3);
 }
 
+/* ──────────── conjuntos de datos guardados e indicadores de la cuenta (RF-SES-05, RF-IUS-05) ──────────── */
+
+/* «Guardar datos» (WP-B), al pie de la zona B y solo con cuenta, como «Guardar este análisis» al pie de
+   su tarjeta: un nombre y un botón. Sin conjunto en la rejilla no hay nada que guardar, así que no se
+   ofrece; aparece en cuanto la rejilla tiene el suyo, que su estado dice sin recargar la página. */
+.datos__guardar {
+  display: grid;
+  margin-top: var(--espacio-4);
+  padding-top: var(--espacio-4);
+  border-top: 1px solid var(--color-borde);
+}
+
+.zona--datos:has(#rejilla-estado[data-conjunto=""]) .datos__guardar {
+  display: none;
+}
+
+.datos__guardar-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--espacio-2) var(--espacio-3);
+}
+
+.datos__guardar-fila .campo {
+  flex: 1 1 14rem;
+  max-width: 28rem;
+}
+
+/* Mientras guarda, el indicador de progreso ocupa el lugar de la ayuda, como el de «Importar archivo»:
+   sin reservarle sitio, que en un teléfono sería una línea vacía (RF-IUS-05). */
+.datos__guardar-ayuda,
+.datos__guardar-progreso {
+  grid-area: 2 / 1;
+  margin-top: var(--espacio-2);
+}
+
+.datos__guardar-ayuda {
+  max-width: var(--medida-lectura);
+}
+
+/* Tapa todo el texto, pero se lee en su primera línea, que es donde empieza a leerse lo que tapa. */
+.datos__guardar-progreso,
+.cuenta__progreso {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  justify-self: stretch;
+}
+
+.datos__guardar-progreso {
+  background: var(--color-superficie);
+}
+
+/* Región de estado: vacía no ocupa sitio, pero sigue en la página para que se anuncie. */
+.datos__guardar-estado:not(:empty) {
+  margin-top: var(--espacio-2);
+}
+
+/* Un indicador de progreso junto a un botón al pie de su fila, como el de «Guardar este análisis»: a
+   su altura, con el texto centrado como el del botón (RF-IUS-05). En un teléfono pasa a su propia
+   línea, que no necesita esa altura. */
+.progreso--control {
+  min-height: var(--alto-control);
+}
+
+@media (max-width: 39.99rem) {
+  .progreso--control {
+    min-height: 0;
+  }
+}
+
+/* «Mi cuenta»: mientras se abre un conjunto o se elimina algo, el indicador de progreso ocupa el lugar
+   de lo que describe la acción —el detalle del conjunto, la pregunta de la confirmación o el aviso de
+   borrar la cuenta—, sin reservarle sitio, y lo tapa con el fondo sobre el que está (RF-IUS-05). */
+.cuenta__guardado-datos:has(> .cuenta__progreso) > .cuenta__detalle,
+.cuenta__pregunta,
+.cuenta__progreso {
+  grid-area: 2 / 1;
+}
+
+.cuenta__progreso {
+  background: var(--color-fondo);
+}
+
+.cuenta__progreso--aviso {
+  background: var(--color-aviso-fondo);
+}
+
+/* Borrar la cuenta: el aviso, que su indicador tapa mientras se borra, y debajo el botón. */
+.cuenta__borrar {
+  display: grid;
+  gap: var(--espacio-3);
+}
+
+.cuenta__borrar > .cuenta__pregunta,
+.cuenta__borrar > .cuenta__progreso {
+  grid-area: 1 / 1;
+}
+
+.cuenta__borrar > .cuenta__progreso {
+  background: var(--color-superficie);
+}
+
+.cuenta__borrar > .boton {
+  justify-self: start;
+}
+
 /* ─────────────────────────────── adaptación al ancho (RF-IUS-06) ─────────────────────────────── */
 
 /* Hasta 40rem, lo que acompaña a los iconos de la cabecera se queda para los lectores de pantalla:

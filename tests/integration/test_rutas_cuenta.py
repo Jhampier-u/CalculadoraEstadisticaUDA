@@ -48,7 +48,7 @@ from app.repositories.collections import ANALYSES, DATASETS, USERS
 from app.resources import text
 from app.services.accounts import LINK_RESEND_SECONDS
 from app.sessions import ACCOUNT_COOKIE, LINK_COOKIE, SESSION_COOKIE
-from arbol_html import Nodo, analizar, por_id
+from arbol_html import Nodo, analizar, nombre_accesible, por_id
 from core import frequency as frecuencias
 from core.models import QuantileType
 from core.position import quantile_value
@@ -397,10 +397,15 @@ def _identificador(elemento: Nodo) -> str:
     return identificador
 
 
+def _elementos_de(lista: Nodo) -> list[Nodo]:
+    """Los elementos de una lista de «Mi cuenta»: la de análisis o, desde WP-B, la de conjuntos."""
+    return lista.buscar(lambda n: "cuenta__guardado" in str(n.get("class") or "").split())
+
+
 def _guardados(pantalla: Pantalla) -> dict[str, str]:
     """Los análisis que lista «Mi cuenta»: su nombre y su identificador."""
     pagina = analizar(pantalla.cliente.get("/cuenta").text)
-    elementos = pagina.buscar(lambda n: "cuenta__guardado" in str(n.get("class") or "").split())
+    elementos = _elementos_de(por_id(pagina, "cuenta-guardados"))
     return {
         elemento.buscar(lambda n: "cuenta__nombre" in str(n.get("class") or ""))[0].texto(): (
             _identificador(elemento)
@@ -587,9 +592,7 @@ def _pedir_eliminar(pantalla: Pantalla, nombre: str) -> Nodo:
     """Pulsa «Eliminar» en el análisis guardado de «Mi cuenta» que tiene ese nombre."""
     pagina = analizar(pantalla.cliente.get("/cuenta").text)
     (elemento,) = [
-        e
-        for e in pagina.buscar(lambda n: "cuenta__guardado" in str(n.get("class") or "").split())
-        if nombre in e.texto()
+        e for e in _elementos_de(por_id(pagina, "cuenta-guardados")) if nombre in e.texto()
     ]
     (boton,) = elemento.buscar(
         lambda n: (
@@ -694,7 +697,8 @@ def test_confirmar_la_eliminacion_de_un_analisis_ajeno_no_borra_nada(
 def test_criterio_de_cierre_borrar_la_cuenta_no_deja_rastro_en_tres_acciones(
     pantalla: Pantalla, buzon: Correo, mongo_uri: str, nombre_base: str
 ) -> None:
-    """RF-SES-08: tres acciones desde la pantalla principal, sin justificación."""
+    """RF-SES-08: tres acciones desde la pantalla principal, sin justificación. Desde WP-B, también con
+    un conjunto de datos guardado con su nombre (RF-SES-05)."""
     _entrar(pantalla, buzon)
     pantalla.cargar_ejemplo("anexo_b1")
     pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
@@ -703,6 +707,9 @@ def test_criterio_de_cierre_borrar_la_cuenta_no_deja_rastro_en_tres_acciones(
         data={"receta": pantalla.recetas()[0], "nombre": "Se va a ir"},
         headers=HX,
     )
+    assert _guardar_datos(pantalla, "También se va").status_code == 200
+    pantalla.editar_celda(1, 1, "99")
+    assert _guardar_datos(pantalla, "Y este").status_code == 200
 
     # 1. Abrir «Mi cuenta» desde la cabecera de la pantalla principal.
     (enlace,) = _cuenta(pantalla).buscar(lambda n: n.etiqueta == "a" and n.get("href") == "/cuenta")
@@ -853,9 +860,7 @@ def _abrir_desde_mi_cuenta(
     pagina = analizar(pantalla.cliente.get("/cuenta").text)
     assert _destinos_que_faltan(pagina) == []
     (elemento,) = [
-        e
-        for e in pagina.buscar(lambda n: "cuenta__guardado" in str(n.get("class") or "").split())
-        if nombre in e.texto()
+        e for e in _elementos_de(por_id(pagina, "cuenta-guardados")) if nombre in e.texto()
     ]
     (formulario,) = elemento.buscar(
         lambda n: n.etiqueta == "form" and n.get("action") == "/cuenta/abrir"
@@ -1097,6 +1102,392 @@ def test_sin_cuenta_no_se_guarda_nada(pantalla: Pantalla) -> None:
     )
     assert respuesta.status_code == 403
     assert _t("cuenta_guardar_sin_cuenta") in respuesta.text
+
+
+# ─────────── conjuntos de datos guardados con nombre propio (RF-SES-05, WP-B) ───────────
+#
+# RF-SES-05: «El usuario registrado deberá poder guardar conjuntos de datos y análisis con un nombre
+# propio, listarlos, recuperarlos y eliminarlos.» Hasta WP-B, un conjunto solo se guardaba como copia
+# de los datos de un análisis guardado (decisión 16 del E-28), con el nombre de este.
+
+GUARDAR_DATOS = "/fragmentos/cuenta/guardar-conjunto"
+
+
+def _formulario_guardar_datos(raiz: Nodo) -> Nodo:
+    (formulario,) = raiz.buscar(
+        lambda n: n.etiqueta == "form" and n.get("hx-post") == GUARDAR_DATOS
+    )
+    return formulario
+
+
+def _guardar_datos(pantalla: Pantalla, nombre: str) -> Any:
+    """Pulsa «Guardar datos» en la zona B con un nombre: el formulario envía también la versión que
+    muestra la rejilla (``hx-include``)."""
+    raiz = pantalla.recargar()
+    formulario = _formulario_guardar_datos(raiz)
+    assert formulario.get("hx-include") == "#rejilla-estado"
+    datos = {
+        **_campos_de(por_id(raiz, "rejilla-estado")),
+        **_campos_de(formulario),
+        "nombre": nombre,
+    }
+    return pantalla.cliente.post(GUARDAR_DATOS, data=datos, headers=HX)
+
+
+def _conjuntos(pantalla: Pantalla) -> dict[str, Nodo]:
+    """Los conjuntos de datos que lista «Mi cuenta», por su nombre."""
+    pagina = analizar(pantalla.cliente.get("/cuenta").text)
+    return {
+        elemento.buscar(lambda n: "cuenta__nombre" in str(n.get("class") or ""))[
+            0
+        ].texto(): elemento
+        for elemento in _elementos_de(por_id(pagina, "cuenta-conjuntos"))
+    }
+
+
+def _boton(nodo: Nodo, ruta: str) -> Nodo:
+    (boton,) = nodo.buscar(lambda n: n.etiqueta == "button" and n.get("hx-post") == ruta)
+    return boton
+
+
+def _pulsar(pantalla: Pantalla, boton: Nodo) -> Any:
+    """Lo que envía HTMX al pulsar un botón con ``hx-post`` y ``hx-vals``."""
+    return pantalla.cliente.post(
+        str(boton.get("hx-post")), data=json.loads(str(boton.get("hx-vals"))), headers=HX
+    )
+
+
+def _pedir_eliminar_conjunto(pantalla: Pantalla, nombre: str) -> Nodo:
+    """Pulsa «Eliminar» en el conjunto guardado de «Mi cuenta» que tiene ese nombre: el panel que pide
+    confirmarlo (RNF-USA-03)."""
+    boton = _boton(_conjuntos(pantalla)[nombre], "/fragmentos/cuenta/eliminar-conjunto")
+    assert (boton.get("hx-target"), boton.get("hx-swap")) == ("#cuenta-conjuntos", "outerHTML")
+    respuesta = _pulsar(pantalla, boton)
+    assert respuesta.status_code == 200, respuesta.text
+    return _panel_de(analizar(respuesta.text))
+
+
+def _panel_de(lista: Nodo) -> Nodo:
+    """El panel de confirmación que trae una lista de «Mi cuenta»."""
+    (panel,) = lista.buscar(lambda n: n.etiqueta == "section" and "panel" in str(n.get("class")))
+    return panel
+
+
+def _confirmar(pantalla: Pantalla, panel: Nodo) -> Any:
+    (formulario,) = panel.buscar(lambda n: n.etiqueta == "form")
+    assert _campos_de(formulario)["confirmado"] == "true"
+    return pantalla.cliente.post(
+        str(formulario.get("hx-post")), data=_campos_de(formulario), headers=HX
+    )
+
+
+def _cita(nombre: str) -> str:
+    return _t("cuenta_cita", nombre=nombre)
+
+
+def test_con_cuenta_la_zona_de_datos_ofrece_guardar_los_datos_con_un_nombre(
+    pantalla: Pantalla, buzon: Correo
+) -> None:
+    """RF-SES-05: «Guardar datos», en la zona B, solo con una cuenta: un nombre y un botón. Envía la
+    versión que muestra la rejilla, y dice lo que pasa en su propia región de estado."""
+    pantalla.cargar_ejemplo("anexo_b1")
+    assert pantalla.recargar().buscar(lambda n: n.get("hx-post") == GUARDAR_DATOS) == []
+
+    _entrar(pantalla, buzon)
+    raiz = pantalla.recargar()
+    formulario = _formulario_guardar_datos(por_id(raiz, "zona-datos"))
+    assert formulario.get("hx-include") == "#rejilla-estado"
+    (campo,) = formulario.buscar(lambda n: n.etiqueta == "input" and n.get("name") == "nombre")
+    assert nombre_accesible(raiz, campo) == _t("cuenta_guardar_conjunto_nombre")
+    assert campo.get("maxlength") == "120"
+    (boton,) = formulario.buscar(lambda n: n.etiqueta == "button")
+    assert (boton.get("type"), boton.texto()) == ("submit", _t("cuenta_guardar_conjunto"))
+    estado = por_id(raiz, str(formulario.get("hx-target")).removeprefix("#"))
+    assert (estado.get("role"), formulario.get("hx-swap")) == ("status", "innerHTML")
+    assert formulario.get("data-mensaje-pendientes") == _t("cuenta_guardar_conjunto_pendientes")
+
+
+def test_criterio_de_cierre_un_conjunto_de_datos_se_guarda_se_lista_se_abre_y_se_elimina(
+    pantalla: Pantalla, buzon: Correo, mongo_uri: str, nombre_base: str
+) -> None:
+    """RF-SES-05: con nombre propio, se lista, se recupera tal como se guardó y se elimina con
+    confirmación explícita (RNF-USA-03). Lo guardado es una copia: la rejilla la edita sin tocarla."""
+    _entrar(pantalla, buzon)
+    pantalla.cargar_ejemplo("anexo_b1")
+    rejilla = _conjunto_de_la_rejilla(pantalla)
+
+    guardado = _guardar_datos(pantalla, "Encuesta de septiembre")
+
+    assert guardado.status_code == 200, guardado.text
+    assert analizar(guardado.text).texto() == _t(
+        "cuenta_conjunto_guardado", nombre="Encuesta de septiembre"
+    )
+    conjuntos = _conjuntos(pantalla)
+    assert set(conjuntos) == {"Encuesta de septiembre"}
+    detalle = conjuntos["Encuesta de septiembre"].texto()
+    for parte in (_t("cuenta_conjunto_filas", n=24), _t("cuenta_conjunto_variables", n=2)):
+        assert parte in detalle, parte
+
+    # La rejilla se sigue editando, y lo guardado no cambia.
+    pantalla.editar_celda(1, 1, "99")
+    abrir = _boton(conjuntos["Encuesta de septiembre"], "/fragmentos/cuenta/abrir-conjunto")
+    abierto = _pulsar(pantalla, abrir)
+    assert abierto.status_code == 204, abierto.text
+    assert abierto.headers["hx-redirect"] == "/"
+    raiz = pantalla.recargar()
+    identificador = por_id(raiz, "rejilla-estado").get("data-conjunto")
+    assert identificador and identificador != str(rejilla)
+    assert valores_de_la_rejilla(raiz)[0][:2] == ["62", "Administración"]
+
+    # Eliminar pide confirmación, dice qué se pierde y, sin ella, no borra nada.
+    panel = _pedir_eliminar_conjunto(pantalla, "Encuesta de septiembre")
+    texto = panel.texto()
+    assert _t("cuenta_eliminar_conjunto_titulo") in texto
+    assert "Encuesta de septiembre" in texto and _t("cuenta_conjunto_filas", n=24) in texto
+    assert "Encuesta de septiembre" in _conjuntos(pantalla)
+    (cancelar,) = panel.buscar(lambda n: n.etiqueta == "button" and n.get("hx-get") is not None)
+    lista = pantalla.cliente.get(str(cancelar.get("hx-get")), headers=HX)
+    assert lista.status_code == 200, lista.text
+    assert analizar(lista.text).buscar(lambda n: n.etiqueta == "section") == []
+    assert "Encuesta de septiembre" in analizar(lista.text).texto()
+
+    eliminado = _confirmar(pantalla, _pedir_eliminar_conjunto(pantalla, "Encuesta de septiembre"))
+
+    assert eliminado.status_code == 200, eliminado.text
+    assert _t("cuenta_conjunto_eliminado") in eliminado.text
+    assert _conjuntos(pantalla) == {}
+    with _base_de_datos(mongo_uri, nombre_base) as base:
+        assert base[DATASETS].count_documents({"guardadoEn": {"$ne": None}}) == 0
+        assert base[DATASETS].count_documents({"expiraEn": None}) == 0
+        trabajo = {str(d["_id"]) for d in base[DATASETS].find({"tipo": "conjunto"})}
+        assert trabajo == {str(rejilla), identificador}
+
+
+def test_guardar_datos_dice_por_que_no_los_guarda(pantalla: Pantalla, buzon: Correo) -> None:
+    """RF-IUS-07: sin cuenta, sin nombre, con la rejilla vacía o con unos datos que otra pestaña ya ha
+    cambiado, no se guarda nada, y se dice por qué y qué hacer."""
+    pantalla.cargar_ejemplo("anexo_b1")
+    estado = _campos_de(por_id(pantalla.recargar(), "rejilla-estado"))
+    sin_cuenta = pantalla.cliente.post(
+        GUARDAR_DATOS, data={**estado, "nombre": "Sin cuenta"}, headers=HX
+    )
+    assert sin_cuenta.status_code == 403
+    assert _t("cuenta_guardar_conjunto_sin_cuenta") in sin_cuenta.text
+
+    _entrar(pantalla, buzon)
+    sin_nombre = _guardar_datos(pantalla, "   ")
+    assert sin_nombre.status_code == 422
+    assert _t("cuenta_guardar_conjunto_sin_nombre") in sin_nombre.text
+
+    viejo = _campos_de(por_id(pantalla.recargar(), "rejilla-estado"))
+    pantalla.editar_celda(1, 1, "99")
+    a_destiempo = pantalla.cliente.post(
+        GUARDAR_DATOS, data={**viejo, "nombre": "A destiempo"}, headers=HX
+    )
+    assert a_destiempo.status_code == 409
+    assert _t("cuenta_guardar_conjunto_cambiados") in a_destiempo.text
+
+    _vaciar(pantalla)
+    vacia = _guardar_datos(pantalla, "Nada")
+    assert vacia.status_code == 422
+    assert _t("cuenta_guardar_conjunto_vacio") in vacia.text
+    assert _conjuntos(pantalla) == {}
+
+
+def test_unos_mismos_datos_se_guardan_una_vez_y_se_dice_con_que_nombre(
+    pantalla: Pantalla, buzon: Correo
+) -> None:
+    """PR-5: guardar otra vez la misma versión de los datos no crea otro conjunto: se dice con qué
+    nombre están guardados. Con los datos editados, sí es otro."""
+    _entrar(pantalla, buzon)
+    pantalla.cargar_ejemplo("anexo_b1")
+    assert _guardar_datos(pantalla, "Primero").status_code == 200
+
+    otra_vez = _guardar_datos(pantalla, "Segundo")
+
+    assert otra_vez.status_code == 200, otra_vez.text
+    assert _t("cuenta_conjunto_ya_guardado", nombre="Primero") in otra_vez.text
+    assert set(_conjuntos(pantalla)) == {"Primero"}
+    igual = _guardar_datos(pantalla, "Primero")
+    assert _t("cuenta_conjunto_guardado", nombre="Primero") in igual.text
+
+    pantalla.editar_celda(1, 1, "99")
+    assert _guardar_datos(pantalla, "Editado").status_code == 200
+    assert set(_conjuntos(pantalla)) == {"Primero", "Editado"}
+
+
+def test_eliminar_un_conjunto_que_usa_un_analisis_guardado_no_impide_abrir_el_analisis(
+    pantalla: Pantalla, buzon: Correo, mongo_uri: str, nombre_base: str
+) -> None:
+    """WP-B: el análisis guardado sigue abriéndose con sus datos y recalculándose (CU-11). El conjunto
+    deja de estar guardado, pero sus datos se conservan con el análisis, y el panel lo dice antes de
+    confirmar. Al eliminar el análisis, la copia sobra y se borra (decisión 16 del E-28)."""
+    _entrar(pantalla, buzon)
+    pantalla.cargar_ejemplo("anexo_b1")
+    assert _guardar_datos(pantalla, "Encuesta").status_code == 200
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media", "varianza"])
+    _guardar(pantalla, "Media y varianza")
+
+    panel = _pedir_eliminar_conjunto(pantalla, "Encuesta")
+    assert _t("cuenta_eliminar_conjunto_un_analisis", analisis=_cita("Media y varianza")) in (
+        panel.texto()
+    )
+    retirado = _confirmar(pantalla, panel)
+
+    assert retirado.status_code == 200, retirado.text
+    assert _t("cuenta_conjunto_retirado") in retirado.text
+    assert _conjuntos(pantalla) == {}
+    pantalla_de_trabajo, _, lienzo = _abrir_desde_mi_cuenta(pantalla, "Media y varianza")
+    assert valores_de_la_rejilla(pantalla_de_trabajo)[0][:2] == ["62", "Administración"]
+    for valor in ("74.125", "175.418"):
+        assert valor in lienzo.texto(), valor
+    assert _t("cuenta_recalculado_igual") in _recalcular(pantalla, "Media y varianza").text
+
+    with _base_de_datos(mongo_uri, nombre_base) as base:
+        analisis = base[ANALYSES].find_one({"tipo": "analisis", "nombre": "Media y varianza"})
+        assert analisis is not None
+        copia = {"$or": [{"_id": analisis["conjuntoId"]}, {"conjuntoId": analisis["conjuntoId"]}]}
+        assert base[DATASETS].count_documents(copia) > 0
+        panel_analisis = _panel_de(_pedir_eliminar(pantalla, "Media y varianza"))
+        assert _t("cuenta_eliminar_analisis_conjunto") in panel_analisis.texto()
+        assert _confirmar(pantalla, panel_analisis).status_code == 200
+        assert base[DATASETS].count_documents(copia) == 0
+
+
+def test_eliminar_el_ultimo_analisis_de_unos_datos_guardados_como_conjunto_no_los_borra(
+    pantalla: Pantalla, buzon: Correo
+) -> None:
+    """WP-B: la copia de unos datos se conserva mientras la use algo guardado; el conjunto guardado con
+    su nombre también la usa. El panel del análisis no avisa de que se borran sus datos."""
+    _entrar(pantalla, buzon)
+    pantalla.cargar_ejemplo("anexo_b1")
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
+    _guardar(pantalla, "Media")
+    assert _guardar_datos(pantalla, "Encuesta").status_code == 200
+
+    panel = _panel_de(_pedir_eliminar(pantalla, "Media"))
+    assert _t("cuenta_eliminar_analisis_conjunto") not in panel.texto()
+    assert _confirmar(pantalla, panel).status_code == 200
+
+    assert _guardados(pantalla) == {}
+    abierto = _pulsar(
+        pantalla, _boton(_conjuntos(pantalla)["Encuesta"], "/fragmentos/cuenta/abrir-conjunto")
+    )
+    assert abierto.status_code == 204, abierto.text
+    assert valores_de_la_rejilla(pantalla.recargar())[0][:2] == ["62", "Administración"]
+
+
+def test_los_conjuntos_guardados_de_una_cuenta_no_los_lista_abre_ni_elimina_otra(
+    pantalla: Pantalla, buzon: Correo
+) -> None:
+    """RF-SES-10: privados de su propietario. Para otra cuenta no existen, y sin cuenta no hay nada."""
+    _entrar(pantalla, buzon)
+    pantalla.cargar_ejemplo("anexo_b1")
+    assert _guardar_datos(pantalla, "Privado").status_code == 200
+    identificador = _identificador(_conjuntos(pantalla)["Privado"])
+
+    pantalla.cliente.cookies.delete(ACCOUNT_COOKIE)
+    pantalla.cliente.cookies.delete(SESSION_COOKIE)
+    ajenas = [
+        ("/fragmentos/cuenta/abrir-conjunto", {"conjunto": identificador}),
+        ("/fragmentos/cuenta/eliminar-conjunto", {"conjunto": identificador}),
+        ("/fragmentos/cuenta/eliminar-conjunto", {"conjunto": identificador, "confirmado": "true"}),
+    ]
+    for ruta, datos in ajenas:
+        sin_cuenta = pantalla.cliente.post(ruta, data=datos, headers=HX)
+        assert sin_cuenta.status_code == 403, ruta
+        assert _t("cuenta_sin_sesion") in sin_cuenta.text
+
+    _entrar(pantalla, buzon, "otra@uazuay.edu.ec")
+    assert _conjuntos(pantalla) == {}
+    for ruta, datos in [*ajenas, ("/fragmentos/cuenta/abrir-conjunto", {"conjunto": "no-es-uno"})]:
+        ajeno = pantalla.cliente.post(ruta, data=datos, headers=HX)
+        assert ajeno.status_code == 404, ruta
+        assert _t("cuenta_conjunto_no_encontrado") in ajeno.text
+
+
+def test_la_descarga_trae_los_conjuntos_guardados_con_su_nombre_y_cuando_se_guardaron(
+    pantalla: Pantalla, buzon: Correo
+) -> None:
+    """RNF-PRI-04: todo lo que se conserva, también lo guardado por sí mismo, y dice qué es."""
+    _entrar(pantalla, buzon)
+    pantalla.cargar_ejemplo("anexo_b1")
+    assert _guardar_datos(pantalla, "Encuesta").status_code == 200
+
+    datos = pantalla.cliente.get("/cuenta/datos").json()
+
+    conjuntos = {conjunto["nombre"]: conjunto for conjunto in datos["conjuntos"]}
+    guardado = conjuntos.pop("Encuesta")
+    assert guardado["guardadoEn"] and guardado["expiraEn"] is None
+    assert guardado["filas"][0] == [62, "Administración"] and len(guardado["filas"]) == 24
+    (rejilla,) = conjuntos.values()
+    assert rejilla["guardadoEn"] is None and rejilla["expiraEn"] is not None
+
+
+def _indicador(raiz: Nodo, control: Nodo, texto: str) -> None:
+    """El indicador de progreso de un control de HTMX (RF-IUS-05): el que dice ``hx-indicator``."""
+    selector = str(control.get("hx-indicator") or "")
+    assert selector.startswith("#"), control.atributos
+    indicador = por_id(raiz, selector.removeprefix("#"))
+    assert "progreso" in str(indicador.get("class") or "").split()
+    assert indicador.texto() == texto
+
+
+def test_las_acciones_de_la_cuenta_que_pueden_tardar_tienen_su_indicador_de_progreso(
+    pantalla: Pantalla, buzon: Correo
+) -> None:
+    """RF-IUS-05: «Toda operación que supere un segundo de duración deberá presentar un indicador de
+    progreso». Guardar un análisis, guardar, abrir y eliminar un conjunto, eliminar un análisis y borrar
+    la cuenta: cada una con su indicador, que HTMX activa mientras dura la petición y que solo se ve
+    pasado un segundo (``tests/unit/test_estilos.py``)."""
+    _entrar(pantalla, buzon)
+    pantalla.cargar_ejemplo("anexo_b1")
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
+    (tarjeta,) = pantalla.tarjetas
+    (guardar_analisis,) = tarjeta.buscar(
+        lambda n: n.etiqueta == "form" and n.get("hx-post") == "/fragmentos/cuenta/guardar"
+    )
+    _indicador(tarjeta, guardar_analisis, _t("cuenta_guardando"))
+    raiz = pantalla.recargar()
+    _indicador(raiz, _formulario_guardar_datos(raiz), _t("cuenta_guardando"))
+
+    _guardar(pantalla, "Media")
+    assert _guardar_datos(pantalla, "Encuesta").status_code == 200
+    pagina = analizar(pantalla.cliente.get("/cuenta").text)
+    (conjunto,) = _elementos_de(por_id(pagina, "cuenta-conjuntos"))
+    _indicador(pagina, _boton(conjunto, "/fragmentos/cuenta/abrir-conjunto"), _t("cuenta_abriendo"))
+    paneles = (
+        _pedir_eliminar_conjunto(pantalla, "Encuesta"),
+        _panel_de(_pedir_eliminar(pantalla, "Media")),
+    )
+    for panel in paneles:
+        (confirmar,) = panel.buscar(lambda n: n.etiqueta == "form")
+        _indicador(panel, confirmar, _t("cuenta_eliminando"))
+
+    borrar = analizar(pantalla.cliente.post("/fragmentos/cuenta/borrar", headers=HX).text)
+    (confirmar_borrado,) = borrar.buscar(
+        lambda n: n.etiqueta == "button" and "confirmado" in str(n.get("hx-vals") or "")
+    )
+    _indicador(borrar, confirmar_borrado, _t("cuenta_eliminando"))
+
+
+def test_guardar_datos_no_sale_mientras_la_rejilla_tiene_cambios_sin_guardar() -> None:
+    """RF-SES-05: se guarda lo que muestra la rejilla. Tras un fallo de red, lo escrito espera en la cola
+    de la rejilla (RNF-FIA-05) y el servidor aún tiene la versión anterior: guardar entonces guardaría
+    otra cosa que la que se ve. El script de la cuenta no envía «Guardar datos» mientras alguna celda o
+    nombre de la rejilla difiera de lo que pintó el servidor, y lo dice con el aviso que declara la
+    página. El cliente de pruebas no ejecuta scripts; la demostración en el navegador lo recorre."""
+    raiz = Path(__file__).resolve().parents[2]
+    guion = (raiz / "app" / "static" / "js" / "cuenta.js").read_text(encoding="utf-8")
+    for pieza in (
+        GUARDAR_DATOS,
+        "htmx:beforeRequest",
+        "#rejilla input[data-x]",
+        "defaultValue",
+        "preventDefault",
+        "mensajePendientes",
+    ):
+        assert pieza in guion, pieza
 
 
 def test_pedir_el_enlace_dos_veces_invalida_el_anterior(

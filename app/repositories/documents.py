@@ -200,6 +200,11 @@ class DatasetDocument(DocumentModel):
 
     ``guardadoDe`` distingue los dos papeles de un conjunto: el de trabajo, que la rejilla abre,
     edita y vacía, y la copia de los datos de un análisis guardado (CU-11), que no cambia.
+
+    ``guardadoEn`` dice, en una copia, si su dueño la ha guardado además por sí misma, con nombre
+    propio (RF-SES-05, WP-B), y cuándo. Unos mismos datos se conservan en una sola copia, la usen el
+    conjunto guardado, sus análisis guardados o los dos; y solo una copia sin caducidad puede estar
+    guardada con nombre.
     """
 
     kind: Literal["conjunto"] = Field(default="conjunto", alias="tipo")
@@ -221,6 +226,11 @@ class DatasetDocument(DocumentModel):
         alias="guardadoDe",
         description="En la copia de los datos de un análisis guardado, el conjunto del que se copió; nula en un conjunto de trabajo.",
     )
+    saved_at: MongoDatetime | None = Field(
+        default=None,
+        alias="guardadoEn",
+        description="Cuándo lo guardó su dueño con nombre propio (RF-SES-05); nula si no está guardado por sí mismo.",
+    )
 
     @model_validator(mode="after")
     def _coherent(self) -> Self:
@@ -231,6 +241,10 @@ class DatasetDocument(DocumentModel):
             raise ValueError("un conjunto no se modifica antes de crearse")
         if self.expires_at is not None and self.expires_at <= self.modified_at:
             raise ValueError("un conjunto caduca después de su última modificación")
+        if self.saved_at is not None and (self.saved_from is None or self.expires_at is not None):
+            raise ValueError(
+                "un conjunto guardado con nombre es una copia que no caduca (RF-SES-05)"
+            )
         return self
 
 
