@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="luna" viewBox="0 0 24 24"><path d="M20.4 14.6A8.6 8.6 0 0 1 9.4 3.6a8.6 8.6 0 1 0 11 11Z"/></symbol>
+  <symbol id="sol" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.75v1.9M12 19.35v1.9M5.46 5.46l1.34 1.34M17.2 17.2l1.34 1.34M2.75 12h1.9M19.35 12h1.9M5.46 18.54l1.34-1.34M17.2 6.8l1.34-1.34"/></symbol>
+  <symbol id="subir" viewBox="0 0 24 24"><path d="M12 15.5V4M7.5 8.5 12 4l4.5 4.5M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/></symbol>
+  <symbol id="descargar" viewBox="0 0 24 24"><path d="M12 4v11.5M7.5 11 12 15.5l4.5-4.5M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/></symbol>
+  <symbol id="abajo" viewBox="0 0 24 24"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></symbol>
+  <symbol id="cerrar" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+  <symbol id="hecho" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="aviso" viewBox="0 0 24 24"><path d="M10.3 4.2 2.9 17.1A2 2 0 0 0 4.6 20h14.8a2 2 0 0 0 1.7-2.9L13.7 4.2a2 2 0 0 0-3.4 0ZM12 9.5v4M12 16.8v.2"/></symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.75"/><path d="M12 11v5.5M12 7.8v.2"/></symbol>
+  <symbol id="tutorial" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.75"/><path d="m10.25 8.75 5 3.25-5 3.25Z"/></symbol>
+  <symbol id="glosario" viewBox="0 0 24 24"><path d="M12 6.5C10.4 5.2 8 4.5 4.75 4.5v13c3.25 0 5.65.7 7.25 2 1.6-1.3 4-2 7.25-2v-13c-3.25 0-5.65.7-7.25 2ZM12 6.5v13"/></symbol>
+  <symbol id="privacidad" viewBox="0 0 24 24"><path d="M12 3.25 5 6v5.5c0 4.3 2.9 7.6 7 9.25 4.1-1.65 7-4.95 7-9.25V6Z"/><path d="m9.25 12 2 2 3.5-3.75"/></symbol>
+  <symbol id="cuenta" viewBox="0 0 24 24"><circle cx="12" cy="8.75" r="3.75"/><path d="M4.75 20c.9-3.4 3.7-5.5 7.25-5.5s6.35 2.1 7.25 5.5"/></symbol>
+  <symbol id="calculo" viewBox="0 0 24 24"><path d="M17.5 5H7l6 7-6 7h10.5"/></symbol>
+  <symbol id="tabla" viewBox="0 0 24 24"><rect x="3.75" y="4.75" width="16.5" height="14.5" rx="2"/><path d="M3.75 9.75h16.5M3.75 14.5h16.5M9.5 9.75v9.5"/></symbol>
+  <symbol id="grafico" viewBox="0 0 24 24"><path d="M4 4v14.5A1.5 1.5 0 0 0 5.5 20H20"/><path d="M8.5 16v-4M12.5 16V8M16.5 16v-6"/></symbol>
+  <symbol id="copiar" viewBox="0 0 24 24"><rect x="8.75" y="8.75" width="11.5" height="11.5" rx="2"/><path d="M15.25 8.75V5.5a1.75 1.75 0 0 0-1.75-1.75h-7.75A1.75 1.75 0 0 0 4 5.5v7.75a1.75 1.75 0 0 0 1.75 1.75h3"/></symbol>
+  <symbol id="guardar" viewBox="0 0 24 24"><path d="M6.25 3.75h8.5l5 5v9.75a1.75 1.75 0 0 1-1.75 1.75H6.25A1.75 1.75 0 0 1 4.5 18.5v-13a1.75 1.75 0 0 1 1.75-1.75Z"/><path d="M8 3.75v4.5h6.5M8 20.25v-6h8v6"/></symbol>
+  <symbol id="borrar" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.75h5V7M6.5 7l.8 11.6a1.75 1.75 0 0 0 1.75 1.65h5.9a1.75 1.75 0 0 0 1.75-1.65L17.5 7M10.25 11v5.25M13.75 11v5.25"/></symbol>
+  <symbol id="volver" viewBox="0 0 24 24"><path d="M19.5 12h-15M10 6.5 4.5 12l5.5 5.5"/></symbol>
+</svg>

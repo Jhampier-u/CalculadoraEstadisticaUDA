@@ -1,7 +1,9 @@
 """Hoja de estilos de la pantalla de trabajo: contraste, foco y anchura (E-17, RNF-ACC-02).
 
 Los colores se declaran una sola vez, como variables de ``:root``, y el resto de la hoja solo
-las usa. Así el contraste se comprueba sobre los pares que de verdad se combinan:
+las usa. Desde el rediseño cada variable lleva sus dos temas, ``light-dark(claro, oscuro)``, y el
+tema lo decide ``color-scheme``: el del sistema, o el que se elige con el botón de tema. Así el
+contraste se comprueba, en los dos temas, sobre los pares que de verdad se combinan:
 
 - texto normal, al menos 4.5:1 sobre cada fondo en que aparece;
 - elementos de interfaz y el indicador de foco, al menos 3:1 (WCAG 2.2, criterio 1.4.11).
@@ -43,11 +45,21 @@ PARES_DE_TEXTO = [
     ("--color-sobre-acento", "--color-aviso"),
     ("--color-aviso", "--color-superficie-alterna"),
     ("--color-acento-hundido", "--color-superficie"),
+    ("--color-acento", "--color-seleccion"),
+    ("--color-tinta-suave", "--color-seleccion"),
+    ("--color-tinta", "--color-calido-fondo"),
+    ("--color-calido-tinta", "--color-calido-fondo"),
+    ("--color-calido-tinta", "--color-superficie"),
+    ("--color-sobre-calido", "--color-calido"),
+    ("--color-tinta-suave", "--color-calido-fondo"),
+    ("--color-calido-tinta", "--color-fondo"),
 ]
 """Texto sobre fondo, tal como se combinan en la hoja: 4.5:1 como mínimo.
 
 Desde el E-18, el aviso de la rejilla: celdas incompatibles, errores y acciones destructivas.
 Desde el E-19, los avisos de los intervalos manuales y las consultas de lo no disponible.
+Desde el rediseño, lo didáctico en ámbar (reglas de cálculo, explicaciones y paso actual), y los
+textos y enlaces sobre lo elegido.
 """
 
 PARES_DE_INTERFAZ = [
@@ -61,8 +73,14 @@ PARES_DE_INTERFAZ = [
     ("--color-aviso", "--color-superficie-alterna"),
     ("--color-foco", "--color-seleccion"),
     ("--color-foco", "--color-aviso-fondo"),
+    ("--color-foco", "--color-calido-fondo"),
 ]
 """Bordes de controles, selección e indicador de foco: 3:1 como mínimo."""
+
+TEMAS = ("claro", "oscuro")
+"""Los dos temas: el primer color de ``light-dark()`` es el del claro y el segundo, el del oscuro."""
+
+FUENTES = HOJA.parents[1] / "fuentes"
 
 
 def _hoja() -> str:
@@ -75,10 +93,20 @@ def _raiz() -> str:
     return bloque
 
 
-def _variables() -> dict[str, str]:
+def _declaraciones() -> dict[str, str]:
     return {
         nombre: valor.strip() for nombre, valor in re.findall(r"(--[\w-]+)\s*:\s*([^;]+);", _raiz())
     }
+
+
+def _variables(tema: str) -> dict[str, str]:
+    """Los colores de un tema, de las variables declaradas como ``light-dark(claro, oscuro)``."""
+    colores = {}
+    for nombre, valor in _declaraciones().items():
+        par = re.fullmatch(r"light-dark\(\s*(#[0-9a-fA-F]{6})\s*,\s*(#[0-9a-fA-F]{6})\s*\)", valor)
+        if par:
+            colores[nombre] = par.group(TEMAS.index(tema) + 1)
+    return colores
 
 
 def _luminancia(color: str) -> float:
@@ -95,25 +123,65 @@ def _contraste(primero: str, segundo: str) -> float:
 
 def test_los_colores_se_declaran_una_sola_vez_como_variables() -> None:
     """Fuera de ``:root`` ningún color literal: los pares que se comprueban son los que se usan."""
-    variables = _variables()
-    assert {nombre for par in PARES_DE_TEXTO + PARES_DE_INTERFAZ for nombre in par} <= set(
-        variables
+    colores = {nombre for nombre in _declaraciones() if nombre.startswith("--color-")}
+    assert colores == set(_variables("claro")) == set(_variables("oscuro")), (
+        "cada color, con sus dos temas: light-dark(#claro, #oscuro)"
     )
+    assert {nombre for par in PARES_DE_TEXTO + PARES_DE_INTERFAZ for nombre in par} <= colores
     resto = _hoja().replace(_raiz(), "")
-    literales = re.findall(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch)\(", resto)
+    literales = re.findall(
+        r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|light-dark)\(", resto
+    )
     assert literales == []
 
 
+@pytest.mark.parametrize("tema", TEMAS)
 @pytest.mark.parametrize(("texto", "fondo"), PARES_DE_TEXTO)
-def test_el_texto_alcanza_4_5_a_1_sobre_su_fondo(texto: str, fondo: str) -> None:
-    variables = _variables()
-    assert _contraste(variables[texto], variables[fondo]) >= 4.5, (texto, fondo)
+def test_el_texto_alcanza_4_5_a_1_sobre_su_fondo(tema: str, texto: str, fondo: str) -> None:
+    variables = _variables(tema)
+    assert _contraste(variables[texto], variables[fondo]) >= 4.5, (tema, texto, fondo)
 
 
+@pytest.mark.parametrize("tema", TEMAS)
 @pytest.mark.parametrize(("elemento", "fondo"), PARES_DE_INTERFAZ)
-def test_controles_seleccion_y_foco_alcanzan_3_a_1(elemento: str, fondo: str) -> None:
-    variables = _variables()
-    assert _contraste(variables[elemento], variables[fondo]) >= 3, (elemento, fondo)
+def test_controles_seleccion_y_foco_alcanzan_3_a_1(tema: str, elemento: str, fondo: str) -> None:
+    variables = _variables(tema)
+    assert _contraste(variables[elemento], variables[fondo]) >= 3, (tema, elemento, fondo)
+
+
+def test_el_tema_sigue_al_sistema_salvo_que_se_elija_con_el_boton() -> None:
+    """Sin elección, ``color-scheme: light dark`` deja que decida el sistema; el botón de tema pone
+    ``data-tema`` en ``<html>`` y fija uno de los dos."""
+    hoja = _hoja()
+    assert re.search(r"(?<![\w-])color-scheme\s*:\s*light dark\s*;", _raiz())
+    (claro,) = re.findall(r':root\[data-tema="claro"\]\s*\{([^}]*)\}', hoja)
+    assert re.search(r"(?<![\w-])color-scheme\s*:\s*light\s*;", claro)
+    (oscuro,) = re.findall(r':root\[data-tema="oscuro"\]\s*\{([^}]*)\}', hoja)
+    assert re.search(r"(?<![\w-])color-scheme\s*:\s*dark\s*;", oscuro)
+
+
+def test_la_letra_la_sirve_la_propia_aplicacion_con_la_del_sistema_de_respaldo() -> None:
+    """RNF-PRI-05: ningún recurso de terceros. Atkinson Hyperlegible Next para el texto y su versión
+    monoespaciada para las cifras, desde ``/static/fuentes``; mientras no llegan, la del sistema."""
+    hoja = _hoja()
+    caras = re.findall(r"@font-face\s*\{([^}]*)\}", hoja)
+    familias = set()
+    for cara in caras:
+        familia = re.search(r'font-family\s*:\s*"([^"]+)"\s*;', cara)
+        assert familia, cara
+        familias.add(familia.group(1))
+        (origen,) = re.findall(r'url\("?([^")]+)"?\)', cara)
+        assert origen.startswith("/static/fuentes/"), origen
+        assert (FUENTES / origen.removeprefix("/static/fuentes/")).is_file(), origen
+        assert re.search(r"font-display\s*:\s*swap\s*;", cara)
+    assert familias == {"Atkinson Hyperlegible Next", "Atkinson Hyperlegible Mono"}
+    declaraciones = _declaraciones()
+    assert declaraciones["--fuente"].startswith('"Atkinson Hyperlegible Next"')
+    assert declaraciones["--fuente"].endswith("sans-serif")
+    assert declaraciones["--fuente-cifras"].startswith('"Atkinson Hyperlegible Mono"')
+    assert declaraciones["--fuente-cifras"].endswith("monospace")
+    for licencia in ("OFL-atkinson-hyperlegible-next.txt", "OFL-atkinson-hyperlegible-mono.txt"):
+        assert "SIL Open Font License" in (FUENTES / licencia).read_text(encoding="utf-8")
 
 
 def test_el_foco_siempre_se_ve() -> None:

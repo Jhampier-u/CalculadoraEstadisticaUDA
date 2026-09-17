@@ -414,7 +414,7 @@ def test_static_no_sirve_ocultos_ni_directorios(cliente: TestClient, ruta: str) 
 
 def test_static_solo_sirve_las_extensiones_de_la_pantalla(tmp_path: Path) -> None:
     """Un ``.bak`` o un ``.swp`` olvidado en el directorio no llega a servirse, ni un ``.env``."""
-    servidos = ["estilos.css", "rejilla.js", "icono.svg", "htmx.LICENSE.txt"]
+    servidos = ["estilos.css", "rejilla.js", "icono.svg", "htmx.LICENSE.txt", "letra.woff2"]
     ocultos = ["estilos.css.bak", "rejilla.js.swp", "copia.zip", ".env", "notas.md", "clave.pem"]
     for nombre in servidos + ocultos:
         (tmp_path / nombre).write_text("contenido", encoding="utf-8")

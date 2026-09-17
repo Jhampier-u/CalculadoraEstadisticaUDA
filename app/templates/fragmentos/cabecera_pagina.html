@@ -1,0 +1,21 @@
+{# La cabecera de las páginas que no son la de trabajo (rediseño): la marca; el tutorial, que abre la pantalla de trabajo con el recorrido empezado (RF-TUT-06); la vuelta a la calculadora, y el botón de tema. Cada página pone la vuelta en «pagina_volver»; el título va en su contenido. #}
+<header class="cabecera cabecera--pagina" id="zona-cabecera" aria-label="{{ t('titulo') }}">
+  <div class="cabecera__marca">
+    <img class="cabecera__icono" src="/static/img/icono.svg" alt="" width="32" height="32">
+    <div class="cabecera__nombre">
+      <p class="cabecera__titulo">{{ t('titulo') }}</p>
+      <p class="cabecera__institucion">{{ t('institucion') }}</p>
+    </div>
+  </div>
+  <div class="cabecera__acciones">
+    <a class="enlace-cabecera" href="/?recorrido=empezar">
+      <svg class="icono" aria-hidden="true" focusable="false"><use href="/static/img/iconos.svg#tutorial"></use></svg>
+      <span>{{ t('tutorial') }}</span>
+    </a>
+    <a class="enlace-cabecera" href="/">
+      <svg class="icono" aria-hidden="true" focusable="false"><use href="/static/img/iconos.svg#volver"></use></svg>
+      <span>{{ pagina_volver }}</span>
+    </a>
+    {% include "fragmentos/tema.html" %}
+  </div>
+</header>

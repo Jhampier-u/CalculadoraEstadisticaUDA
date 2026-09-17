@@ -1,6 +1,6 @@
 {# Zona E: panel de convenios, colapsado, con el convenio vigente siempre a la vista (RF-IUS-03). Un convenio nuevo y válido pasa a ser el vigente y lanza «convenios-cambiados» (E-19, E-20). #}
 <section class="zona zona--convenios" id="zona-convenios" aria-labelledby="convenios-titulo">
-  <h2 class="zona__titulo" id="convenios-titulo">{{ t('convenios') }}</h2>
+  <h3 class="zona__titulo" id="convenios-titulo">{{ t('convenios') }}</h3>
   <p class="convenio">
     <span class="visualmente-oculto">{{ t('convenio_vigente') }}: </span>
     <span class="convenio__resumen" id="convenio-resumen" aria-live="polite">{% include "fragmentos/convenio_resumen.html" %}</span>

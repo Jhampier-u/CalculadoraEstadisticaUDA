@@ -1,7 +1,7 @@
 {# Zona D: selector de variables, agrupadas por escala (E-19). Se vuelve a pintar, con lo elegido, cuando la rejilla guarda un cambio.
    Toda petición que la pinta sustituye a la que esté en curso: si no, la respuesta de una marca anterior borraba la siguiente (piloto de la prueba con usuarios). #}
 <section class="zona zona--variables" id="zona-variables" aria-labelledby="variables-titulo">
-  <h2 class="zona__titulo" id="variables-titulo">{{ t('variables') }}</h2>
+  <h3 class="zona__titulo" id="variables-titulo">{{ t('variables') }}</h3>
   <p class="seleccion__estado" id="seleccion-estado" role="status"></p>
   <div class="variables" id="variables-contenido" hx-post="/fragmentos/variables" hx-trigger="datos-cambiados from:body delay:600ms" hx-sync="this:replace" hx-include="#seleccion, #zona-modulos input[name='modulo']:checked">
     {% include "fragmentos/variables.html" %}

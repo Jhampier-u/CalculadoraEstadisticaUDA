@@ -656,7 +656,7 @@ privacidad_entrada = "Esta página dice qué guarda la Calculadora Estadística 
 privacidad_que_titulo = "Qué se conserva"
 privacidad_que_datos = "Los datos que usted carga o escribe en la rejilla, y los resultados de los análisis que calcula con ellos."
 privacidad_que_cuenta = "Si crea una cuenta, su correo institucional y la fecha en que la creó. Nada más: ni nombre, ni cédula, ni contraseña, porque se entra con un enlace de un solo uso."
-privacidad_que_cookies = "En su navegador, solo cookies técnicas: la de la sesión, la de la cuenta si entra con ella, una marca de diez minutos mientras usa un enlace de acceso, el punto en que dejó el recorrido guiado y, solo para quien administra los contenidos, la de administración. Ninguna es de terceros ni sirve para seguirle."
+privacidad_que_cookies = "En su navegador, solo cookies técnicas: la de la sesión, la de la cuenta si entra con ella, una marca de diez minutos mientras usa un enlace de acceso, el punto en que dejó el recorrido guiado, el tema claro u oscuro si lo elige con su botón y, solo para quien administra los contenidos, la de administración. Ninguna es de terceros ni sirve para seguirle."
 privacidad_que_registro = "En los registros técnicos del servidor, un identificador aleatorio por petición, el tipo de operación —la forma de la ruta, sin identificadores ni nombres—, el código de respuesta y el tiempo que tardó. Nunca su dirección, su correo, sus datos ni el contenido de sus celdas."
 privacidad_cuanto_titulo = "Cuánto tiempo"
 privacidad_cuanto_anonima = "Sin cuenta, lo que cargue se borra solo a las {horas} horas de la última modificación. Lo borra la base de datos por sí misma, y el borrado es irreversible."
@@ -758,6 +758,24 @@ rejilla_reintento_503 = "El servidor está ocupado o no responde la base de dato
 rejilla_reintento_504 = "El servidor ha tardado demasiado en responder y no se sabe si el último cambio llegó a guardarse. Se reintentará solo en unos segundos, sin guardarlo dos veces, y después los que esperan. Hasta entonces, no cierre ni recargue la página."
 rejilla_reintento_desactualizada = "Al reintentar, lo guardado ya no coincidía con esta pantalla: el cambio se había guardado antes del fallo o los datos se han modificado desde otra pestaña. La rejilla muestra ahora lo guardado: compruebe el último cambio y repítalo si falta."
 rejilla_pendientes_guardados = "Se han guardado los cambios que estaban pendientes."
+# Rediseño · El botón de tema de la cabecera: un botón de alternancia, pulsado con el tema oscuro. Sin
+# elegir nada, el tema es el del sistema.
+tema_oscuro = "Tema oscuro"
+# Rediseño · La barra de pasos de la pantalla de trabajo: Datos → Análisis → Resultados. Cada paso se
+# resume con las plantillas que siguen; «{n}» es una cifra. Con el tamaño de muestra, los datos no
+# hacen falta (RF-MUE-09).
+pasos = "Pasos del análisis"
+paso_datos = "Datos"
+paso_analisis = "Análisis"
+paso_resultados = "Resultados"
+paso_hecho = "(hecho)"
+paso_una_fila = "1 fila"
+paso_filas = "{n} filas"
+paso_una_variable = "1 variable"
+paso_variables = "{n} variables"
+paso_una_tarjeta = "1 resultado"
+paso_tarjetas = "{n} resultados"
+paso_datos_opcional = "No hacen falta"
 
 [graficos]
 titulo_histograma = "Histograma de {variable}"

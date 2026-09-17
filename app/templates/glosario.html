@@ -2,20 +2,10 @@
 {% extends "base.html" %}
 {% block cuerpo %}
 <a class="salto" href="#glosario-lista">{{ t('glosario_saltar') }}</a>
-<header class="cabecera" id="zona-cabecera" aria-label="{{ t('titulo') }}">
-  <div class="cabecera__marca">
-    <img class="cabecera__icono" src="/static/img/icono.svg" alt="" width="32" height="32">
-    <div class="cabecera__nombre">
-      <h1 class="cabecera__titulo">{{ t('glosario_titulo') }}</h1>
-      <p class="cabecera__institucion">{{ t('institucion') }}</p>
-    </div>
-  </div>
-  <div class="cabecera__enlaces">
-    <a class="enlace-boton" href="/?recorrido=empezar">{{ t('tutorial') }}</a>
-    <a class="enlace-boton" href="/">{{ t('glosario_volver') }}</a>
-  </div>
-</header>
+{% set pagina_volver = t('glosario_volver') %}
+{% include "fragmentos/cabecera_pagina.html" %}
 <main class="glosario">
+  <h1 class="pagina__titulo">{{ t('glosario_titulo') }}</h1>
   <form class="glosario__busqueda" role="search" hx-get="/glosario" hx-target="#glosario-lista" hx-swap="innerHTML" hx-trigger="input changed delay:300ms from:find input, submit">
     <div class="campo">
       <label class="campo__etiqueta" for="buscar">{{ t('glosario_buscar') }}</label>

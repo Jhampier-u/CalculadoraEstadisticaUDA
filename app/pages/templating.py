@@ -12,9 +12,11 @@ import mimetypes
 from pathlib import Path
 from typing import Final
 
+from fastapi import Request
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
+from app.pages.theme import chosen_theme
 from app.resources import text
 
 __all__ = [
@@ -24,6 +26,7 @@ __all__ = [
     "STATIC_DIR",
     "TEMPLATES_DIR",
     "htmx_config",
+    "page_context",
     "t",
     "templates",
 ]
@@ -36,6 +39,7 @@ STATIC_DIR: Final = _APP_DIR / "static"
 # el navegador no ejecutaría HTMX ni aplicaría los estilos.
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/css", ".css")
+mimetypes.add_type("font/woff2", ".woff2")
 
 HTMX_CONFIG: Final = {
     "allowEval": False,
@@ -86,3 +90,12 @@ templates = Jinja2Templates(
 templates.env.globals["t"] = t
 templates.env.globals["estados_de_error"] = SCREEN_ERROR_STATUSES
 templates.env.globals["estados_reintentables"] = GRID_RETRY_STATUSES
+
+
+def page_context(request: Request) -> dict[str, object]:
+    """Lo que toda página lee de la petición: el tema elegido con el botón, si lo hay, y la ruta a
+    la que vuelve ese botón cuando se usa sin guiones."""
+    return {"tema": chosen_theme(request), "ruta_actual": request.url.path}
+
+
+templates.context_processors.append(page_context)

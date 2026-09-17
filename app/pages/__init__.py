@@ -9,6 +9,7 @@
 - :mod:`app.pages.accounts`: las cuentas institucionales y lo que guardan (E-25).
 - :mod:`app.pages.privacy`: el aviso de privacidad y los derechos del titular (E-27).
 - :mod:`app.pages.api_docs`: la documentación navegable de la interfaz de programación (E-27).
+- :mod:`app.pages.theme`: el tema claro u oscuro que se elige con el botón de la cabecera.
 - :mod:`app.pages.templating`: las plantillas Jinja2 y los recursos estáticos.
 
 Plantillas del servidor e interacciones parciales con HTMX, sin compilación de JavaScript ni
@@ -29,6 +30,7 @@ from app.pages.grid import router as grid_router
 from app.pages.privacy import router as privacy_router
 from app.pages.screen import router as screen_router
 from app.pages.templating import HTMX_CONFIG, STATIC_DIR
+from app.pages.theme import router as theme_router
 from app.pages.tutorial import router as tutorial_router
 from app.pages.variables import router as variables_router
 
@@ -44,3 +46,4 @@ router.include_router(admin_router)
 router.include_router(accounts_router)
 router.include_router(privacy_router)
 router.include_router(api_docs_router)
+router.include_router(theme_router)

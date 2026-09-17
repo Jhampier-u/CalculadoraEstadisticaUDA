@@ -198,7 +198,7 @@ class ResponseHeadersMiddleware:
 class ExtensionStaticFiles(StaticFiles):
     """``/static`` sirve solo lo que la pantalla usa (V12.5.1, V4.3.2).
 
-    Hojas de estilos, scripts, el icono y las licencias de las bibliotecas que se sirven. Una copia
+    Hojas de estilos, scripts, el icono, la letra y las licencias de lo que se sirve. Una copia
     de trabajo olvidada en el directorio —un ``.bak``, un ``.swp``, un ``.zip``— se construiría en
     la imagen con todo lo demás; así no llega a servirse. Tampoco nada cuyo nombre, o el de un
     directorio de su ruta, empiece por punto, como ``.gitkeep`` o ``.git``, ni ningún directorio.
@@ -206,7 +206,7 @@ class ExtensionStaticFiles(StaticFiles):
     Una clase de archivo nueva en la pantalla necesita su extensión en :attr:`SERVED_SUFFIXES`.
     """
 
-    SERVED_SUFFIXES: Final = frozenset({".css", ".js", ".svg", ".txt"})
+    SERVED_SUFFIXES: Final = frozenset({".css", ".js", ".svg", ".txt", ".woff2"})
 
     def lookup_path(self, path: str) -> tuple[str, os.stat_result | None]:
         route = PurePath(path)

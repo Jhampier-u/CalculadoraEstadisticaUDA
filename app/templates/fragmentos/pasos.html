@@ -1,0 +1,20 @@
+{# La barra de pasos de la pantalla de trabajo (rediseño, «pasos guiados»): Datos → Análisis → Resultados, cada paso enlazado a su parte de la pantalla, que sigue siendo la de las siete zonas de la Tabla 13. Sin guiones solo enlaza; pasos.js marca lo hecho y el paso actual, y resume cada uno con las plantillas que la barra trae aquí. #}
+<nav class="pasos" id="pasos" aria-label="{{ t('pasos') }}" data-una-fila="{{ t('paso_una_fila') }}" data-filas="{{ t('paso_filas', n='{n}') }}" data-una-variable="{{ t('paso_una_variable') }}" data-variables="{{ t('paso_variables', n='{n}') }}" data-una-tarjeta="{{ t('paso_una_tarjeta') }}" data-tarjetas="{{ t('paso_tarjetas', n='{n}') }}" data-datos-opcional="{{ t('paso_datos_opcional') }}">
+  <ol class="pasos__lista">
+    {% for clave, destino, numero in (('datos', '#zona-datos', 1), ('analisis', '#paso-analisis', 2), ('resultados', '#zona-resultados', 3)) %}
+    <li class="paso" data-paso="{{ clave }}">
+      <a class="paso__enlace" href="{{ destino }}">
+        <span class="paso__marca" aria-hidden="true">
+          <span class="paso__numero">{{ numero }}</span>
+          <svg class="icono paso__hecho" focusable="false"><use href="/static/img/iconos.svg#hecho"></use></svg>
+        </span>
+        <span class="paso__texto">
+          <span class="paso__nombre">{{ t('paso_' ~ clave) }}</span>
+          <span class="paso__resumen" data-resumen></span>
+        </span>
+        <span class="visualmente-oculto" data-hecho hidden>{{ t('paso_hecho') }}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ol>
+</nav>

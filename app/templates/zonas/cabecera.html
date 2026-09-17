@@ -1,4 +1,4 @@
-{# Zona A: identificación, acceso al tutorial y sesión. Fija en la parte superior (Tabla 13). El recorrido se abre desde aquí en cualquier momento, y el glosario, la privacidad y la cuenta en otra pestaña, sin perder las tarjetas del lienzo, que no se guardan en el servidor (E-24, E-28, RF-TUT-06). #}
+{# Zona A: identificación, acceso al tutorial y sesión. Fija en la parte superior (Tabla 13). El recorrido se abre desde aquí en cualquier momento, y el glosario, la privacidad y la cuenta en otra pestaña, sin perder las tarjetas del lienzo, que no se guardan en el servidor (E-24, E-28, RF-TUT-06). En un teléfono se ven los iconos, y sus nombres siguen ahí para los lectores de pantalla (rediseño). #}
 <header class="cabecera" id="zona-cabecera" aria-label="{{ t('titulo') }}">
   <div class="cabecera__marca">
     <img class="cabecera__icono" src="/static/img/icono.svg" alt="" width="32" height="32">
@@ -8,9 +8,19 @@
     </div>
   </div>
   <div class="cabecera__acciones">
-    <button class="boton boton--discreto" type="button" hx-post="/fragmentos/recorrido/empezar" hx-target="#recorrido-panel" hx-swap="innerHTML">{{ t('tutorial') }}</button>
-    <a class="enlace-boton" href="/glosario" target="_blank" rel="noopener">{{ t('glosario') }}</a>
-    <a class="enlace-boton" href="/privacidad" target="_blank" rel="noopener">{{ t('privacidad') }}</a>
+    <button class="boton boton--discreto" type="button" hx-post="/fragmentos/recorrido/empezar" hx-target="#recorrido-panel" hx-swap="innerHTML">
+      <svg class="icono" aria-hidden="true" focusable="false"><use href="/static/img/iconos.svg#tutorial"></use></svg>
+      <span class="cabecera__etiqueta">{{ t('tutorial') }}</span>
+    </button>
+    <a class="enlace-cabecera" href="/glosario" target="_blank" rel="noopener">
+      <svg class="icono" aria-hidden="true" focusable="false"><use href="/static/img/iconos.svg#glosario"></use></svg>
+      <span>{{ t('glosario') }}</span>
+    </a>
+    <a class="enlace-cabecera" href="/privacidad" target="_blank" rel="noopener">
+      <svg class="icono" aria-hidden="true" focusable="false"><use href="/static/img/iconos.svg#privacidad"></use></svg>
+      <span>{{ t('privacidad') }}</span>
+    </a>
     {% include "fragmentos/cuenta.html" %}
+    {% include "fragmentos/tema.html" %}
   </div>
 </header>

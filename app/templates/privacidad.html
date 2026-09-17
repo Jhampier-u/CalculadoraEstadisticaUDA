@@ -1,20 +1,10 @@
 {# El aviso de privacidad (E-27, RNF-PRI-03) y desde dónde se ejercen los derechos (RNF-PRI-04). Los plazos salen de la configuración vigente, no del texto. #}
 {% extends "base.html" %}
 {% block cuerpo %}
-<header class="cabecera" id="zona-cabecera" aria-label="{{ t('titulo') }}">
-  <div class="cabecera__marca">
-    <img class="cabecera__icono" src="/static/img/icono.svg" alt="" width="32" height="32">
-    <div class="cabecera__nombre">
-      <h1 class="cabecera__titulo">{{ t('privacidad_titulo') }}</h1>
-      <p class="cabecera__institucion">{{ t('institucion') }}</p>
-    </div>
-  </div>
-  <div class="cabecera__enlaces">
-    <a class="enlace-boton" href="/?recorrido=empezar">{{ t('tutorial') }}</a>
-    <a class="enlace-boton" href="/">{{ t('privacidad_volver') }}</a>
-  </div>
-</header>
+{% set pagina_volver = t('privacidad_volver') %}
+{% include "fragmentos/cabecera_pagina.html" %}
 <main class="pagina-texto">
+  <h1 class="pagina__titulo">{{ t('privacidad_titulo') }}</h1>
   <p class="pagina-texto__entrada">{{ t('privacidad_entrada') }}</p>
 
   <section class="pagina-texto__seccion" aria-labelledby="privacidad-que">

@@ -607,6 +607,26 @@ def test_los_ejemplos_se_cargan_con_una_sola_accion(navegador: TestClient) -> No
     assert _nombres(rejilla.raiz)[:2] == ["Puntaje", "Facultad"]
 
 
+def test_el_titulo_de_la_rejilla_lleva_sus_recuentos_para_la_barra_de_pasos(
+    navegador: TestClient,
+) -> None:
+    """Rediseño: la barra de pasos dice «24 filas · 2 variables» con las cifras del servidor, que
+    viajan en el título de la rejilla y se actualizan con él, también fuera de banda."""
+    rejilla = Rejilla(navegador)
+    (titulo,) = rejilla.raiz.buscar(lambda n: n.get("id") == "rejilla-titulo")
+    assert (titulo.get("data-filas"), titulo.get("data-variables")) == ("0", "0")
+
+    respuesta = rejilla.enviar("/fragmentos/rejilla/ejemplo", ejemplo="anexo_b1")
+    assert respuesta.status_code == 200, respuesta.text
+    (titulo,) = analizar(respuesta.text).buscar(lambda n: n.get("id") == "rejilla-titulo")
+    assert (titulo.get("data-filas"), titulo.get("data-variables")) == ("24", "2")
+
+    respuesta = rejilla.celda(25, 1, "70")
+    assert respuesta.status_code == 200, respuesta.text
+    (titulo,) = analizar(respuesta.text).buscar(lambda n: n.get("id") == "rejilla-titulo")
+    assert (titulo.get("hx-swap-oob"), titulo.get("data-filas")) == ("true", "25")
+
+
 def test_cargar_un_ejemplo_sobre_datos_pide_confirmacion_y_sustituye_el_conjunto(
     navegador: TestClient,
 ) -> None:

@@ -11,8 +11,8 @@
   {% elif sesion_abierta is defined and sesion_abierta %}
   <button class="boton boton--discreto" type="button" hx-post="/fragmentos/cuenta/salir" hx-target="#cuenta" hx-swap="outerHTML">{{ t('cuenta_salir') }}</button>
   {% else %}
-  <p class="cuenta__sesion"><span class="visualmente-oculto">{{ t('sesion') }}: </span>{{ t('sesion_anonima') }}</p>
   {% if registro_activo %}
+  <p class="cuenta__sesion"><span class="visualmente-oculto">{{ t('sesion') }}: </span>{{ t('sesion_anonima') }}</p>
   <details class="menu cuenta__entrar">
     <summary class="menu__boton">{{ t('cuenta_entrar') }}</summary>
     <form class="cuenta__formulario" hx-post="/fragmentos/cuenta/entrar" hx-target="#cuenta" hx-swap="outerHTML">
@@ -26,7 +26,14 @@
     </form>
   </details>
   {% else %}
-  <p class="cuenta__sin-registro">{{ t('cuenta_sin_registro') }}</p>
+  {# Sin registro, la sesión anónima dice por qué no se puede entrar al desplegarla, sin ocupar la cabecera (rediseño). #}
+  <details class="menu cuenta__anonima">
+    <summary class="menu__boton cuenta__sesion">
+      <svg class="icono" aria-hidden="true" focusable="false"><use href="/static/img/iconos.svg#cuenta"></use></svg>
+      <span class="visualmente-oculto">{{ t('sesion') }}: </span><span class="cabecera__etiqueta">{{ t('sesion_anonima') }}</span>
+    </summary>
+    <p class="cuenta__sin-registro">{{ t('cuenta_sin_registro') }}</p>
+  </details>
   {% endif %}
   {% endif %}
 </div>

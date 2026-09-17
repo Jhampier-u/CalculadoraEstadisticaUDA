@@ -1,46 +1,66 @@
 /*
-  Calculadora Estadística UDA · pantalla de trabajo (E-17, Tabla 13).
+  Calculadora Estadística UDA · hoja de estilos (rediseño sobre el E-17, Tabla 13).
 
-  Contención: neutros con un leve tinte del acento y un solo acento, el azul de los gráficos
-  (Okabe e Ito), reservado a la selección, al foco y a las acciones. Los colores se declaran
-  una sola vez, aquí en :root; el resto de la hoja solo usa las variables, y
-  tests/unit/test_estilos.py comprueba el contraste de cada par que se combina (RNF-ACC-02).
+  «La pizarra ordenada»: superficies planas con bordes finos, un único azul profundo para actuar y un
+  ámbar reservado a lo que enseña (las reglas de cálculo, el «¿Cómo se calculó?» y el paso actual).
+  El sistema completo, con sus porqués, está en DESIGN.md.
 
-  Letra del sistema: ni fuentes ni recursos de terceros (RNF-PRI-05).
+  Colores: cada uno se declara una sola vez, aquí en :root, con sus dos temas,
+  light-dark(claro, oscuro). El tema lo decide color-scheme: el del sistema, o el que se elige con el
+  botón de tema, que pone data-tema en <html>. El resto de la hoja solo usa las variables, y
+  tests/unit/test_estilos.py comprueba el contraste de cada par que se combina en los dos temas
+  (RNF-ACC-02).
 
-  Disposición (RF-IUS-06):
+  Letra: Atkinson Hyperlegible Next y su versión monoespaciada para las cifras, servidas por la
+  propia aplicación desde /static/fuentes (licencia OFL); nada de terceros (RNF-PRI-05).
+
+  Disposición (RF-IUS-06), con la barra de pasos arriba:
   - hasta 64rem, una columna en el orden de la Tabla 13;
-  - desde 64rem, los datos arriba y, debajo, los controles junto a los resultados;
-  - desde 120rem, datos, controles y resultados en tres columnas.
+  - desde 64rem, los datos arriba y, debajo, el análisis junto a los resultados;
+  - desde 120rem, datos, análisis y resultados en tres columnas.
 */
 
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
 
-  --color-fondo: #F2F5F8;
-  --color-superficie: #FFFFFF;
-  --color-superficie-alterna: #E8EDF2;
-  --color-tinta: #16202A;
-  --color-tinta-suave: #4A5563;
-  --color-acento: #0072B2;
-  --color-acento-hundido: #005A8C;
-  --color-sobre-acento: #FFFFFF;
-  --color-seleccion: #E1EEF7;
-  --color-borde: #D3DBE3;
-  --color-borde-control: #66727F;
-  --color-foco: #0072B2;
-  /* Aviso de la rejilla (E-18): celdas incompatibles, errores y acciones destructivas. */
-  --color-aviso: #9E4300;
-  --color-aviso-fondo: #FCEFE6;
-  /* Panel de explicación (E-20): una sombra corta que lo separa del lienzo que tapa. */
-  --sombra-panel: 0 4px 8px rgb(22 32 42 / 0.18);
+  --color-fondo: light-dark(#F5F7F9, #0E131C);
+  --color-superficie: light-dark(#FFFFFF, #161C26);
+  --color-superficie-alterna: light-dark(#EDF0F6, #1F2531);
+  --color-tinta: light-dark(#171E2C, #E8EBF1);
+  --color-tinta-suave: light-dark(#535B69, #B0B8C5);
+  --color-acento: light-dark(#2C56A8, #85B3F7);
+  --color-acento-hundido: light-dark(#20428D, #AACDFF);
+  --color-sobre-acento: light-dark(#FFFFFF, #0D1421);
+  --color-seleccion: light-dark(#E3EEFD, #21304C);
+  --color-borde: light-dark(#DCE0E6, #292E38);
+  /* Contorno de botones con texto: decorativo, porque el texto ya identifica el control. */
+  --color-borde-boton: light-dark(#C3C9D3, #3B4351);
+  --color-borde-control: light-dark(#7A818D, #788190);
+  --color-foco: light-dark(#3967C1, #98C0FB);
+  /* Lo que enseña: reglas de cálculo, explicaciones y el paso actual. */
+  --color-calido: light-dark(#F2AF48, #EBB353);
+  --color-calido-fondo: light-dark(#FEF4DF, #36250D);
+  --color-calido-tinta: light-dark(#804D18, #F4C677);
+  --color-sobre-calido: light-dark(#171E2C, #0D1421);
+  /* Errores, celdas incompatibles y acciones que borran (E-18). */
+  --color-aviso: light-dark(#AE2E27, #F49383);
+  --color-aviso-fondo: light-dark(#FFEEEC, #451E1A);
 
-  --fuente: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Ubuntu, Cantarell,
-    "Helvetica Neue", Arial, sans-serif;
+  /* Lo que flota sobre el contenido: menús, el panel de explicación, el recorrido y el aviso. */
+  --sombra-flotante: 0 1px 2px light-dark(#171E2C1F, #00000073),
+    0 6px 8px -2px light-dark(#171E2C29, #0000008C);
+
+  --fuente: "Atkinson Hyperlegible Next", "Segoe UI Variable Text", "Segoe UI", system-ui,
+    -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --fuente-cifras: "Atkinson Hyperlegible Mono", "Cascadia Mono", Consolas, "SF Mono", Menlo,
+    "Liberation Mono", monospace;
   --texto-xs: 0.8125rem;
   --texto-s: 0.875rem;
+  --texto-boton: 0.9375rem;
   --texto-m: 1rem;
   --texto-l: 1.125rem;
+  --texto-xl: 1.375rem;
+  --texto-xxl: 1.75rem;
 
   --espacio-1: 0.25rem;
   --espacio-2: 0.5rem;
@@ -48,21 +68,71 @@
   --espacio-4: 1rem;
   --espacio-5: 1.5rem;
   --espacio-6: 2rem;
+  --espacio-7: 3rem;
+  --margen-pagina: 1rem;
 
-  --radio-control: 6px;
-  --radio-zona: 10px;
+  --radio-control: 8px;
+  --radio-zona: 12px;
+  --radio-pildora: 999px;
   --alto-control: 2.75rem;
+  --alto-compacto: 2.25rem;
+  --alto-cabecera: 4rem;
+  --medida-lectura: 70ch;
 
   --capa-rejilla-fila: 1;
   --capa-rejilla-columna: 2;
   --capa-rejilla-esquina: 3;
   --capa-rejilla-motivo: 4;
+  --capa-pasos: 8;
   --capa-cabecera: 10;
+  --capa-menu: 12;
   --capa-recorrido: 15;
   --capa-salto: 20;
   --capa-aviso: 30;
 
   --transicion: 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* El botón de tema fija uno de los dos; sin elegir nada, decide el sistema. */
+:root[data-tema="claro"] {
+  color-scheme: light;
+}
+
+:root[data-tema="oscuro"] {
+  color-scheme: dark;
+}
+
+/* ─────────────────────────────── letra ─────────────────────────────── */
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("/static/fuentes/atkinson-hyperlegible-next-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
+    U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("/static/fuentes/atkinson-hyperlegible-next-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Mono";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("/static/fuentes/atkinson-hyperlegible-mono-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
 /* ─────────────────────────────── base ─────────────────────────────── */
@@ -75,7 +145,7 @@
 
 html {
   /* La cabecera es fija: lo enfocado nunca queda debajo de ella (WCAG 2.4.11). */
-  scroll-padding-top: 6.5rem;
+  scroll-padding-top: 8rem;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
@@ -86,13 +156,17 @@ body {
   color: var(--color-tinta);
   font-family: var(--fuente);
   font-size: var(--texto-m);
-  line-height: 1.5;
+  line-height: 1.55;
+  font-kerning: normal;
   font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 h1,
 h2,
-h3 {
+h3,
+h4 {
   text-wrap: balance;
 }
 
@@ -102,6 +176,17 @@ p {
 
 img {
   max-width: 100%;
+}
+
+a {
+  color: var(--color-acento);
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+
+a:hover {
+  color: var(--color-acento-hundido);
+  text-decoration-thickness: 2px;
 }
 
 fieldset {
@@ -116,12 +201,20 @@ legend {
 }
 
 button,
-select {
+input,
+select,
+textarea {
   font: inherit;
+  color: inherit;
+}
+
+::selection {
+  color: var(--color-tinta);
+  background: var(--color-seleccion);
 }
 
 :focus-visible {
-  outline: 3px solid var(--color-foco);
+  outline: 2px solid var(--color-foco);
   outline-offset: 2px;
 }
 
@@ -137,6 +230,18 @@ select {
   border: 0;
 }
 
+/* Iconos del sprite /static/img/iconos.svg: trazo del color del texto que acompañan. */
+.icono {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* Enlaces de salto: fuera de la vista hasta que reciben el foco. */
 .salto {
   position: absolute;
@@ -144,15 +249,546 @@ select {
   left: var(--espacio-2);
   z-index: var(--capa-salto);
   padding: var(--espacio-2) var(--espacio-4);
-  background: var(--color-acento-hundido);
   color: var(--color-sobre-acento);
+  background: var(--color-acento-hundido);
   border-radius: var(--radio-control);
   font-weight: 600;
+  text-decoration: none;
   transform: translateY(-300%);
 }
 
 .salto:focus {
   transform: none;
+}
+
+/* ─────────────────────────────── botones ─────────────────────────────── */
+
+.boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espacio-2);
+  min-height: var(--alto-control);
+  padding-inline: var(--espacio-4);
+  color: var(--color-tinta);
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde-boton);
+  border-radius: var(--radio-control);
+  font-size: var(--texto-boton);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--transicion),
+    border-color var(--transicion),
+    color var(--transicion),
+    transform var(--transicion);
+}
+
+.boton:hover {
+  color: var(--color-tinta);
+  background: var(--color-superficie-alterna);
+  border-color: var(--color-borde-control);
+}
+
+.boton:active {
+  transform: translateY(1px);
+}
+
+.boton:disabled,
+.boton[aria-disabled="true"] {
+  color: var(--color-tinta-suave);
+  background: var(--color-superficie-alterna);
+  border-color: var(--color-borde);
+  cursor: not-allowed;
+  transform: none;
+}
+
+.boton--principal {
+  color: var(--color-sobre-acento);
+  background: var(--color-acento);
+  border-color: var(--color-acento);
+}
+
+.boton--principal:hover {
+  color: var(--color-sobre-acento);
+  background: var(--color-acento-hundido);
+  border-color: var(--color-acento-hundido);
+}
+
+/* Confirma algo que borra: relleno de aviso, con su texto que lo dice. */
+.boton--peligro {
+  color: var(--color-sobre-acento);
+  background: var(--color-aviso);
+  border-color: var(--color-aviso);
+}
+
+.boton--peligro:hover {
+  color: var(--color-sobre-acento);
+  background: var(--color-aviso);
+  border-color: var(--color-tinta);
+}
+
+/* Lleva a borrar, sin borrar todavía: el texto y el borde de aviso. */
+.boton--destructivo {
+  color: var(--color-aviso);
+  border-color: var(--color-aviso);
+}
+
+.boton--destructivo:hover {
+  color: var(--color-aviso);
+  background: var(--color-aviso-fondo);
+  border-color: var(--color-aviso);
+}
+
+.boton--discreto {
+  justify-self: start;
+  min-height: var(--alto-compacto);
+  padding-inline: var(--espacio-3);
+  color: var(--color-tinta-suave);
+  background: transparent;
+  border-color: transparent;
+  font-size: var(--texto-s);
+}
+
+.boton--discreto:hover {
+  color: var(--color-tinta);
+  background: var(--color-superficie-alterna);
+  border-color: transparent;
+}
+
+.boton--icono {
+  min-width: var(--alto-control);
+  padding-inline: 0;
+}
+
+.boton--discreto.boton--icono {
+  min-width: var(--alto-compacto);
+}
+
+/* Se consulta, no se elige: parece un enlace, con subrayado. */
+.enlace-boton {
+  display: inline;
+  min-height: 1.5rem;
+  padding: 0;
+  color: var(--color-acento);
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: var(--texto-s);
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.enlace-boton:hover {
+  color: var(--color-acento-hundido);
+  text-decoration-thickness: 2px;
+}
+
+/* ─────────────────────────────── campos y opciones ─────────────────────────────── */
+
+.campo {
+  display: grid;
+  gap: var(--espacio-1);
+}
+
+.campo__etiqueta {
+  font-size: var(--texto-s);
+  font-weight: 600;
+}
+
+.campo__control {
+  width: 100%;
+  min-height: var(--alto-control);
+  padding-inline: var(--espacio-3);
+  color: var(--color-tinta);
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde-control);
+  border-radius: var(--radio-control);
+  transition: border-color var(--transicion);
+}
+
+.campo__control:hover {
+  border-color: var(--color-tinta-suave);
+}
+
+.campo__control::placeholder {
+  color: var(--color-tinta-suave);
+  opacity: 1;
+}
+
+.campo__control[aria-invalid="true"] {
+  border: 2px solid var(--color-aviso);
+}
+
+.campo__ayuda,
+.grupo__ayuda {
+  color: var(--color-tinta-suave);
+  font-size: var(--texto-xs);
+  line-height: 1.45;
+}
+
+.campo__aviso {
+  color: var(--color-aviso);
+  font-size: var(--texto-xs);
+  font-weight: 600;
+}
+
+/* El signo es visual: el aviso ya lo dice su texto. */
+.campo__aviso:not(:empty)::before {
+  content: "! " / "";
+}
+
+.grupo {
+  display: grid;
+  gap: var(--espacio-2);
+}
+
+.grupo__leyenda {
+  margin-bottom: var(--espacio-2);
+  color: var(--color-tinta);
+  font-size: var(--texto-s);
+  font-weight: 700;
+}
+
+.grupo__opciones {
+  display: grid;
+  gap: var(--espacio-2);
+}
+
+/*
+  Cada opción es un control nativo con su etiqueta, en una fila que se puede pulsar entera. La
+  elegida se distingue por el control marcado, un borde doble y el peso de la letra, no solo por el
+  color (RNF-ACC-03).
+*/
+.opcion {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  min-height: var(--alto-control);
+  padding-inline: var(--espacio-3);
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-control);
+  transition:
+    background-color var(--transicion),
+    border-color var(--transicion);
+}
+
+.opcion:hover {
+  border-color: var(--color-borde-control);
+}
+
+.opcion:has(.opcion__control:checked) {
+  background: var(--color-seleccion);
+  border-color: var(--color-acento);
+  box-shadow: inset 0 0 0 1px var(--color-acento);
+}
+
+/* El foco se ve en toda la fila, más grande que el del control, que no lo repite. */
+.opcion:has(.opcion__control:focus-visible) {
+  outline: 2px solid var(--color-foco);
+  outline-offset: 2px;
+}
+
+.opcion .opcion__control:focus-visible {
+  outline-color: transparent;
+}
+
+.opcion__control {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  accent-color: var(--color-acento);
+  cursor: pointer;
+}
+
+.opcion__etiqueta {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  align-self: stretch;
+  font-size: var(--texto-boton);
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.opcion:has(.opcion__control:checked) .opcion__etiqueta {
+  font-weight: 600;
+}
+
+select.campo__control {
+  cursor: pointer;
+}
+
+/* ─────────────────────────────── avisos, marcas y estados ─────────────────────────────── */
+
+/* Región de estado: vacía no ocupa sitio, pero sigue en la página para que se anuncie. */
+.aviso-estado {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  padding: var(--espacio-2) var(--espacio-3);
+  color: var(--color-tinta);
+  background: var(--color-seleccion);
+  border-radius: var(--radio-control);
+  font-size: var(--texto-s);
+}
+
+/* Un error se distingue por su marco, su peso y su signo, no solo por el color (RNF-ACC-03). */
+.aviso-estado--error {
+  color: var(--color-aviso);
+  background: var(--color-aviso-fondo);
+  border: 1px solid var(--color-aviso);
+  font-weight: 600;
+}
+
+/* El signo es visual: el error ya lo dice el texto, así que no se lee (texto alternativo vacío). */
+.aviso-estado--error::before {
+  content: "!" / "";
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--color-sobre-acento);
+  background: var(--color-aviso);
+  border-radius: 50%;
+  font-size: var(--texto-xs);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espacio-1);
+  padding: 0.125rem var(--espacio-2);
+  color: var(--color-tinta-suave);
+  background: var(--color-superficie-alterna);
+  border-radius: var(--radio-pildora);
+  font-size: var(--texto-xs);
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+/*
+  Indicador de progreso (RF-IUS-05). HTMX le pone la clase htmx-request mientras dura la petición;
+  se hace visible con un segundo de retraso, así que lo que tarda menos no lo enseña. Lo dice su
+  texto; la barra solo acompaña.
+*/
+.progreso {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  color: var(--color-tinta-suave);
+  font-size: var(--texto-s);
+  visibility: hidden;
+}
+
+.progreso.htmx-request {
+  visibility: visible;
+  transition: visibility 0s linear 1s;
+}
+
+.progreso__barra {
+  position: relative;
+  flex: none;
+  width: 3rem;
+  height: 0.25rem;
+  overflow: hidden;
+  background: var(--color-borde);
+  border-radius: var(--radio-pildora);
+}
+
+.progreso__barra::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background: var(--color-acento);
+  border-radius: inherit;
+  animation: progreso-avance 1.2s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+@keyframes progreso-avance {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}
+
+/* Menú desplegable nativo: se abre sobre el contenido, sin empujarlo, y se cierra con su botón. */
+.menu {
+  position: relative;
+}
+
+.menu__boton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  min-height: var(--alto-control);
+  padding-inline: var(--espacio-4);
+  color: var(--color-tinta);
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde-boton);
+  border-radius: var(--radio-control);
+  font-size: var(--texto-boton);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+  transition:
+    background-color var(--transicion),
+    border-color var(--transicion);
+}
+
+.menu__boton:hover {
+  background: var(--color-superficie-alterna);
+  border-color: var(--color-borde-control);
+}
+
+.menu__boton::-webkit-details-marker {
+  display: none;
+}
+
+/* Abierto o cerrado lo dice la forma de la flecha, no un color. */
+.menu__boton::after {
+  content: "";
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-25%) rotate(45deg);
+  transition: transform var(--transicion);
+}
+
+.menu[open] > .menu__boton::after {
+  transform: translateY(25%) rotate(-135deg);
+}
+
+.menu[open] > .menu__boton {
+  background: var(--color-superficie-alterna);
+}
+
+.menu__lista {
+  position: absolute;
+  top: calc(100% + var(--espacio-1));
+  left: 0;
+  z-index: var(--capa-menu);
+  display: grid;
+  gap: 2px;
+  width: max-content;
+  max-width: min(24rem, calc(100vw - 2rem));
+  margin: 0;
+  padding: var(--espacio-1);
+  list-style: none;
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-control);
+  box-shadow: var(--sombra-flotante);
+}
+
+.menu__opcion {
+  width: 100%;
+  min-height: var(--alto-control);
+  padding: var(--espacio-2) var(--espacio-3);
+  color: var(--color-tinta);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.menu__opcion:hover {
+  background: var(--color-seleccion);
+}
+
+/* Un apartado que se abre en su sitio: el estado lo dice la forma de la flecha. */
+.desplegable {
+  margin-top: var(--espacio-3);
+}
+
+.desplegable__resumen {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-3);
+  min-height: var(--alto-control);
+  padding-inline: var(--espacio-3);
+  color: var(--color-tinta);
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde-boton);
+  border-radius: var(--radio-control);
+  font-size: var(--texto-boton);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+  transition:
+    background-color var(--transicion),
+    border-color var(--transicion);
+}
+
+.desplegable__resumen:hover {
+  background: var(--color-superficie-alterna);
+  border-color: var(--color-borde-control);
+}
+
+.desplegable__resumen::-webkit-details-marker {
+  display: none;
+}
+
+.desplegable__resumen::before {
+  content: "";
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--transicion);
+}
+
+.desplegable[open] > .desplegable__resumen::before {
+  transform: rotate(45deg);
+}
+
+/* Sin nada que enseñar todavía: lo que aparecerá y qué hacer para verlo. */
+.vacio {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--espacio-2);
+  padding: var(--espacio-6) var(--espacio-4);
+  color: var(--color-tinta-suave);
+  text-align: center;
+  background: var(--color-fondo);
+  border: 1px dashed var(--color-borde-boton);
+  border-radius: var(--radio-control);
+}
+
+.vacio p {
+  max-width: 52ch;
+}
+
+.vacio__titulo {
+  color: var(--color-tinta);
+  font-weight: 600;
+}
+
+.vacio__ayuda {
+  font-size: var(--texto-s);
 }
 
 /* ─────────────────────────────── zona A: cabecera ─────────────────────────────── */
@@ -165,8 +801,9 @@ select {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--espacio-1) var(--espacio-4);
-  padding: var(--espacio-2) var(--espacio-4);
+  gap: var(--espacio-2) var(--espacio-4);
+  min-height: var(--alto-cabecera);
+  padding: var(--espacio-2) var(--margen-pagina);
   background: var(--color-superficie);
   border-bottom: 1px solid var(--color-borde);
 }
@@ -185,87 +822,407 @@ select {
 }
 
 .cabecera__nombre {
+  display: grid;
   min-width: 0;
 }
 
 .cabecera__titulo {
   margin: 0;
-  font-size: var(--texto-l);
+  font-size: var(--texto-m);
   font-weight: 700;
+  letter-spacing: -0.005em;
   line-height: 1.25;
 }
 
-.cabecera__institucion,
-.cabecera__sesion {
+.cabecera__institucion {
   color: var(--color-tinta-suave);
   font-size: var(--texto-xs);
+  line-height: 1.3;
 }
 
-/* Las páginas que no son la de trabajo: el tutorial y la vuelta a la calculadora (RF-TUT-06). */
-.cabecera__enlaces {
+.cabecera__acciones {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--espacio-1) var(--espacio-4);
+  gap: var(--espacio-1);
 }
 
-/* ─────────────────────────────── disposición ─────────────────────────────── */
+/* Tutorial, glosario, privacidad y cuenta: navegación discreta, con su icono. */
+.enlace-cabecera,
+.cabecera__acciones > .boton--discreto,
+.cabecera__acciones .cuenta .enlace-boton,
+.cabecera__acciones > .enlace-boton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  min-height: var(--alto-compacto);
+  padding-inline: var(--espacio-3);
+  color: var(--color-tinta-suave);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radio-control);
+  font-size: var(--texto-s);
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background-color var(--transicion),
+    color var(--transicion);
+}
+
+.enlace-cabecera:hover,
+.cabecera__acciones > .boton--discreto:hover,
+.cabecera__acciones .cuenta .enlace-boton:hover,
+.cabecera__acciones > .enlace-boton:hover {
+  color: var(--color-tinta);
+  background: var(--color-superficie-alterna);
+  text-decoration: none;
+}
+
+/* El botón de tema: la luna ofrece el oscuro; el sol, con el oscuro pulsado, vuelve al claro. */
+.tema {
+  display: flex;
+  margin: 0;
+}
+
+.tema__boton {
+  color: var(--color-tinta-suave);
+}
+
+.tema__icono--sol,
+.tema__boton[aria-pressed="true"] .tema__icono--luna {
+  display: none;
+}
+
+.tema__boton[aria-pressed="true"] .tema__icono--sol {
+  display: block;
+}
+
+/* La sesión o la cuenta (E-25): quién es y, sin registro, por qué no se puede entrar. */
+.cuenta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--espacio-1) var(--espacio-2);
+  min-width: 0;
+}
+
+.cuenta__correo,
+.cuenta__sesion,
+.cuenta__mensaje {
+  margin: 0;
+  color: var(--color-tinta-suave);
+  font-size: var(--texto-s);
+}
+
+.cuenta__sesion {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  padding-inline: var(--espacio-3);
+  background: var(--color-superficie-alterna);
+  border-radius: var(--radio-pildora);
+  font-size: var(--texto-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cuenta__correo {
+  max-width: 16rem;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Sin registro: «Sesión anónima» se despliega y dice por qué no se puede entrar. */
+.cuenta__anonima > .cuenta__sesion {
+  min-height: var(--alto-compacto);
+  padding-inline: var(--espacio-3);
+  color: var(--color-tinta-suave);
+  border-color: transparent;
+  border-radius: var(--radio-pildora);
+  font-size: var(--texto-s);
+}
+
+.cuenta__anonima > .cuenta__sesion:hover,
+.cuenta__anonima[open] > .cuenta__sesion {
+  color: var(--color-tinta);
+  background: var(--color-superficie-alterna);
+  border-color: transparent;
+}
+
+.cuenta__sin-registro,
+.cuenta__formulario {
+  position: absolute;
+  top: calc(100% + var(--espacio-1));
+  right: 0;
+  z-index: var(--capa-menu);
+  width: min(22rem, calc(100vw - 2rem));
+  margin: 0;
+  padding: var(--espacio-4);
+  color: var(--color-tinta);
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-zona);
+  box-shadow: var(--sombra-flotante);
+  font-size: var(--texto-s);
+  line-height: 1.5;
+}
+
+.cuenta__entrar > .menu__boton {
+  min-height: var(--alto-compacto);
+  font-size: var(--texto-s);
+}
+
+.cuenta__formulario {
+  display: grid;
+  gap: var(--espacio-3);
+  justify-items: start;
+}
+
+.cuenta__formulario .campo {
+  width: 100%;
+}
+
+/* Las páginas que no son la de trabajo: su título va en el contenido, como el de un documento. */
+.pagina__encabezado {
+  display: grid;
+  gap: var(--espacio-1);
+}
+
+.pagina__titulo {
+  margin: 0;
+  font-size: var(--texto-xxl);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.pagina__subtitulo {
+  color: var(--color-tinta-suave);
+}
+
+/* ─────────────────────────────── disposición y pasos ─────────────────────────────── */
 
 .trabajo {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
+    "pasos"
     "datos"
     "controles"
     "resultados";
   gap: var(--espacio-4);
-  max-width: 160rem;
+  max-width: 100rem;
   margin-inline: auto;
-  padding: var(--espacio-4);
+  padding: var(--espacio-4) var(--margen-pagina) var(--espacio-7);
 }
 
 .zona--datos {
   grid-area: datos;
 }
 
-.controles {
-  grid-area: controles;
-  display: grid;
-  align-content: start;
-  gap: var(--espacio-4);
-  min-width: 0;
-}
-
 .zona--resultados {
   grid-area: resultados;
 }
 
-@media (min-width: 40rem) {
-  html {
-    scroll-padding-top: 5rem;
-  }
-
-  .trabajo {
-    padding: var(--espacio-5);
-  }
+/* El paso 2: módulo, variables y reglas de cálculo (zonas C, D y E), con su título. */
+.controles {
+  grid-area: controles;
+  display: grid;
+  align-content: start;
+  gap: var(--espacio-3);
+  min-width: 0;
 }
 
-@media (min-width: 64rem) {
-  .trabajo {
-    grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr);
-    grid-template-areas:
-      "datos datos"
-      "controles resultados";
-    align-items: start;
-    gap: var(--espacio-5);
-  }
+/*
+  La barra de pasos (rediseño): Datos → Análisis → Resultados. Cada paso lleva su número y, con
+  pasos.js, su estado: hecho (el acento, con su marca), actual (el ámbar, aria-current) o pendiente.
+  La línea que los une se colorea hasta el último hecho.
+*/
+.pasos {
+  grid-area: pasos;
+  min-width: 0;
+  padding: var(--espacio-2);
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-zona);
 }
 
-@media (min-width: 120rem) {
-  .trabajo {
-    grid-template-columns: minmax(0, 1.25fr) minmax(20rem, 24rem) minmax(0, 1fr);
-    grid-template-areas: "datos controles resultados";
-  }
+.pasos__lista {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--espacio-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paso {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  min-width: 0;
+}
+
+/* La línea hasta el paso siguiente ocupa lo que el paso deja libre. */
+.paso:not(:last-child)::after {
+  content: "";
+  flex: 1 1 auto;
+  min-width: var(--espacio-3);
+  height: 2px;
+  background: var(--color-borde);
+  border-radius: 1px;
+}
+
+.paso[data-estado="hecho"]:not(:last-child)::after {
+  background: var(--color-acento);
+}
+
+.paso__enlace {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--espacio-3);
+  min-width: 0;
+  min-height: 3.25rem;
+  padding: var(--espacio-2) var(--espacio-3) var(--espacio-2) var(--espacio-2);
+  color: var(--color-tinta);
+  text-decoration: none;
+  border-radius: var(--radio-control);
+  transition: background-color var(--transicion);
+}
+
+.paso__enlace:hover {
+  color: var(--color-tinta);
+  background: var(--color-superficie-alterna);
+  text-decoration: none;
+}
+
+.paso__enlace[aria-current="step"] {
+  background: var(--color-calido-fondo);
+}
+
+.paso__marca {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  color: var(--color-tinta-suave);
+  background: var(--color-superficie);
+  border: 2px solid var(--color-borde-control);
+  border-radius: 50%;
+  font-size: var(--texto-s);
+  font-weight: 700;
+  line-height: 1;
+  transition:
+    background-color var(--transicion),
+    border-color var(--transicion),
+    color var(--transicion);
+}
+
+.paso__hecho {
+  display: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  stroke-width: 2.5;
+}
+
+.paso[data-estado="hecho"] .paso__marca {
+  color: var(--color-sobre-acento);
+  background: var(--color-acento);
+  border-color: var(--color-acento);
+}
+
+.paso[data-estado="hecho"] .paso__numero {
+  display: none;
+}
+
+.paso[data-estado="hecho"] .paso__hecho {
+  display: block;
+}
+
+.paso__enlace[aria-current="step"] .paso__marca {
+  color: var(--color-sobre-calido);
+  background: var(--color-calido);
+  border-color: var(--color-calido-tinta);
+}
+
+/* Con el tamaño de muestra, los datos no hacen falta: el paso se ve, discontinuo. */
+.paso[data-estado="opcional"] .paso__marca {
+  border-style: dashed;
+}
+
+.paso__texto {
+  display: grid;
+  min-width: 0;
+}
+
+.paso__nombre {
+  font-size: var(--texto-boton);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.paso__resumen {
+  overflow: hidden;
+  color: var(--color-tinta-suave);
+  font-size: var(--texto-xs);
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paso__resumen:empty {
+  display: none;
+}
+
+/* Los títulos de los tres pasos llevan su número, como en la barra: visual, no se lee. */
+.paso-titulo,
+#datos-titulo,
+#resultados-titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-3);
+}
+
+.paso-titulo::before,
+#datos-titulo::before,
+#resultados-titulo::before {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--color-acento);
+  background: var(--color-seleccion);
+  border-radius: 50%;
+  font-size: var(--texto-s);
+  font-weight: 700;
+  line-height: 1;
+}
+
+#datos-titulo::before {
+  content: "1" / "";
+}
+
+.paso-titulo::before {
+  content: "2" / "";
+}
+
+#resultados-titulo::before {
+  content: "3" / "";
+}
+
+.paso-titulo {
+  margin: 0;
+  padding: var(--espacio-1) var(--espacio-1) 0;
+  font-size: var(--texto-xl);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
 }
 
 /* ─────────────────────────────── zonas ─────────────────────────────── */
@@ -278,23 +1235,20 @@ select {
   border-radius: var(--radio-zona);
 }
 
-.zona--modulos {
-  background: var(--color-superficie-alterna);
-}
-
 .zona__cabecera {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--espacio-3);
-  margin-bottom: var(--espacio-3);
+  margin-bottom: var(--espacio-4);
 }
 
 .zona__titulo {
   margin: 0 0 var(--espacio-3);
   font-size: var(--texto-l);
-  font-weight: 650;
+  font-weight: 700;
+  letter-spacing: -0.005em;
   line-height: 1.3;
 }
 
@@ -302,25 +1256,24 @@ select {
   margin: 0;
 }
 
-.vacio {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: var(--espacio-1);
-  padding: var(--espacio-5) var(--espacio-4);
-  color: var(--color-tinta-suave);
-  text-align: center;
-  border: 1px dashed var(--color-borde-control);
-  border-radius: var(--radio-control);
+#datos-titulo,
+#resultados-titulo {
+  font-size: var(--texto-xl);
+  letter-spacing: -0.01em;
 }
 
-.vacio p {
-  max-width: 60ch;
+/* Las zonas con el foco del teclado al llegar desde un enlace de salto o de la barra de pasos. */
+.zona:focus-visible,
+.controles:focus-visible {
+  outline-offset: 4px;
 }
 
-.vacio__titulo {
-  color: var(--color-tinta);
-  font-weight: 600;
+.zona.zona--modulos {
+  padding: var(--espacio-3);
+}
+
+.zona--modulos .grupo__leyenda {
+  padding-inline: var(--espacio-1);
 }
 
 .zona--datos .vacio {
@@ -328,199 +1281,10 @@ select {
 }
 
 .zona--resultados .vacio {
-  min-height: 10rem;
+  min-height: 14rem;
 }
 
-/* ─────────────────────────────── controles ─────────────────────────────── */
-
-.grupo {
-  display: grid;
-  gap: var(--espacio-2);
-}
-
-.grupo__leyenda {
-  margin-bottom: var(--espacio-2);
-  font-weight: 600;
-}
-
-.grupo__opciones {
-  display: grid;
-  gap: var(--espacio-2);
-}
-
-.modulos__opciones {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
-  gap: var(--espacio-2);
-}
-
-/*
-  Cada opción es un botón de opción nativo con su etiqueta, en una fila que se puede pulsar
-  entera. La elegida se distingue por el punto del control, un borde doble y el peso de la
-  letra, no solo por el color (RNF-ACC-03).
-*/
-.opcion {
-  display: flex;
-  align-items: center;
-  gap: var(--espacio-2);
-  min-height: var(--alto-control);
-  padding-inline: var(--espacio-3);
-  background: var(--color-superficie);
-  border: 1px solid var(--color-borde-control);
-  border-radius: var(--radio-control);
-  transition:
-    background-color var(--transicion),
-    border-color var(--transicion);
-}
-
-.opcion:hover {
-  border-color: var(--color-acento);
-}
-
-.opcion:has(.opcion__control:checked) {
-  background: var(--color-seleccion);
-  border-color: var(--color-acento);
-  box-shadow: inset 0 0 0 1px var(--color-acento);
-}
-
-.opcion__control {
-  flex: none;
-  width: 1.125rem;
-  height: 1.125rem;
-  margin: 0;
-  accent-color: var(--color-acento);
-}
-
-.opcion__etiqueta {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  align-self: stretch;
-  cursor: pointer;
-}
-
-.opcion:has(.opcion__control:checked) .opcion__etiqueta {
-  font-weight: 600;
-}
-
-.campo {
-  display: grid;
-}
-
-.campo__control {
-  min-height: var(--alto-control);
-  padding-inline: var(--espacio-3);
-  color: var(--color-tinta);
-  background: var(--color-superficie);
-  border: 1px solid var(--color-borde-control);
-  border-radius: var(--radio-control);
-}
-
-.boton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--alto-control);
-  padding-inline: var(--espacio-4);
-  color: var(--color-tinta);
-  background: var(--color-superficie);
-  border: 1px solid var(--color-borde-control);
-  border-radius: var(--radio-control);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.boton:hover {
-  border-color: var(--color-acento);
-}
-
-/* ─────────────────────────────── zonas D, E, F y G ─────────────────────────────── */
-
-.variables {
-  display: grid;
-  gap: var(--espacio-2);
-}
-
-.variables__vacio {
-  color: var(--color-tinta-suave);
-}
-
-.convenio {
-  padding: var(--espacio-2) var(--espacio-3);
-  background: var(--color-superficie-alterna);
-  border-radius: var(--radio-control);
-  font-size: var(--texto-s);
-}
-
-.desplegable {
-  margin-top: var(--espacio-3);
-}
-
-.desplegable__resumen {
-  display: flex;
-  align-items: center;
-  gap: var(--espacio-3);
-  min-height: var(--alto-control);
-  padding-inline: var(--espacio-3);
-  border: 1px solid var(--color-borde-control);
-  border-radius: var(--radio-control);
-  font-weight: 600;
-  list-style: none;
-  cursor: pointer;
-}
-
-.desplegable__resumen::-webkit-details-marker {
-  display: none;
-}
-
-/* El estado abierto o cerrado lo dice la forma de la flecha, no un color. */
-.desplegable__resumen::before {
-  content: "";
-  flex: none;
-  width: 0.5rem;
-  height: 0.5rem;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: rotate(-45deg);
-  transition: transform var(--transicion);
-}
-
-.desplegable[open] > .desplegable__resumen::before {
-  transform: rotate(45deg);
-}
-
-.convenios {
-  display: grid;
-  gap: var(--espacio-5);
-  padding-top: var(--espacio-4);
-}
-
-/* Zona G (E-23). «Aparece al existir al menos un resultado» (Tabla 13): mientras el lienzo
-   está vacío no se muestra, y así sus botones tampoco reciben el foco del teclado. */
-.exportacion {
-  display: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--espacio-2) var(--espacio-3);
-}
-
-#zona-resultados:has(#tarjetas > .tarjeta) .exportacion {
-  display: flex;
-}
-
-.exportacion__ayuda {
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--color-tinta-suave);
-  font-size: var(--texto-s);
-}
-
-.tarjetas {
-  display: grid;
-  gap: var(--espacio-4);
-}
-
-/* ─────────────────────────────── zona B: rejilla de datos (E-18) ─────────────────────────────── */
+/* ─────────────────────────────── zona B: datos (E-18) ─────────────────────────────── */
 
 .datos__acciones {
   display: flex;
@@ -529,65 +1293,91 @@ select {
   gap: var(--espacio-2);
 }
 
-/* Menú de ejemplos: un desplegable nativo, en el flujo de la página, que nunca se sale de ella. */
-.menu__boton {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--espacio-2);
-  min-height: var(--alto-control);
-  padding-inline: var(--espacio-4);
-  background: var(--color-superficie);
-  border: 1px solid var(--color-borde-control);
-  border-radius: var(--radio-control);
-  font-weight: 600;
-  list-style: none;
-  cursor: pointer;
-}
-
-.menu__boton::-webkit-details-marker {
-  display: none;
-}
-
-/* Abierto o cerrado lo dice la forma de la flecha, no un color. */
-.menu__boton::after {
-  content: "";
-  width: 0.45rem;
-  height: 0.45rem;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: translateY(-25%) rotate(45deg);
-  transition: transform var(--transicion);
-}
-
-.menu[open] > .menu__boton::after {
-  transform: translateY(25%) rotate(-135deg);
-}
-
-.menu__lista {
+/* Importar es la manera de empezar con datos propios: la acción principal de la zona. Debajo, los
+   formatos que admite; mientras lee el archivo, el indicador de progreso ocupa su lugar. */
+.importar {
   display: grid;
+  justify-items: start;
   gap: var(--espacio-1);
-  margin: var(--espacio-2) 0 0;
-  padding: var(--espacio-1);
-  list-style: none;
-  background: var(--color-superficie);
-  border: 1px solid var(--color-borde-control);
-  border-radius: var(--radio-control);
 }
 
-.menu__opcion {
-  width: 100%;
-  min-height: var(--alto-control);
+.importar__formatos,
+#importacion-progreso {
+  grid-area: 2 / 1;
+}
+
+#importacion-progreso {
+  justify-self: stretch;
+  background: var(--color-superficie);
+}
+
+.importar__boton {
+  color: var(--color-sobre-acento);
+  background: var(--color-acento);
+  border-color: var(--color-acento);
+}
+
+.importar__boton:hover {
+  color: var(--color-sobre-acento);
+  background: var(--color-acento-hundido);
+  border-color: var(--color-acento-hundido);
+}
+
+/* El campo de archivo está oculto a la vista, no al teclado: su foco se ve en el botón. */
+.importar__archivo:focus-visible + .importar__boton {
+  outline: 2px solid var(--color-foco);
+  outline-offset: 2px;
+}
+
+.importar__formatos {
+  max-width: 24ch;
+  color: var(--color-tinta-suave);
+  font-size: var(--texto-xs);
+  line-height: 1.35;
+}
+
+/* Vaciar borra lo cargado: se distingue por su texto y su color, a un lado de lo demás. */
+.datos__acciones > .boton[hx-post$="/vaciar"] {
+  color: var(--color-aviso);
+}
+
+.datos__acciones > .boton[hx-post$="/vaciar"]:hover {
+  color: var(--color-aviso);
+  background: var(--color-aviso-fondo);
+  border-color: var(--color-aviso);
+}
+
+/* RF-SES-03: visible antes de cargar datos, debajo del título y de las acciones. */
+.aviso-caducidad {
+  display: flex;
+  flex-basis: 100%;
+  order: 3;
+  align-items: flex-start;
+  gap: var(--espacio-2);
+  margin: 0;
   padding: var(--espacio-2) var(--espacio-3);
   color: var(--color-tinta);
-  text-align: left;
-  background: transparent;
-  border: 0;
+  background: var(--color-seleccion);
   border-radius: var(--radio-control);
-  cursor: pointer;
+  font-size: var(--texto-s);
+  line-height: 1.45;
 }
 
-.menu__opcion:hover {
-  background: var(--color-seleccion);
+.aviso-caducidad::before {
+  content: "i" / "";
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-top: 0.1em;
+  color: var(--color-sobre-acento);
+  background: var(--color-acento);
+  border-radius: 50%;
+  font-size: var(--texto-xs);
+  font-weight: 700;
+  font-style: normal;
+  line-height: 1;
 }
 
 .herramientas {
@@ -597,9 +1387,13 @@ select {
   justify-content: space-between;
   gap: var(--espacio-2) var(--espacio-4);
   margin-bottom: var(--espacio-3);
+  padding: var(--espacio-2);
+  background: var(--color-superficie-alterna);
+  border-radius: var(--radio-control);
 }
 
 .herramientas__activa {
+  padding-inline: var(--espacio-2);
   color: var(--color-tinta-suave);
   font-size: var(--texto-s);
 }
@@ -607,103 +1401,36 @@ select {
 .herramientas__botones {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--espacio-2);
+  gap: var(--espacio-1);
 }
 
-.boton:disabled {
-  color: var(--color-tinta-suave);
-  border-color: var(--color-borde);
-  cursor: not-allowed;
-}
-
-.boton--principal {
-  color: var(--color-sobre-acento);
-  background: var(--color-acento-hundido);
-  border-color: var(--color-acento-hundido);
-}
-
-.boton--peligro {
-  color: var(--color-sobre-acento);
-  background: var(--color-aviso);
-  border-color: var(--color-aviso);
-}
-
-.boton--icono {
-  min-width: var(--alto-control);
-  padding-inline: 0;
-}
-
-/* Región de estado: vacía no ocupa sitio, pero sigue en la página para que se anuncie. */
-.rejilla__mensaje {
-  margin: 0 0 var(--espacio-2);
-}
-
-.aviso-estado {
-  display: inline-block;
-  padding: var(--espacio-1) var(--espacio-3);
-  color: var(--color-tinta);
-  background: var(--color-seleccion);
-  border-radius: var(--radio-control);
+.herramientas__botones .boton {
+  min-height: var(--alto-compacto);
+  padding-inline: var(--espacio-3);
   font-size: var(--texto-s);
 }
 
-/* Un error se distingue por su marco, su peso y su signo, no solo por el color (RNF-ACC-03). */
-.aviso-estado--error {
-  color: var(--color-aviso);
-  background: var(--color-aviso-fondo);
-  border: 1px solid var(--color-aviso);
-  font-weight: 600;
+/* Región de estado: vacía no ocupa sitio, pero sigue en la página para que se anuncie. */
+.rejilla__mensaje:not(:empty) {
+  margin: 0 0 var(--espacio-3);
 }
 
-/* El signo es visual: el error ya lo dice el texto, así que no se lee (texto alternativo vacío). */
-.aviso-estado--error::before {
-  content: "! " / "";
-}
-
-/* El aviso de los errores de fuera de la rejilla (E-28): abajo y a la vista, se esté donde se esté
-   de la página, con el marco y el signo de un error. */
-.aviso-pantalla {
-  position: fixed;
-  inset-inline: var(--espacio-4);
-  bottom: var(--espacio-4);
-  z-index: var(--capa-aviso);
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--espacio-3);
-  align-items: center;
-  justify-content: space-between;
-  max-width: 48rem;
-  margin-inline: auto;
-  padding: var(--espacio-3) var(--espacio-4);
-  color: var(--color-aviso);
-  background: var(--color-aviso-fondo);
-  border: 2px solid var(--color-aviso);
-  border-radius: var(--radio-control);
-  box-shadow: var(--sombra-panel);
-  font-weight: 600;
-}
-
-.aviso-pantalla[hidden] {
-  display: none;
-}
-
-.aviso-pantalla__texto {
-  flex: 1 1 20rem;
-  margin: 0;
-}
-
-.aviso-pantalla__texto::before {
-  content: "! " / "";
-}
+/* ─────────────────────────── confirmaciones y orden de categorías ─────────────────────────── */
 
 .panel {
   display: grid;
   gap: var(--espacio-3);
   margin-bottom: var(--espacio-3);
   padding: var(--espacio-4);
-  background: var(--color-superficie);
-  border: 2px solid var(--color-aviso);
-  border-radius: var(--radio-control);
+  background: var(--color-fondo);
+  border: 1px solid var(--color-borde-boton);
+  border-radius: var(--radio-zona);
+}
+
+/* Lo que se va a borrar se confirma en un recuadro de aviso, con su botón de peligro. */
+.panel:has(.boton--peligro) {
+  background: var(--color-aviso-fondo);
+  border-color: var(--color-aviso);
 }
 
 .panel__titulo {
@@ -713,7 +1440,7 @@ select {
 }
 
 .panel__texto {
-  max-width: 70ch;
+  max-width: var(--medida-lectura);
 }
 
 .panel__acciones {
@@ -731,7 +1458,9 @@ select {
   display: grid;
   gap: var(--espacio-1);
   margin: 0;
-  padding-left: var(--espacio-5);
+  padding: 0;
+  list-style: none;
+  counter-reset: orden;
 }
 
 .orden__elemento {
@@ -740,8 +1469,27 @@ select {
   align-items: center;
   justify-content: space-between;
   gap: var(--espacio-2);
-  padding-block: var(--espacio-1);
-  border-bottom: 1px solid var(--color-borde);
+  padding: var(--espacio-1) var(--espacio-1) var(--espacio-1) var(--espacio-3);
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-control);
+  counter-increment: orden;
+}
+
+.orden__nombre {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-3);
+  font-weight: 600;
+}
+
+.orden__nombre::before {
+  content: counter(orden) / "";
+  min-width: 1.5rem;
+  color: var(--color-tinta-suave);
+  font-family: var(--fuente-cifras);
+  font-size: var(--texto-s);
+  text-align: right;
 }
 
 .orden__botones {
@@ -749,28 +1497,16 @@ select {
   gap: var(--espacio-1);
 }
 
-/* Importar un archivo (CU-02): el botón abre el selector de archivos del sistema. */
-.importar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--espacio-1) var(--espacio-3);
+.orden__botones .boton--icono {
+  min-width: var(--alto-compacto);
+  min-height: var(--alto-compacto);
 }
 
-/* El campo de archivo está oculto a la vista, no al teclado: su foco se ve en el botón. */
-.importar__archivo:focus-visible + .importar__boton {
-  outline: 3px solid var(--color-foco);
-  outline-offset: 2px;
-}
+/* ─────────────────────────────── importar un archivo (CU-02) ─────────────────────────────── */
 
-.importar__formatos {
-  color: var(--color-tinta-suave);
-  font-size: var(--texto-xs);
-}
-
-/* La vista previa informa, no avisa de un peligro: su marco es el del acento, no el del aviso. */
 .panel.importacion {
-  border-color: var(--color-acento);
+  background: var(--color-superficie);
+  border-color: var(--color-borde-boton);
 }
 
 .importacion__formulario,
@@ -781,7 +1517,7 @@ select {
 }
 
 .importacion__leyenda {
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .importacion__ayuda,
@@ -802,6 +1538,7 @@ select {
   justify-items: start;
   gap: var(--espacio-1);
   font-size: var(--texto-s);
+  font-weight: 600;
 }
 
 /* Las dos opciones del encabezado, en una fila: la leyenda del grupo va encima. */
@@ -815,8 +1552,13 @@ select {
 .importacion__opcion {
   display: inline-flex;
   align-items: center;
-  gap: var(--espacio-1);
+  gap: var(--espacio-2);
   min-height: var(--alto-control);
+  font-weight: 400;
+}
+
+.importacion__opcion input {
+  accent-color: var(--color-acento);
 }
 
 .importacion__avisos {
@@ -827,23 +1569,32 @@ select {
 
 .importacion__desplegable,
 .importacion__escala {
-  min-height: 2rem;
+  min-height: var(--alto-compacto);
   padding-inline: var(--espacio-2);
   color: var(--color-tinta);
   background: var(--color-superficie);
   border: 1px solid var(--color-borde-control);
   border-radius: var(--radio-control);
   font: inherit;
+  font-weight: 400;
+}
+
+.importacion__marco {
+  max-height: 24rem;
+  overflow: auto;
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-control);
 }
 
 .importacion__tabla {
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: var(--texto-s);
 }
 
 .importacion__tabla th,
 .importacion__tabla td {
-  padding: var(--espacio-1) var(--espacio-3);
+  padding: var(--espacio-2) var(--espacio-3);
   text-align: left;
   vertical-align: top;
   white-space: nowrap;
@@ -851,6 +1602,8 @@ select {
 }
 
 .importacion__tabla thead th {
+  position: sticky;
+  top: 0;
   background: var(--color-superficie-alterna);
 }
 
@@ -884,6 +1637,8 @@ select {
   outline-offset: -3px;
 }
 
+/* ─────────────────────────────── la rejilla ─────────────────────────────── */
+
 .rejilla {
   display: grid;
   gap: var(--espacio-2);
@@ -893,18 +1648,20 @@ select {
   max-width: 90ch;
   color: var(--color-tinta-suave);
   font-size: var(--texto-xs);
+  line-height: 1.45;
 }
 
 /*
-  La tabla se desplaza dentro de su marco, en las dos direcciones, con los nombres de las
-  columnas y los números de fila fijos. El relleno de desplazamiento evita que la celda con el
-  foco quede debajo de ellos (WCAG 2.4.11).
+  La tabla se desplaza dentro de su marco, en las dos direcciones, con los nombres de las columnas y
+  los números de fila fijos. El relleno de desplazamiento evita que la celda con el foco quede
+  debajo de ellos (WCAG 2.4.11).
 */
 .rejilla__marco {
   max-height: min(38rem, 72vh);
   overflow: auto;
   overscroll-behavior: contain;
-  border: 1px solid var(--color-borde-control);
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde-boton);
   border-radius: var(--radio-control);
   scroll-padding-top: 6.75rem;
   scroll-padding-left: 3.5rem;
@@ -913,12 +1670,13 @@ select {
 .rejilla__tabla {
   border-collapse: separate;
   border-spacing: 0;
-  font-size: var(--texto-s);
+  font-size: var(--texto-boton);
 }
 
 .rejilla__titulo {
   padding: var(--espacio-2) var(--espacio-3);
   color: var(--color-tinta-suave);
+  font-size: var(--texto-xs);
   text-align: left;
   caption-side: top;
 }
@@ -929,18 +1687,18 @@ select {
   top: 0;
   z-index: var(--capa-rejilla-columna);
   background: var(--color-superficie-alterna);
-  border-bottom: 1px solid var(--color-borde-control);
+  border-bottom: 1px solid var(--color-borde-boton);
 }
 
 .rejilla__esquina {
   left: 0;
   z-index: var(--capa-rejilla-esquina);
-  border-right: 1px solid var(--color-borde-control);
+  border-right: 1px solid var(--color-borde-boton);
 }
 
 .rejilla__columna {
   min-width: 9.5rem;
-  padding: var(--espacio-1);
+  padding: var(--espacio-2) var(--espacio-2) var(--espacio-2);
   font-weight: 400;
   text-align: left;
   vertical-align: top;
@@ -956,7 +1714,7 @@ select {
   color: var(--color-tinta);
   background: var(--color-superficie);
   border: 1px solid var(--color-borde-control);
-  border-radius: var(--radio-control);
+  border-radius: 6px;
   font: inherit;
 }
 
@@ -976,6 +1734,8 @@ select {
 
 .rejilla__escala {
   margin-top: var(--espacio-1);
+  font-size: var(--texto-s);
+  cursor: pointer;
 }
 
 .rejilla__columna--libre .rejilla__escala {
@@ -990,14 +1750,15 @@ select {
 }
 
 .rejilla__marca {
-  display: inline-block;
+  display: inline-flex;
   margin: var(--espacio-1) var(--espacio-1) 0 0;
   padding: 0 var(--espacio-2);
   color: var(--color-tinta-suave);
-  border: 1px solid var(--color-borde-control);
-  border-radius: 999px;
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde-boton);
+  border-radius: var(--radio-pildora);
   font-size: var(--texto-xs);
-  font-weight: 400;
+  font-weight: 600;
 }
 
 .rejilla__fila {
@@ -1007,10 +1768,12 @@ select {
   min-width: 3.5rem;
   padding-inline: var(--espacio-2);
   color: var(--color-tinta-suave);
+  font-family: var(--fuente-cifras);
+  font-size: var(--texto-xs);
   font-weight: 400;
   text-align: right;
   background: var(--color-superficie-alterna);
-  border-right: 1px solid var(--color-borde-control);
+  border-right: 1px solid var(--color-borde-boton);
   border-bottom: 1px solid var(--color-borde);
 }
 
@@ -1020,6 +1783,10 @@ select {
   background: var(--color-superficie);
   border-right: 1px solid var(--color-borde);
   border-bottom: 1px solid var(--color-borde);
+}
+
+.rejilla__tabla tbody tr:hover .rejilla__celda {
+  background: var(--color-fondo);
 }
 
 .celda {
@@ -1041,7 +1808,8 @@ select {
 }
 
 /* Celda incompatible con su escala (RF-DAT-07): fondo, marco y un signo en la esquina. */
-.rejilla__celda--incompatible {
+.rejilla__celda--incompatible,
+.rejilla__tabla tbody tr:hover .rejilla__celda--incompatible {
   background: var(--color-aviso-fondo);
   box-shadow: inset 0 0 0 2px var(--color-aviso);
 }
@@ -1077,17 +1845,19 @@ select {
 .rejilla__celda--incompatible:hover .rejilla__motivo,
 .rejilla__celda--incompatible:focus-within .rejilla__motivo {
   position: absolute;
-  top: 100%;
+  top: calc(100% + 2px);
   left: 0;
   z-index: var(--capa-rejilla-motivo);
   display: block;
   width: max-content;
   max-width: 18rem;
-  padding: var(--espacio-1) var(--espacio-2);
+  padding: var(--espacio-2) var(--espacio-3);
   color: var(--color-sobre-acento);
   background: var(--color-aviso);
   border-radius: var(--radio-control);
+  box-shadow: var(--sombra-flotante);
   font-size: var(--texto-xs);
+  font-weight: 600;
   white-space: normal;
 }
 
@@ -1104,7 +1874,67 @@ select {
   font-size: var(--texto-s);
 }
 
-/* ─────────────────────────────── zona D: selector de variables (E-19) ─────────────────────────────── */
+/* ─────────────────────────────── zona C: módulo ─────────────────────────────── */
+
+/* Cuatro opciones de selección exclusiva: un control segmentado de dos por dos. */
+.modulos__opciones {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--espacio-1);
+  padding: var(--espacio-1);
+  background: var(--color-superficie-alterna);
+  border-radius: var(--radio-control);
+}
+
+.modulos__opciones .opcion {
+  min-height: var(--alto-control);
+  padding-inline: var(--espacio-2);
+  background: transparent;
+  border-color: transparent;
+  border-radius: 6px;
+}
+
+.modulos__opciones .opcion:hover {
+  background: var(--color-superficie);
+  border-color: var(--color-borde);
+}
+
+.modulos__opciones .opcion:has(.opcion__control:checked) {
+  background: var(--color-superficie);
+  border-color: var(--color-acento);
+  box-shadow: inset 0 0 0 1px var(--color-acento);
+}
+
+.modulos__opciones .opcion__etiqueta {
+  font-size: var(--texto-s);
+}
+
+/* ─────────────────────────────── zona D: variables (E-19) ─────────────────────────────── */
+
+/* Cada cambio vuelve a pintar la zona D, y HTMX inserta lo nuevo antes de quitar lo viejo: si el
+   navegador tomaba de ancla del desplazamiento algo de lo viejo, «compensaba» la altura insertada y
+   la página saltaba lejos del campo que se estaba rellenando (visto en el navegador, también en
+   Descriptivos con muchas medidas). La zona D no sirve de ancla. */
+.variables {
+  display: grid;
+  gap: var(--espacio-3);
+  overflow-anchor: none;
+}
+
+.variables__ayuda {
+  color: var(--color-tinta-suave);
+  font-size: var(--texto-s);
+  line-height: 1.45;
+}
+
+.variables__vacio {
+  padding: var(--espacio-3);
+  color: var(--color-tinta-suave);
+  background: var(--color-fondo);
+  border: 1px dashed var(--color-borde-boton);
+  border-radius: var(--radio-control);
+  font-size: var(--texto-s);
+}
 
 .seleccion {
   display: grid;
@@ -1142,15 +1972,15 @@ select {
 
 .seleccion__subtitulo {
   color: var(--color-tinta-suave);
-  font-size: var(--texto-s);
-  font-weight: 600;
+  font-size: var(--texto-xs);
+  font-weight: 700;
 }
 
 /* Una casilla con su nombre y, debajo, sus recuentos o su condición. */
 .opcion--casilla {
   flex-wrap: wrap;
   row-gap: 0;
-  padding-block: var(--espacio-1);
+  padding-block: var(--espacio-2);
 }
 
 .opcion__detalle {
@@ -1158,6 +1988,7 @@ select {
   padding-left: calc(1.125rem + var(--espacio-2));
   color: var(--color-tinta-suave);
   font-size: var(--texto-xs);
+  line-height: 1.4;
 }
 
 /*
@@ -1171,10 +2002,17 @@ select {
   color: var(--color-tinta-suave);
   background: var(--color-fondo);
   border-style: dashed;
+  border-color: var(--color-borde-boton);
 }
 
 .opcion--atenuada:hover {
   border-color: var(--color-borde-control);
+}
+
+/* Un identificador dice sus recuentos bajo su nombre, sin la sangría de la casilla que no tiene
+   (RF-TIP-07). */
+.opcion--atenuada .opcion__detalle {
+  padding-left: 0;
 }
 
 .opcion__nombre {
@@ -1186,44 +2024,28 @@ select {
   font-size: var(--texto-xs);
 }
 
-.boton--discreto {
-  justify-self: start;
-  min-height: 2.25rem;
-  padding-inline: var(--espacio-3);
-  font-size: var(--texto-s);
-}
-
-.campo__etiqueta {
-  margin-bottom: var(--espacio-1);
-  font-size: var(--texto-s);
-  font-weight: 600;
-}
-
-.campo__ayuda,
-.grupo__ayuda {
-  margin-top: var(--espacio-1);
-  color: var(--color-tinta-suave);
-  font-size: var(--texto-xs);
-}
-
-.campo__aviso {
-  margin-top: var(--espacio-1);
-  color: var(--color-aviso);
-  font-size: var(--texto-xs);
-  font-weight: 600;
-}
-
-/* El signo es visual: el aviso ya lo dice su texto. */
-.campo__aviso:not(:empty)::before {
-  content: "! " / "";
-}
-
-.campo__control[aria-invalid="true"] {
-  border: 2px solid var(--color-aviso);
-}
-
 .seleccion__percentiles {
   margin-left: calc(1.125rem + var(--espacio-2) + var(--espacio-3));
+}
+
+/* «Calcular» se queda a la vista mientras se recorren las medidas, al pie de la zona D. */
+.seleccion__acciones {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-2) var(--espacio-3);
+  margin-inline: calc(-1 * var(--espacio-4));
+  padding: var(--espacio-3) var(--espacio-4);
+  background: var(--color-superficie);
+  border-top: 1px solid var(--color-borde);
+  border-radius: 0 0 var(--radio-zona) var(--radio-zona);
+}
+
+.seleccion__acciones .boton--principal {
+  flex: 1 1 auto;
 }
 
 .no-disponibles {
@@ -1233,6 +2055,11 @@ select {
 .no-disponibles[open] {
   display: grid;
   gap: var(--espacio-2);
+}
+
+.no-disponibles > .desplegable__resumen {
+  color: var(--color-tinta-suave);
+  font-size: var(--texto-s);
 }
 
 .no-disponibles__ayuda {
@@ -1252,16 +2079,22 @@ select {
 
 /* Se consulta, no se elige: parece un enlace, con subrayado, y no una casilla. */
 .no-disponibles__consulta {
-  min-height: 1.5rem;
+  min-height: 1.75rem;
   padding: 0;
-  color: var(--color-acento-hundido);
+  color: var(--color-acento);
   background: none;
   border: 0;
   font: inherit;
   font-size: var(--texto-s);
   text-decoration: underline;
+  text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
   cursor: pointer;
+}
+
+.no-disponibles__consulta:hover {
+  color: var(--color-acento-hundido);
+  text-decoration-thickness: 2px;
 }
 
 /* Región que se anuncia: vacía no se ve, pero no se oculta, o el lector de pantalla la perdería. */
@@ -1281,11 +2114,49 @@ select {
   font-weight: 600;
 }
 
-/* ─────────────────────────────── zona E: intervalos manuales (E-19) ─────────────────────────────── */
+/* ─────────────────────────────── zona E: reglas de cálculo (E-19) ─────────────────────────────── */
+
+/* El convenio vigente, siempre a la vista (RF-IUS-03): lo que enseña, en ámbar. */
+.convenio {
+  padding: var(--espacio-2) var(--espacio-3);
+  color: var(--color-tinta);
+  background: var(--color-calido-fondo);
+  border-radius: var(--radio-control);
+  font-size: var(--texto-s);
+  line-height: 1.45;
+}
+
+.zona--convenios .zona__titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+}
+
+.zona--convenios .zona__titulo::before {
+  content: "Σ" / "";
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--color-sobre-calido);
+  background: var(--color-calido);
+  border-radius: 6px;
+  font-size: var(--texto-s);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.convenios {
+  display: grid;
+  gap: var(--espacio-5);
+  padding-top: var(--espacio-4);
+}
 
 .intervalos-manuales {
   padding: var(--espacio-3);
-  background: var(--color-superficie-alterna);
+  background: var(--color-fondo);
+  border: 1px solid var(--color-borde);
   border-radius: var(--radio-control);
 }
 
@@ -1309,73 +2180,72 @@ select {
   display: none;
 }
 
-/* ─────────────────────────────── zona F: lienzo de resultados (E-20) ─────────────────────────────── */
+/* ─────────────────────────────── tamaño de muestra (CU-07) ─────────────────────────────── */
 
-/* «Calcular» se queda a la vista mientras se recorren las medidas, al pie de la zona D. */
-.seleccion__acciones {
-  position: sticky;
-  bottom: 0;
-  display: flex;
+/* Los niveles de confianza son cortos: varios por fila cuando caben, y «Otro valor» en un renglón. */
+.muestreo__confianza > .grupo__opciones {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.5rem), 1fr));
+}
+
+.muestreo__confianza > .muestreo__campo {
+  margin-top: var(--espacio-2);
+}
+
+.muestreo__campo + .muestreo__campo {
+  margin-top: var(--espacio-3);
+}
+
+/* Un error y la ayuda de su campo se leen seguidos, bajo el campo, sin separarse de él. */
+.muestreo__campo .campo__aviso + .campo__ayuda {
+  margin-top: 0;
+}
+
+/* ─────────────────────────────── zonas F y G: resultados (E-20, E-23) ─────────────────────────────── */
+
+/* Zona G (E-23). «Aparece al existir al menos un resultado» (Tabla 13): mientras el lienzo
+   está vacío no se muestra, y así sus botones tampoco reciben el foco del teclado. */
+.exportacion {
+  display: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--espacio-2) var(--espacio-3);
-  padding-block: var(--espacio-3);
-  background: var(--color-superficie);
-  border-top: 1px solid var(--color-borde);
-}
-
-/*
-  Indicador de progreso (RF-IUS-05). HTMX le pone la clase htmx-request mientras dura la petición;
-  se hace visible con un segundo de retraso, así que lo que tarda menos no lo enseña. Lo dice su
-  texto; la barra solo acompaña.
-*/
-.progreso {
-  display: inline-flex;
-  align-items: center;
   gap: var(--espacio-2);
+}
+
+#zona-resultados:has(#tarjetas > .tarjeta) .exportacion {
+  display: flex;
+}
+
+.exportacion__ayuda {
+  flex-basis: 100%;
+  margin: 0;
   color: var(--color-tinta-suave);
+  font-size: var(--texto-xs);
+}
+
+.exportacion .boton {
+  min-height: var(--alto-compacto);
+  padding-inline: var(--espacio-3);
   font-size: var(--texto-s);
-  visibility: hidden;
 }
 
-.progreso.htmx-request {
-  visibility: visible;
-  transition: visibility 0s linear 1s;
+.exportacion .opcion {
+  min-height: var(--alto-compacto);
+  padding-inline: var(--espacio-2);
+  border-color: transparent;
 }
 
-.progreso__barra {
-  position: relative;
-  flex: none;
-  width: 2.5rem;
-  height: 0.25rem;
-  overflow: hidden;
-  background: var(--color-borde);
-  border-radius: 999px;
-}
-
-.progreso__barra::after {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 40%;
-  background: var(--color-acento);
-  border-radius: inherit;
-  animation: progreso-avance 1.2s cubic-bezier(0.65, 0, 0.35, 1) infinite;
-}
-
-@keyframes progreso-avance {
-  from {
-    transform: translateX(-100%);
-  }
-
-  to {
-    transform: translateX(250%);
-  }
+.exportacion .opcion__etiqueta {
+  font-size: var(--texto-s);
 }
 
 /* Región de estado: vacía no ocupa sitio, pero no se oculta, para que se anuncie. */
 .lienzo__estado:not(:empty) {
   margin-bottom: var(--espacio-3);
+}
+
+.tarjetas {
+  display: grid;
+  gap: var(--espacio-4);
 }
 
 /* Sin tarjetas, el lienzo explica lo que aparecerá en él. */
@@ -1390,7 +2260,12 @@ select {
   padding: var(--espacio-4);
   background: var(--color-superficie);
   border: 1px solid var(--color-borde);
-  border-radius: var(--radio-control);
+  border-radius: var(--radio-zona);
+}
+
+/* Dentro de la zona de resultados, las tarjetas se separan del fondo de la zona con el suyo. */
+.zona--resultados {
+  background: var(--color-superficie);
 }
 
 /* Recalculada: lo dicen su marco doble y su aviso escrito, no solo el color (RNF-ACC-03). */
@@ -1401,29 +2276,26 @@ select {
 
 .tarjeta__cabecera {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--espacio-3);
+  gap: var(--espacio-2) var(--espacio-3);
 }
 
 /* Exportar solo esta tarjeta y cerrarla (Tabla 13, zona G). */
 .tarjeta__acciones {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--espacio-2);
-}
-
-/* Copiar una tabla al portapapeles (RF-OUT-06): bajo la tabla, sin separarla de ella. */
-.tabla-acciones {
-  margin: calc(var(--espacio-2) * -1) 0 0;
-  font-size: var(--texto-s);
+  gap: var(--espacio-1);
+  margin-left: auto;
 }
 
 .tarjeta__titulo {
   margin: 0;
-  font-size: var(--texto-m);
-  font-weight: 650;
-  line-height: 1.35;
+  font-size: var(--texto-l);
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
@@ -1433,6 +2305,7 @@ select {
 
 .tarjeta__aviso {
   padding: var(--espacio-2) var(--espacio-3);
+  color: var(--color-tinta);
   background: var(--color-seleccion);
   border-radius: var(--radio-control);
   font-size: var(--texto-s);
@@ -1443,18 +2316,37 @@ select {
   content: "↻ " / "";
 }
 
+/* El convenio con el que se calculó y el motor: lo que hace citable la cifra. */
 .tarjeta__convenio,
-.tarjeta__motor,
+.tarjeta__motor {
+  justify-self: start;
+  padding: 0.125rem var(--espacio-2);
+  border-radius: var(--radio-control);
+  font-size: var(--texto-xs);
+  line-height: 1.5;
+}
+
+.tarjeta__convenio {
+  color: var(--color-tinta);
+  background: var(--color-calido-fondo);
+}
+
+.tarjeta__motor {
+  margin-top: calc(-1 * var(--espacio-2));
+  color: var(--color-tinta-suave);
+  background: var(--color-superficie-alterna);
+}
+
 .tarjeta__recuentos {
   color: var(--color-tinta-suave);
   font-size: var(--texto-xs);
 }
 
-.tarjeta__motor {
-  margin-top: calc(-1 * var(--espacio-2));
-}
-
+/* Algo que no se ha podido calcular o una variable que ya no está: el aviso con su signo. */
 .tarjeta__retirada {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--espacio-2);
   padding: var(--espacio-2) var(--espacio-3);
   color: var(--color-aviso);
   background: var(--color-aviso-fondo);
@@ -1464,7 +2356,23 @@ select {
 }
 
 .tarjeta__retirada::before {
-  content: "! " / "";
+  content: "!" / "";
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-top: 0.1em;
+  color: var(--color-sobre-acento);
+  background: var(--color-aviso);
+  border-radius: 50%;
+  font-size: var(--texto-xs);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.tarjeta__retirada[hidden] {
+  display: none;
 }
 
 .tarjeta__variable {
@@ -1475,7 +2383,7 @@ select {
 }
 
 .tarjeta__variable + .tarjeta__variable {
-  padding-top: var(--espacio-3);
+  padding-top: var(--espacio-4);
   border-top: 1px solid var(--color-borde);
 }
 
@@ -1489,14 +2397,30 @@ select {
 .tarjeta__variable-titulo {
   margin: 0;
   font-size: var(--texto-m);
-  font-weight: 600;
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 
+/* Guardar esta tarjeta en la cuenta, con un nombre (E-25, RF-SES-05, CU-11). */
+.tarjeta__guardar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--espacio-2) var(--espacio-3);
+  padding-top: var(--espacio-3);
+  border-top: 1px solid var(--color-borde);
+}
+
+.tarjeta__guardar .campo {
+  flex: 1 1 14rem;
+}
+
+/* ─────────────────────────────── tablas de resultados ─────────────────────────────── */
+
 /*
-  Una tabla más ancha que la tarjeta se desplaza dentro de su marco, no la página. El marco
-  contiene también lo que se posiciona dentro, como los nombres de columna solo para lectores de
-  pantalla: sin él, a 360 px ensanchan la página.
+  Una tabla más ancha que la tarjeta se desplaza dentro de su marco, no la página. El marco contiene
+  también lo que se posiciona dentro, como los nombres de columna solo para lectores de pantalla:
+  sin él, a 360 px ensanchan la página.
 */
 .tabla-marco {
   position: relative;
@@ -1508,7 +2432,7 @@ select {
 .frecuencias {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--texto-s);
+  font-size: var(--texto-boton);
 }
 
 .medidas th,
@@ -1523,11 +2447,18 @@ select {
 
 .medidas thead th,
 .frecuencias thead th {
+  padding-block: var(--espacio-2);
   color: var(--color-tinta-suave);
-  background: var(--color-superficie-alterna);
+  background: transparent;
+  border-bottom: 1px solid var(--color-borde-boton);
   font-size: var(--texto-xs);
-  font-weight: 600;
+  font-weight: 700;
   white-space: nowrap;
+}
+
+.medidas tbody tr:hover > *,
+.frecuencias tbody tr:hover > * {
+  background: var(--color-fondo);
 }
 
 .medidas__medida {
@@ -1535,15 +2466,16 @@ select {
 }
 
 /*
-  Las cifras, a la derecha: con cifras tabulares y los mismos decimales, los puntos decimales se
-  alinean. Las columnas tienen el mismo reparto en todas las tarjetas, para leerlas en vertical.
+  Las cifras, a la derecha y en la letra de las cifras: con cifras tabulares y los mismos decimales,
+  los puntos decimales se alinean. Las columnas tienen el mismo reparto en todas las tarjetas, para
+  leerlas en vertical.
 */
 .medidas thead th:first-child {
-  width: 45%;
+  width: 32%;
 }
 
 .medidas thead th:nth-child(2) {
-  width: 25%;
+  width: 43%;
 }
 
 .medidas thead th:nth-child(2),
@@ -1552,7 +2484,9 @@ select {
 }
 
 .medidas__numero {
-  font-weight: 650;
+  font-family: var(--fuente-cifras);
+  font-size: var(--texto-boton);
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -1566,6 +2500,23 @@ select {
   max-width: 60ch;
   color: var(--color-tinta-suave);
   font-size: var(--texto-xs);
+  line-height: 1.4;
+  text-align: left;
+}
+
+/* Una advertencia sobre una cifra calculada (RF-CAL-10): se lee junto a ella, con su signo, en un
+   bloque arrimado a la cifra. */
+.medidas__advertencia {
+  max-width: 46ch;
+  margin-top: var(--espacio-1);
+  margin-left: auto;
+  color: var(--color-calido-tinta);
+  font-weight: 600;
+}
+
+.medidas__advertencia::before {
+  content: "▲ " / "";
+  font-size: 0.75em;
 }
 
 .medidas__fila--fallida .medidas__estado {
@@ -1578,12 +2529,27 @@ select {
 
 .medidas__acceso {
   text-align: right;
+  white-space: nowrap;
+}
+
+/* «¿Cómo se calculó?»: lo que enseña, en el ámbar de lo didáctico. */
+.medidas__acceso .enlace-boton,
+.tarjeta__variable > .enlace-boton,
+.grafico__acciones .enlace-boton {
+  color: var(--color-calido-tinta);
+}
+
+.medidas__acceso .enlace-boton:hover,
+.tarjeta__variable > .enlace-boton:hover,
+.grafico__acciones .enlace-boton:hover {
+  color: var(--color-tinta);
 }
 
 .frecuencias__titulo {
   padding-bottom: var(--espacio-2);
+  color: var(--color-tinta);
+  font-weight: 700;
   text-align: left;
-  font-weight: 600;
 }
 
 /* Ajustada a su contenido: las frecuencias se leen junto a su clase, no al otro lado. */
@@ -1593,8 +2559,13 @@ select {
 
 .frecuencias td,
 .frecuencias thead th:not(:first-child) {
+  font-family: var(--fuente-cifras);
   text-align: right;
   white-space: nowrap;
+}
+
+.frecuencias thead th:not(:first-child) {
+  font-family: var(--fuente);
 }
 
 .frecuencias tbody th {
@@ -1604,66 +2575,78 @@ select {
 
 .frecuencias tfoot th,
 .frecuencias tfoot td {
-  font-weight: 600;
+  font-weight: 700;
+  border-top: 1px solid var(--color-borde-boton);
   border-bottom: 0;
 }
 
 .frecuencias__nota {
-  max-width: 70ch;
+  max-width: var(--medida-lectura);
   color: var(--color-tinta-suave);
   font-size: var(--texto-xs);
+  line-height: 1.45;
 }
 
-/* Se consulta, no se elige: parece un enlace, con subrayado. */
-.enlace-boton {
-  min-height: 1.5rem;
-  padding: 0;
-  color: var(--color-acento-hundido);
-  background: none;
-  border: 0;
-  font: inherit;
+/* Copiar una tabla al portapapeles (RF-OUT-06): bajo la tabla, sin separarla de ella. */
+.tabla-acciones {
+  margin: calc(-1 * var(--espacio-1)) 0 0;
   font-size: var(--texto-s);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-  cursor: pointer;
 }
+
+.tabla-acciones .enlace-boton {
+  color: var(--color-tinta-suave);
+  font-weight: 600;
+}
+
+.tabla-acciones .enlace-boton:hover {
+  color: var(--color-tinta);
+}
+
+/* ─────────────────────────────── ¿Cómo se calculó? (E-22) ─────────────────────────────── */
 
 /*
-  Panel de explicación de un resultado: una ventana no modal, en la capa superior, que se cierra
-  con su botón, con Esc o fuera de ella, y devuelve el foco a su acceso. El E-22 lo completa.
+  Panel de explicación de un resultado: una ventana no modal, en la capa superior, que se cierra con
+  su botón, con Esc o fuera de ella, y devuelve el foco a su acceso. Es lo que enseña la calculadora:
+  su cabecera y su fórmula llevan el ámbar de lo didáctico.
 */
 .explicacion {
-  width: min(42rem, calc(100vw - 2rem));
-  max-height: min(80vh, 44rem);
+  width: min(44rem, calc(100vw - 2rem));
+  max-height: min(85vh, 48rem);
   margin: auto;
   padding: 0;
   overflow: auto;
   color: var(--color-tinta);
   background: var(--color-superficie);
-  border: 1px solid var(--color-borde-control);
+  border: 1px solid var(--color-borde-boton);
   border-radius: var(--radio-zona);
-  box-shadow: var(--sombra-panel);
+  box-shadow: var(--sombra-flotante);
 }
 
 .explicacion__cabecera {
   position: sticky;
   top: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--espacio-3);
-  padding: var(--espacio-2) var(--espacio-3) var(--espacio-2) var(--espacio-4);
-  background: var(--color-superficie-alterna);
+  padding: var(--espacio-3) var(--espacio-3) var(--espacio-3) var(--espacio-5);
+  background: var(--color-calido-fondo);
   border-bottom: 1px solid var(--color-borde);
 }
 
 .explicacion__titulo {
-  font-weight: 650;
+  font-weight: 700;
+  line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
+.explicacion__cabecera .boton--discreto {
+  color: var(--color-tinta);
+}
+
 .explicacion__contenido {
-  padding: var(--espacio-4);
+  padding: var(--espacio-4) var(--espacio-5) var(--espacio-5);
 }
 
 .explicacion__cargando,
@@ -1672,8 +2655,8 @@ select {
 }
 
 /*
-  Una sola columna, que no pasa del ancho del panel: la fórmula en notación matemática no se
-  parte, y en una pista automática mandaría su ancho y sacaría el texto fuera (E-22).
+  Una sola columna, que no pasa del ancho del panel: la fórmula en notación matemática no se parte,
+  y en una pista automática mandaría su ancho y sacaría el texto fuera (E-22).
 */
 .explicacion__lista {
   display: grid;
@@ -1683,10 +2666,10 @@ select {
 }
 
 .explicacion__lista dt {
-  margin-top: var(--espacio-2);
+  margin-top: var(--espacio-3);
   color: var(--color-tinta-suave);
   font-size: var(--texto-xs);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .explicacion__lista dt:first-child {
@@ -1694,33 +2677,46 @@ select {
 }
 
 .explicacion__lista dd {
-  max-width: 70ch;
+  max-width: var(--medida-lectura);
   margin: 0;
+  line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
 /*
-  La fórmula en notación matemática (E-22). El MathML lo dibuja el navegador; una fórmula larga,
-  como la de los intervalos de clase, se desplaza dentro de su marco y no ensancha el panel.
+  La fórmula en notación matemática (E-22). El MathML lo dibuja el navegador; una fórmula larga, como
+  la de los intervalos de clase, se desplaza dentro de su marco y no ensancha el panel.
 */
 .explicacion__formula {
   min-width: 0;
-  padding-block: var(--espacio-2);
+  padding: var(--espacio-3) var(--espacio-4);
   overflow-x: auto;
+  background: var(--color-calido-fondo);
+  border-radius: var(--radio-control);
 }
 
 .explicacion__formula math {
-  font-size: var(--texto-l);
+  font-size: var(--texto-xl);
+}
+
+/* La sustitución numérica, en la letra de las cifras: se lee como una cuenta. */
+.explicacion__sustitucion {
+  padding: var(--espacio-2) var(--espacio-3);
+  background: var(--color-superficie-alterna);
+  border-radius: var(--radio-control);
+  font-family: var(--fuente-cifras);
+  font-size: var(--texto-s);
 }
 
 /* El LaTeX, para copiarlo en otra herramienta, se despliega aparte. */
 .explicacion__latex {
-  margin-top: var(--espacio-1);
+  margin-top: var(--espacio-2);
 }
 
 .explicacion__latex summary {
   color: var(--color-tinta-suave);
   font-size: var(--texto-xs);
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -1728,11 +2724,11 @@ select {
   display: block;
   margin-top: var(--espacio-1);
   padding: var(--espacio-2) var(--espacio-3);
+  overflow-x: auto;
   background: var(--color-superficie-alterna);
   border-radius: var(--radio-control);
-  font-family: ui-monospace, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  font-family: var(--fuente-cifras);
   font-size: var(--texto-s);
-  overflow-x: auto;
 }
 
 /* La posición y los valores entre los que se interpola, dentro de su apartado (RF-EXP-04). */
@@ -1749,7 +2745,7 @@ select {
   margin-top: 0;
   color: var(--color-tinta-suave);
   font-size: var(--texto-xs);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .explicacion__ordenacion dd {
@@ -1757,20 +2753,20 @@ select {
   overflow-wrap: anywhere;
 }
 
-/* ─────────────────────────────── zona F: gráficos (E-21) ─────────────────────────────── */
+/* ─────────────────────────────── gráficos (E-21) ─────────────────────────────── */
 
 /*
-  Plotly fija en píxeles el ancho de lo que dibuja: en una pista automática, ese ancho mandaría
-  sobre el de la tarjeta, y al estrechar la pantalla la figura no encogería. La pista no pasa del
-  ancho de la sección.
+  Plotly fija en píxeles el ancho de lo que dibuja: en una pista automática, ese ancho mandaría sobre
+  el de la tarjeta, y al estrechar la pantalla la figura no encogería. La pista no pasa del ancho de
+  la sección.
 */
 .grafico {
   grid-template-columns: minmax(0, 1fr);
 }
 
 /*
-  La figura ocupa el ancho de la tarjeta con la proporción de sus imágenes (960 × 600), sin bajar
-  de lo que necesitan su título, sus ejes y sus rótulos para leerse en un teléfono. Lo que sobre
+  La figura ocupa el ancho de la tarjeta con la proporción de sus imágenes (960 × 600), sin bajar de
+  lo que necesitan su título, sus ejes y sus rótulos para leerse en un teléfono. Lo que sobre
   mientras Plotly se redimensiona se recorta.
 */
 .grafico__lienzo {
@@ -1780,13 +2776,18 @@ select {
   min-height: 18rem;
   max-height: 32rem;
   overflow: hidden;
+  border-radius: var(--radio-control);
 }
 
 .grafico__acciones {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--espacio-2) var(--espacio-4);
+  gap: var(--espacio-1) var(--espacio-3);
+}
+
+.grafico__acciones .boton--discreto {
+  min-height: 2rem;
 }
 
 .grafico .desplegable {
@@ -1795,7 +2796,7 @@ select {
 }
 
 .grafico .desplegable__resumen {
-  min-height: 2.25rem;
+  min-height: var(--alto-compacto);
   font-size: var(--texto-s);
 }
 
@@ -1824,7 +2825,640 @@ select {
   justify-self: start;
 }
 
+/* ─────────────────────────────── tarjeta del tamaño de muestra (CU-07) ─────────────────────────────── */
+
+/* Si se ha corregido por población finita (RF-MUE-06) no es una cifra: se señala antes de la tabla
+   de resultados, en su recuadro. Aplicada, con el fondo y el marco de lo elegido y la letra más
+   gruesa; sin aplicar, en un recuadro neutro. Lo dice siempre el texto, no solo el color. */
+.muestreo-tarjeta__correccion {
+  justify-self: stretch;
+  padding: var(--espacio-2) var(--espacio-3);
+  color: var(--color-tinta);
+  background: var(--color-superficie-alterna);
+  border: 1px solid transparent;
+  border-radius: var(--radio-control);
+  font-size: var(--texto-s);
+}
+
+.muestreo-tarjeta__correccion--aplicada {
+  background: var(--color-seleccion);
+  border-color: var(--color-acento);
+  font-weight: 600;
+}
+
+/* ─────────────────────────── recorrido guiado (E-24) ───────────────────────────
+   Un paso cada vez, superpuesto a la pantalla real y sin taparla: se queda abajo, no ocupa el lugar
+   de ninguna zona y se puede seguir trabajando con él abierto (RF-TUT-01, RF-TUT-06). */
+
+.recorrido {
+  position: fixed;
+  inset-inline: var(--espacio-3);
+  bottom: var(--espacio-3);
+  z-index: var(--capa-recorrido);
+  display: grid;
+  gap: var(--espacio-2);
+  max-width: 44rem;
+  margin-inline: auto;
+  padding: var(--espacio-4) var(--espacio-5);
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde-boton);
+  border-radius: var(--radio-zona);
+  box-shadow: var(--sombra-flotante);
+}
+
+.recorrido__posicion {
+  justify-self: start;
+  margin: 0;
+  padding: 0.125rem var(--espacio-2);
+  color: var(--color-tinta);
+  background: var(--color-calido-fondo);
+  border-radius: var(--radio-pildora);
+  font-size: var(--texto-xs);
+  font-weight: 700;
+}
+
+.recorrido__titulo {
+  margin: 0;
+  font-size: var(--texto-l);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.recorrido__texto {
+  max-width: 65ch;
+  margin: 0;
+}
+
+.recorrido__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-2) var(--espacio-3);
+  margin-top: var(--espacio-1);
+}
+
+.recorrido__acciones > .enlace-boton {
+  margin-right: auto;
+}
+
+/* La zona de la que habla el paso se señala en la propia pantalla: es lo que hace que los pasos
+   estén «superpuestos sobre la interfaz real» (Tabla 20) y no sean un documento aparte. */
+.trabajo:has(#recorrido[data-zona="zona-datos"]) #zona-datos,
+.trabajo:has(#recorrido[data-zona="zona-modulos"]) #zona-modulos,
+.trabajo:has(#recorrido[data-zona="zona-variables"]) #zona-variables,
+.trabajo:has(#recorrido[data-zona="zona-convenios"]) #zona-convenios,
+.trabajo:has(#recorrido[data-zona="zona-resultados"]) #zona-resultados,
+.trabajo:has(#recorrido[data-zona="zona-exportacion"]) #zona-resultados {
+  outline: 3px solid var(--color-acento);
+  outline-offset: 4px;
+}
+
+/* El panel se queda fijo abajo: el final de la página necesita sitio para no quedar debajo. */
+.trabajo:has(#recorrido) {
+  padding-bottom: 16rem;
+}
+
+/* El aviso de los errores de fuera de la rejilla (E-28): abajo y a la vista, se esté donde se esté
+   de la página, con el marco y el signo de un error. */
+.aviso-pantalla {
+  position: fixed;
+  inset-inline: var(--espacio-4);
+  bottom: var(--espacio-4);
+  z-index: var(--capa-aviso);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-3);
+  max-width: 48rem;
+  margin-inline: auto;
+  padding: var(--espacio-3) var(--espacio-4);
+  color: var(--color-aviso);
+  background: var(--color-aviso-fondo);
+  border: 1px solid var(--color-aviso);
+  border-radius: var(--radio-zona);
+  box-shadow: var(--sombra-flotante);
+  font-weight: 600;
+}
+
+.aviso-pantalla[hidden] {
+  display: none;
+}
+
+.aviso-pantalla__texto {
+  flex: 1 1 20rem;
+  margin: 0;
+}
+
+.aviso-pantalla__texto::before {
+  content: "! " / "";
+}
+
+/* ─────────────────────────── páginas: la estructura común ─────────────────────────── */
+
+.glosario,
+.pagina-texto,
+.cuenta-pagina,
+.admin {
+  display: grid;
+  align-content: start;
+  gap: var(--espacio-5);
+  max-width: 60rem;
+  margin-inline: auto;
+  padding: var(--espacio-6) var(--margen-pagina) var(--espacio-7);
+}
+
+.pagina-texto {
+  max-width: 48rem;
+}
+
+.admin--entrar {
+  max-width: 30rem;
+}
+
+/* ─────────────────────────── glosario (E-24, RF-TUT-03) ─────────────────────────── */
+
+.glosario__busqueda {
+  position: sticky;
+  top: calc(var(--alto-cabecera) + var(--espacio-2));
+  z-index: 1;
+  display: grid;
+  justify-items: start;
+  gap: var(--espacio-2);
+  padding: var(--espacio-4);
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-zona);
+}
+
+.glosario__busqueda .campo {
+  width: 100%;
+}
+
+.glosario__lista {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--espacio-3);
+}
+
+.glosario__resumen {
+  margin: 0;
+  color: var(--color-tinta-suave);
+  font-size: var(--texto-s);
+}
+
+.glosario__entrada {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--espacio-3);
+  padding: var(--espacio-4) var(--espacio-5);
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-zona);
+}
+
+.glosario__entrada:target {
+  border-color: var(--color-acento);
+  box-shadow: inset 0 0 0 1px var(--color-acento);
+}
+
+.glosario__termino {
+  margin: 0;
+  font-size: var(--texto-l);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.glosario__definicion,
+.glosario__ejemplo {
+  max-width: 65ch;
+  margin: 0;
+}
+
+.glosario__campo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--espacio-1);
+}
+
+.glosario__etiqueta {
+  margin: 0;
+  color: var(--color-tinta-suave);
+  font-size: var(--texto-xs);
+  font-weight: 700;
+}
+
+/* Como en el panel de explicación (E-22): la notación matemática no se parte, así que se desplaza
+   dentro de su marco en lugar de ensanchar la entrada. */
+.glosario__formula {
+  min-width: 0;
+  padding: var(--espacio-3) var(--espacio-4);
+  overflow-x: auto;
+  background: var(--color-calido-fondo);
+  border-radius: var(--radio-control);
+  font-size: var(--texto-l);
+}
+
+.glosario__latex {
+  justify-self: start;
+  margin-top: var(--espacio-1);
+}
+
+.glosario__latex .desplegable__resumen {
+  min-height: var(--alto-compacto);
+  font-size: var(--texto-s);
+}
+
+.glosario__codigo {
+  display: inline-block;
+  margin-top: var(--espacio-2);
+  padding: var(--espacio-1) var(--espacio-2);
+  background: var(--color-superficie-alterna);
+  border-radius: 6px;
+  font-family: var(--fuente-cifras);
+  font-size: var(--texto-s);
+  overflow-wrap: anywhere;
+}
+
+.glosario__ejemplo {
+  padding: var(--espacio-2) var(--espacio-3);
+  background: var(--color-fondo);
+  border-radius: var(--radio-control);
+}
+
+.glosario__referencia {
+  margin: 0;
+  color: var(--color-tinta-suave);
+  font-size: var(--texto-s);
+}
+
+/* ─────────────────────────── aviso de privacidad (E-27, RNF-PRI-03) ─────────────────────────── */
+
+.pagina-texto__entrada {
+  max-width: 65ch;
+  color: var(--color-tinta-suave);
+  font-size: var(--texto-l);
+  line-height: 1.5;
+}
+
+.pagina-texto__seccion {
+  display: grid;
+  gap: var(--espacio-2);
+  padding: var(--espacio-4) var(--espacio-5);
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-zona);
+}
+
+.pagina-texto__lista {
+  display: grid;
+  gap: var(--espacio-2);
+  margin: 0;
+  padding-left: var(--espacio-5);
+}
+
+.pagina-texto__lista li {
+  max-width: 68ch;
+  padding-left: var(--espacio-1);
+}
+
+.pagina-texto__lista li::marker {
+  color: var(--color-acento);
+}
+
+.pagina-texto__pie {
+  color: var(--color-tinta-suave);
+  font-size: var(--texto-s);
+}
+
+/* ─────────────────────────── la cuenta (E-25, RF-SES-05, RF-SES-08) ─────────────────────────── */
+
+.cuenta__seccion {
+  display: grid;
+  gap: var(--espacio-3);
+  padding: var(--espacio-4) var(--espacio-5);
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-zona);
+}
+
+.cuenta__seccion--borrar {
+  border-color: var(--color-borde-boton);
+}
+
+.cuenta__seccion--borrar .zona__titulo {
+  color: var(--color-aviso);
+}
+
+.cuenta__lista {
+  display: grid;
+  gap: var(--espacio-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cuenta__guardado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-2) var(--espacio-3);
+  padding: var(--espacio-3) var(--espacio-4);
+  background: var(--color-fondo);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-control);
+}
+
+.cuenta__guardado-datos {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.cuenta__nombre {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.cuenta__detalle,
+.cuenta__aviso {
+  margin: 0;
+  color: var(--color-tinta-suave);
+  font-size: var(--texto-s);
+}
+
+.cuenta__aviso {
+  color: var(--color-aviso);
+  font-weight: 600;
+}
+
+.cuenta__acciones,
+.cuenta__abrir {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-2);
+}
+
+.cuenta__acciones .boton {
+  min-height: var(--alto-compacto);
+  font-size: var(--texto-s);
+}
+
+/* La confirmación de eliminar un análisis guardado ocupa su propia línea (RNF-USA-03). */
+.cuenta__confirmar {
+  flex-basis: 100%;
+  margin-bottom: 0;
+}
+
+/* ─────────────────────────── administración (E-24, RF-SES-11) ─────────────────────────── */
+
+.admin__formulario {
+  display: grid;
+  justify-items: start;
+  gap: var(--espacio-4);
+  padding: var(--espacio-5);
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-zona);
+}
+
+.admin__formulario .campo {
+  width: 100%;
+}
+
+.admin__formulario textarea.campo__control {
+  min-height: 8rem;
+  padding-block: var(--espacio-2);
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.admin__grupo {
+  display: grid;
+  gap: var(--espacio-2);
+  padding: var(--espacio-4) var(--espacio-5);
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-zona);
+}
+
+.admin__titulo {
+  margin: 0;
+  font-size: var(--texto-m);
+  font-weight: 700;
+}
+
+.admin__lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: var(--espacio-1) var(--espacio-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin__lista a {
+  display: flex;
+  align-items: center;
+  min-height: var(--alto-compacto);
+}
+
+.admin__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-2) var(--espacio-3);
+}
+
+/* ─────────────────────────────── adaptación al ancho (RF-IUS-06) ─────────────────────────────── */
+
+/* Hasta 40rem, lo que acompaña a los iconos de la cabecera se queda para los lectores de pantalla:
+   la cabecera fija ocupa lo mínimo en un teléfono. */
+@media (max-width: 39.99rem) {
+  .cabecera {
+    gap: 0 var(--espacio-2);
+    padding-block: var(--espacio-1);
+  }
+
+  .cabecera__marca {
+    min-height: 3rem;
+  }
+
+  .cabecera__institucion {
+    display: none;
+  }
+
+  .cabecera__acciones {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .enlace-cabecera > span,
+  .cabecera__acciones > .boton--discreto .cabecera__etiqueta,
+  .cuenta__anonima .cabecera__etiqueta {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .pasos__lista {
+    gap: var(--espacio-1);
+  }
+
+  .paso:not(:last-child)::after {
+    min-width: var(--espacio-1);
+  }
+
+  .paso__enlace {
+    flex-direction: column;
+    gap: var(--espacio-1);
+    padding: var(--espacio-2) var(--espacio-1);
+    text-align: center;
+  }
+
+  .paso__texto {
+    justify-items: center;
+  }
+
+  .paso__nombre {
+    font-size: var(--texto-s);
+  }
+
+  .paso__resumen {
+    display: none;
+  }
+
+  /* Importar a lo ancho; el ejemplo y vaciar, uno junto al otro. */
+  .datos__acciones > .importar {
+    flex-basis: 100%;
+  }
+
+  .importar__boton {
+    width: 100%;
+  }
+
+  .datos__acciones > .menu,
+  .datos__acciones > .boton {
+    flex: 1 1 0;
+  }
+
+  .datos__acciones .menu__boton {
+    justify-content: center;
+    width: 100%;
+    padding-inline: var(--espacio-3);
+  }
+
+  .herramientas__botones {
+    width: 100%;
+  }
+
+  .herramientas__botones .boton {
+    flex: 1 1 auto;
+  }
+}
+
+@media (min-width: 40rem) {
+  body {
+    --margen-pagina: 1.5rem;
+  }
+
+  .zona,
+  .tarjeta {
+    padding: var(--espacio-5);
+  }
+
+  .seleccion__acciones {
+    margin-inline: calc(-1 * var(--espacio-5));
+    padding-inline: var(--espacio-5);
+  }
+
+  /* El menú de ejemplos está a la derecha de la zona: se abre hacia dentro. */
+  .datos__acciones .menu__lista {
+    right: 0;
+    left: auto;
+  }
+}
+
+@media (min-width: 64rem) {
+  body {
+    --margen-pagina: 2rem;
+  }
+
+  html {
+    scroll-padding-top: 10rem;
+  }
+
+  .cabecera {
+    flex-wrap: nowrap;
+  }
+
+  .trabajo {
+    grid-template-columns: minmax(20rem, 25rem) minmax(0, 1fr);
+    grid-template-areas:
+      "pasos pasos"
+      "datos datos"
+      "controles resultados";
+    align-items: start;
+    gap: var(--espacio-5);
+  }
+
+  /* La barra de pasos se queda bajo la cabecera mientras se recorre la pantalla. */
+  /* Encima, una franja del fondo tapa lo que pasa por debajo entre la cabecera y la barra. */
+  .pasos {
+    position: sticky;
+    top: calc(var(--alto-cabecera) + var(--espacio-2));
+    z-index: var(--capa-pasos);
+    box-shadow:
+      var(--sombra-flotante),
+      0 calc(-1 * var(--espacio-2) - 1px) 0 0 var(--color-fondo);
+  }
+
+  .controles .zona {
+    padding: var(--espacio-4);
+  }
+
+  .controles .seleccion__acciones {
+    margin-inline: calc(-1 * var(--espacio-4));
+    padding-inline: var(--espacio-4);
+  }
+}
+
+@media (min-width: 120rem) {
+  .trabajo {
+    grid-template-columns: minmax(0, 1.2fr) minmax(22rem, 26rem) minmax(0, 1fr);
+    grid-template-areas:
+      "pasos pasos pasos"
+      "datos controles resultados";
+  }
+}
+
 /* ─────────────────────────────── preferencias ─────────────────────────────── */
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* En modo de colores forzados, lo que el color distinguía lo distingue un borde. */
+@media (forced-colors: active) {
+  .paso__marca,
+  .boton--principal,
+  .importar__boton,
+  .opcion:has(.opcion__control:checked) {
+    border: 2px solid CanvasText;
+  }
+
+  .paso__enlace[aria-current="step"] {
+    outline: 2px solid Highlight;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -1839,381 +3473,4 @@ select {
   .progreso__barra::after {
     animation: none;
   }
-}
-
-
-/* ─────────────────────────── recorrido guiado (E-24) ───────────────────────────
-   Un paso cada vez, superpuesto a la pantalla real y sin taparla: se queda abajo, no
-   ocupa el lugar de ninguna zona y se puede seguir trabajando con él abierto
-   (RF-TUT-01, RF-TUT-06). */
-
-.recorrido {
-  position: fixed;
-  inset-inline: var(--espacio-3);
-  bottom: var(--espacio-3);
-  z-index: var(--capa-recorrido);
-  display: grid;
-  gap: var(--espacio-2);
-  margin-inline: auto;
-  max-width: 44rem;
-  padding: var(--espacio-4);
-  border: 2px solid var(--color-acento);
-  border-radius: var(--radio-zona);
-  background: var(--color-superficie);
-  box-shadow: var(--sombra-panel);
-}
-
-.recorrido__posicion {
-  margin: 0;
-  color: var(--color-tinta-suave);
-  font-size: var(--texto-xs);
-}
-
-.recorrido__titulo {
-  margin: 0;
-  font-size: var(--texto-l);
-  font-weight: 650;
-  line-height: 1.3;
-}
-
-.recorrido__texto {
-  margin: 0;
-  max-width: 65ch;
-}
-
-.recorrido__acciones {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--espacio-2) var(--espacio-3);
-}
-
-/* La zona de la que habla el paso se señala en la propia pantalla: es lo que hace que los
-   pasos estén «superpuestos sobre la interfaz real» (Tabla 20) y no sean un documento aparte. */
-.trabajo:has(#recorrido[data-zona="zona-datos"]) #zona-datos,
-.trabajo:has(#recorrido[data-zona="zona-modulos"]) #zona-modulos,
-.trabajo:has(#recorrido[data-zona="zona-variables"]) #zona-variables,
-.trabajo:has(#recorrido[data-zona="zona-convenios"]) #zona-convenios,
-.trabajo:has(#recorrido[data-zona="zona-resultados"]) #zona-resultados,
-.trabajo:has(#recorrido[data-zona="zona-exportacion"]) #zona-resultados {
-  outline: 3px solid var(--color-acento);
-  outline-offset: 3px;
-}
-
-/* El panel se queda fijo abajo: el final de la página necesita sitio para no quedar debajo. */
-.trabajo:has(#recorrido) {
-  padding-bottom: 14rem;
-}
-
-/* ─────────────────────────── glosario (E-24, RF-TUT-03) ─────────────────────────── */
-
-.glosario {
-  display: grid;
-  gap: var(--espacio-5);
-  margin-inline: auto;
-  max-width: 60rem;
-  padding: var(--espacio-5) var(--espacio-4);
-}
-
-.glosario__busqueda {
-  display: grid;
-  gap: var(--espacio-2);
-  justify-items: start;
-  padding: var(--espacio-4);
-  border: 1px solid var(--color-borde);
-  border-radius: var(--radio-zona);
-  background: var(--color-superficie);
-}
-
-.glosario__lista {
-  display: grid;
-  gap: var(--espacio-4);
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.glosario__resumen {
-  margin: 0;
-  color: var(--color-tinta-suave);
-  font-size: var(--texto-s);
-}
-
-.glosario__entrada {
-  display: grid;
-  gap: var(--espacio-2);
-  grid-template-columns: minmax(0, 1fr);
-  padding: var(--espacio-4);
-  border: 1px solid var(--color-borde);
-  border-radius: var(--radio-zona);
-  background: var(--color-superficie);
-}
-
-.glosario__termino {
-  margin: 0;
-  font-size: var(--texto-l);
-  font-weight: 650;
-}
-
-.glosario__definicion,
-.glosario__ejemplo {
-  margin: 0;
-  max-width: 65ch;
-}
-
-.glosario__campo {
-  display: grid;
-  gap: var(--espacio-1);
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.glosario__etiqueta {
-  margin: 0;
-  color: var(--color-tinta-suave);
-  font-size: var(--texto-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-}
-
-/* Como en el panel de explicación (E-22): la notación matemática no se parte, así que se
-   desplaza dentro de su marco en lugar de ensanchar la entrada. */
-.glosario__formula {
-  min-width: 0;
-  overflow-x: auto;
-  padding-block: var(--espacio-1);
-  font-size: var(--texto-l);
-}
-
-.glosario__codigo {
-  font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
-  font-size: var(--texto-s);
-  overflow-wrap: anywhere;
-}
-
-.glosario__referencia {
-  margin: 0;
-  color: var(--color-tinta-suave);
-  font-size: var(--texto-s);
-}
-
-/* ─────────────────────────── administración (E-24, RF-SES-11) ─────────────────────────── */
-
-.admin {
-  display: grid;
-  gap: var(--espacio-5);
-  margin-inline: auto;
-  max-width: 60rem;
-  padding: var(--espacio-5) var(--espacio-4);
-}
-
-.admin--entrar {
-  max-width: 28rem;
-}
-
-.admin__formulario {
-  display: grid;
-  gap: var(--espacio-4);
-  justify-items: start;
-  padding: var(--espacio-4);
-  border: 1px solid var(--color-borde);
-  border-radius: var(--radio-zona);
-  background: var(--color-superficie);
-}
-
-.admin__formulario .campo {
-  width: 100%;
-}
-
-.admin__grupo {
-  display: grid;
-  gap: var(--espacio-2);
-}
-
-.admin__titulo {
-  margin: 0;
-  font-size: var(--texto-m);
-  font-weight: 650;
-}
-
-.admin__lista {
-  display: grid;
-  gap: var(--espacio-1);
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.admin__acciones {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--espacio-2) var(--espacio-3);
-}
-
-
-/* ─────────────────────────── sesión y cuenta (E-25) ───────────────────────────
-   La zona A dice quién es y ofrece entrar; sin cuenta, la zona B avisa de que el trabajo
-   caduca antes de que se carguen datos (RF-SES-03). */
-
-.cuenta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--espacio-2) var(--espacio-3);
-  justify-content: flex-end;
-}
-
-.cuenta__correo,
-.cuenta__sesion,
-.cuenta__sin-registro,
-.cuenta__mensaje {
-  margin: 0;
-  color: var(--color-tinta-suave);
-  font-size: var(--texto-s);
-}
-
-.cuenta__formulario {
-  display: grid;
-  gap: var(--espacio-2);
-  justify-items: start;
-  padding: var(--espacio-3);
-}
-
-.aviso-caducidad {
-  flex-basis: 100%;
-  margin: 0;
-  padding: var(--espacio-2) var(--espacio-3);
-  border-radius: var(--radio-control);
-  background: var(--color-aviso-fondo);
-  color: var(--color-tinta);
-  font-size: var(--texto-s);
-}
-
-.tarjeta__guardar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--espacio-2) var(--espacio-3);
-  padding-top: var(--espacio-3);
-  border-top: 1px solid var(--color-borde);
-}
-
-/* La página de la cuenta: lo guardado y el borrado de todo (RF-SES-05, RF-SES-08). */
-.cuenta-pagina {
-  display: grid;
-  gap: var(--espacio-5);
-  margin-inline: auto;
-  max-width: 60rem;
-  padding: var(--espacio-5) var(--espacio-4);
-}
-
-.cuenta__seccion {
-  display: grid;
-  gap: var(--espacio-3);
-  padding: var(--espacio-4);
-  border: 1px solid var(--color-borde);
-  border-radius: var(--radio-zona);
-  background: var(--color-superficie);
-}
-
-.cuenta__lista {
-  display: grid;
-  gap: var(--espacio-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cuenta__guardado {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--espacio-2) var(--espacio-3);
-  padding: var(--espacio-3);
-  border: 1px solid var(--color-borde);
-  border-radius: var(--radio-control);
-}
-
-.cuenta__nombre {
-  margin: 0;
-  font-weight: 650;
-}
-
-.cuenta__detalle,
-.cuenta__aviso {
-  margin: 0;
-  font-size: var(--texto-s);
-  color: var(--color-tinta-suave);
-}
-
-.cuenta__aviso {
-  color: var(--color-aviso);
-}
-
-.cuenta__acciones,
-.cuenta__abrir {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--espacio-2);
-}
-
-/* La confirmación de eliminar un análisis guardado ocupa su propia línea (RNF-USA-03). */
-.cuenta__confirmar {
-  flex-basis: 100%;
-  margin-bottom: 0;
-}
-
-.boton--destructivo {
-  border-color: var(--color-aviso);
-  color: var(--color-aviso);
-}
-
-/* Tamaño de muestra (CU-07) */
-
-/* Cada cambio del formulario vuelve a pintar la zona D, y HTMX inserta lo nuevo antes de quitar lo
-   viejo: si el navegador tomaba de ancla del desplazamiento algo de lo viejo, «compensaba» la altura
-   insertada y la página saltaba lejos del campo que se estaba rellenando (visto en el navegador,
-   también en Descriptivos con muchas medidas). La zona D no sirve de ancla. */
-.variables {
-  overflow-anchor: none;
-}
-
-/* Los niveles de confianza son cortos: varios por fila cuando caben, y «Otro valor» en un renglón. */
-.muestreo__confianza > .grupo__opciones {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
-}
-
-.muestreo__confianza > .muestreo__campo {
-  margin-top: var(--espacio-2);
-}
-
-.muestreo__campo + .muestreo__campo {
-  margin-top: var(--espacio-3);
-}
-
-/* Un error y la ayuda de su campo se leen seguidos, bajo el campo, sin separarse de él. */
-.muestreo__campo .campo__aviso + .campo__ayuda {
-  margin-top: 0;
-}
-
-/* Si se ha corregido por población finita (RF-MUE-06) no es una cifra: se señala antes de la tabla
-   de resultados, en su recuadro. Aplicada, con el fondo y el marco de lo elegido y la letra más
-   gruesa; sin aplicar, en un recuadro neutro. Lo dice siempre el texto, no solo el color. */
-.muestreo-tarjeta__correccion {
-  padding: var(--espacio-2) var(--espacio-3);
-  background: var(--color-superficie-alterna);
-  border-radius: var(--radio-control);
-  font-size: var(--texto-s);
-}
-
-.muestreo-tarjeta__correccion--aplicada {
-  background: var(--color-seleccion);
-  box-shadow: inset 3px 0 0 var(--color-acento);
-  font-weight: 600;
-}
-
-/* Un identificador dice sus recuentos bajo su nombre, sin la sangría de la casilla que no tiene
-   (RF-TIP-07). */
-.opcion--atenuada .opcion__detalle {
-  padding-left: 0;
 }

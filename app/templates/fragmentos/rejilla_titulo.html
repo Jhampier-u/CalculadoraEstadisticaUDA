@@ -1,1 +1,1 @@
-<caption class="rejilla__titulo" id="rejilla-titulo"{% if oob is defined and oob %} hx-swap-oob="true"{% endif %}><span class="visualmente-oculto">{{ t('rejilla_titulo') }}. </span>{{ resumen }}</caption>
+<caption class="rejilla__titulo" id="rejilla-titulo" data-filas="{{ rejilla.data_rows }}" data-variables="{{ rejilla.variables }}"{% if oob is defined and oob %} hx-swap-oob="true"{% endif %}><span class="visualmente-oculto">{{ t('rejilla_titulo') }}. </span>{{ resumen }}</caption>

@@ -1,20 +1,13 @@
 {# El espacio privado de una cuenta (E-25, RF-SES-05, RF-SES-08, RF-SES-10): lo guardado y el borrado de todo. Solo lo ve su dueño. #}
 {% extends "base.html" %}
 {% block cuerpo %}
-<header class="cabecera" id="zona-cabecera" aria-label="{{ t('titulo') }}">
-  <div class="cabecera__marca">
-    <img class="cabecera__icono" src="/static/img/icono.svg" alt="" width="32" height="32">
-    <div class="cabecera__nombre">
-      <h1 class="cabecera__titulo">{{ t('cuenta_titulo') }}</h1>
-      <p class="cabecera__institucion">{{ cuenta.email }}</p>
-    </div>
-  </div>
-  <div class="cabecera__enlaces">
-    <a class="enlace-boton" href="/?recorrido=empezar">{{ t('tutorial') }}</a>
-    <a class="enlace-boton" href="/">{{ t('cuenta_volver') }}</a>
-  </div>
-</header>
+{% set pagina_volver = t('cuenta_volver') %}
+{% include "fragmentos/cabecera_pagina.html" %}
 <main class="cuenta-pagina">
+  <div class="pagina__encabezado">
+    <h1 class="pagina__titulo">{{ t('cuenta_titulo') }}</h1>
+    <p class="pagina__subtitulo">{{ cuenta.email }}</p>
+  </div>
   <section class="cuenta__seccion" aria-labelledby="cuenta-guardados-titulo">
     <h2 class="zona__titulo" id="cuenta-guardados-titulo">{{ t('cuenta_guardados_titulo') }}</h2>
     <p class="campo__ayuda">{{ t('cuenta_guardados_ayuda') }}</p>

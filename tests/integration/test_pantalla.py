@@ -86,6 +86,8 @@ GRAFICOS_JS = "/static/js/graficos.js"
 PORTAPAPELES_JS = "/static/js/portapapeles.js"
 CUENTA_JS = "/static/js/cuenta.js"
 AVISOS_JS = "/static/js/avisos.js"
+TEMA_JS = "/static/js/tema.js"
+PASOS_JS = "/static/js/pasos.js"
 PLOTLY_JS = "/static/js/plotly-4.0.0.min.js"
 HTMX_SHA256 = "cepnGFv6jJjDnTFxfG/OXYUjcPzf0SnbRUN3TTFFwN4="
 """Huella publicada del archivo de htmx.org 2.0.10 que se sirve (dist/htmx.min.js)."""
@@ -230,6 +232,53 @@ def test_la_barra_de_modulos_ofrece_los_cuatro_modulos_con_seleccion_exclusiva(
         "#seleccion",
     )
     assert por_id(raiz, "variables-contenido") in por_id(raiz, ZONAS["D"]).elementos()
+
+
+def test_la_barra_de_pasos_guia_de_los_datos_a_los_resultados(pagina: tuple[Any, Nodo]) -> None:
+    """Rediseño, «pasos guiados»: Datos → Análisis → Resultados, en ese orden y cada paso enlazado a su
+    parte de la pantalla, que sigue siendo la de las siete zonas de la Tabla 13. Análisis agrupa las
+    zonas C, D y E con su propio título. Sin guiones, la barra enlaza; con ``pasos.js``, marca lo
+    hecho y el paso actual con los textos que la propia barra trae del servidor."""
+    _, raiz = pagina
+    (principal,) = raiz.buscar(lambda n: n.etiqueta == "main")
+    barra = por_id(raiz, "pasos")
+    assert barra.etiqueta == "nav" and principal in barra.ancestros()
+    assert nombre_accesible(raiz, barra) == _t("pasos")
+    orden = [n.get("id") for n in raiz.elementos() if n.get("id") in {"pasos", ZONAS["B"]}]
+    assert orden == ["pasos", ZONAS["B"]]
+
+    (lista,) = barra.buscar(lambda n: n.etiqueta == "ol")
+    pasos = [n for n in lista.hijos if not isinstance(n, str) and n.etiqueta == "li"]
+    assert [p.get("data-paso") for p in pasos] == ["datos", "analisis", "resultados"]
+    enlaces = [p.buscar(lambda n: n.etiqueta == "a")[0] for p in pasos]
+    assert [e.get("href") for e in enlaces] == ["#zona-datos", "#paso-analisis", "#zona-resultados"]
+    nombres = [_t("paso_datos"), _t("paso_analisis"), _t("paso_resultados")]
+    for enlace, nombre in zip(enlaces, nombres, strict=True):
+        (texto,) = enlace.buscar(lambda n: n.get("class") == "paso__nombre")
+        assert texto.texto() == nombre
+        (numero,) = enlace.buscar(lambda n: n.get("class") == "paso__marca")
+        assert numero.get("aria-hidden") == "true"
+        (hecho,) = enlace.buscar(lambda n: "data-hecho" in n.atributos)
+        assert "hidden" in hecho.atributos and hecho.texto() == _t("paso_hecho")
+        assert enlace.get("aria-current") is None
+    plantillas = {
+        "data-una-fila": _t("paso_una_fila"),
+        "data-filas": _t("paso_filas", n="{n}"),
+        "data-una-variable": _t("paso_una_variable"),
+        "data-variables": _t("paso_variables", n="{n}"),
+        "data-una-tarjeta": _t("paso_una_tarjeta"),
+        "data-tarjetas": _t("paso_tarjetas", n="{n}"),
+        "data-datos-opcional": _t("paso_datos_opcional"),
+    }
+    assert {atributo: barra.get(atributo) for atributo in plantillas} == plantillas
+
+    analisis = por_id(raiz, "paso-analisis")
+    assert (analisis.etiqueta, analisis.get("tabindex")) == ("section", "-1")
+    assert nombre_accesible(raiz, analisis) == _t("paso_analisis")
+    for letra in "CDE":
+        assert analisis in por_id(raiz, ZONAS[letra]).ancestros(), letra
+    assert analisis not in por_id(raiz, ZONAS["B"]).ancestros()
+    assert analisis not in por_id(raiz, ZONAS["F"]).ancestros()
 
 
 def test_la_zona_d_sigue_a_los_datos_y_anuncia_lo_que_se_retira_de_la_seleccion(
@@ -437,6 +486,8 @@ def test_estilos_y_htmx_se_sirven_desde_la_propia_aplicacion(
         PORTAPAPELES_JS,
         CUENTA_JS,
         AVISOS_JS,
+        TEMA_JS,
+        PASOS_JS,
     ]
     assert all("defer" in s.atributos for s in scripts)
     for ruta in (GRAFICOS_JS, PLOTLY_JS):
@@ -630,7 +681,7 @@ def _sin_comentarios(script: str) -> str:
     return re.sub(r"/\*.*?\*/|//[^\n]*", "", codigo, flags=re.DOTALL)
 
 
-@pytest.mark.parametrize("script", ["rejilla.js", "graficos.js"])
+@pytest.mark.parametrize("script", ["rejilla.js", "graficos.js", "tema.js", "pasos.js"])
 def test_los_scripts_propios_no_evaluan_codigo_ni_incrustan_textos(script: str) -> None:
     """RF-COM-03 y RNF-I18N-01: los mensajes que muestran llegan en el HTML del servidor."""
     sin_comentarios = _sin_comentarios(script)

@@ -4,12 +4,15 @@
 <a class="salto" href="#zona-resultados">{{ t('saltar_resultados') }}</a>
 {% include "zonas/cabecera.html" %}
 <main class="trabajo">
+  {% include "fragmentos/pasos.html" %}
   {% include "zonas/datos.html" %}
-  <div class="controles">
+  {# El paso 2, «Análisis» (rediseño): las zonas C, D y E de la Tabla 13, en su orden, con su título. #}
+  <section class="controles" id="paso-analisis" aria-labelledby="analisis-titulo" tabindex="-1">
+    <h2 class="paso-titulo" id="analisis-titulo">{{ t('paso_analisis') }}</h2>
     {% include "zonas/modulos.html" %}
     {% include "zonas/variables.html" %}
     {% include "zonas/convenios.html" %}
-  </div>
+  </section>
   {% include "zonas/resultados.html" %}
   {# El recorrido guiado se superpone a la pantalla, sin ocupar el lugar de ninguna zona (E-24). #}
   <div id="recorrido-panel">

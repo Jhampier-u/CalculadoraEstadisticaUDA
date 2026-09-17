@@ -1,0 +1,9 @@
+{# El botón de tema (rediseño). Sin elegir nada decide el sistema; el botón fija el tema contrario al que se ve y el navegador lo recuerda. Es un botón de alternancia: «Tema oscuro», pulsado o no. tema.js cambia el tema al instante y ajusta el botón al tema del sistema; sin guiones, el formulario vuelve a esta misma página. #}
+<form class="tema" method="post" action="/preferencias/tema" hx-post="/preferencias/tema" hx-swap="none">
+  <input type="hidden" name="volver" value="{{ ruta_actual }}">
+  <button class="boton boton--discreto boton--icono tema__boton" type="submit" name="tema" value="{{ 'claro' if tema == 'oscuro' else 'oscuro' }}" aria-pressed="{{ 'true' if tema == 'oscuro' else 'false' }}" title="{{ t('tema_oscuro') }}" data-tema-alternar>
+    <svg class="icono tema__icono tema__icono--luna" aria-hidden="true" focusable="false"><use href="/static/img/iconos.svg#luna"></use></svg>
+    <svg class="icono tema__icono tema__icono--sol" aria-hidden="true" focusable="false"><use href="/static/img/iconos.svg#sol"></use></svg>
+    <span class="visualmente-oculto">{{ t('tema_oscuro') }}</span>
+  </button>
+</form>
