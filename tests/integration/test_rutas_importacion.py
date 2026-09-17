@@ -433,6 +433,128 @@ def test_un_separador_decimal_ambiguo_se_pregunta_y_no_se_importa_hasta_elegirlo
     assert conjunto["filas"][0] == [1, 1.55]
 
 
+DOS_AMBIGUAS = b"Caso;Nota;Ponderado;Bonificado\r\n1;74,5;1,550;2,125\r\n2;68;1,775;3,250\r\n3;81,25;1,700;2,000\r\n"
+"""Nota lleva coma decimal; Ponderado y Bonificado pueden llevar coma decimal o de miles."""
+
+
+def _separadores_por_columna(panel: Nodo) -> list[tuple[str, str]]:
+    """Las columnas que tienen su propio desplegable del separador decimal, y lo elegido en él."""
+    campos = _campos(panel)
+    columnas = [v for n, v in campos if n == "separadorColumna"]
+    elegidos = [v for n, v in campos if n == "separadorDeColumna"]
+    return list(zip(columnas, elegidos, strict=True))
+
+
+def _con_separador(campos: Campos, columna: str, separador: str) -> Campos:
+    """Los campos con otro separador elegido en el desplegable de una columna."""
+    posicion = [v for n, v in campos if n == "separadorColumna"].index(columna)
+    resultado: Campos = []
+    vistos = 0
+    for nombre, valor in campos:
+        if nombre == "separadorDeColumna":
+            valor = separador if vistos == posicion else valor
+            vistos += 1
+        resultado.append((nombre, valor))
+    return resultado
+
+
+def test_cada_columna_ambigua_tiene_su_desplegable_y_no_se_importa_hasta_responderlas(
+    navegador: TestClient,
+) -> None:
+    """RF-IMP-05 y decisión 1 tras la revisión E-28: cada columna ambigua se pregunta aparte, en su
+    propio desplegable y sin perder el de todo el archivo. Lo respondido se conserva al regenerar la
+    vista previa, y no se importa mientras quede alguna columna sin responder."""
+    pantalla = Pantalla(navegador)
+    panel = _panel(pantalla.elegir("notas.csv", DOS_AMBIGUAS))
+    # Nota no se pregunta: la deciden sus valores, y ella no decide las demás.
+    assert _separadores_por_columna(panel) == [("Ponderado", ""), ("Bonificado", "")]
+    desplegables = panel.buscar(
+        lambda n: n.etiqueta == "select" and n.get("name") == "separadorDeColumna"
+    )
+    assert [nombre_accesible(panel, d) for d in desplegables] == [
+        _t("importacion_separador_de", columna="Ponderado"),
+        _t("importacion_separador_de", columna="Bonificado"),
+    ]
+    aviso = text("importacion", "separador_decimal_ambiguo")
+    for desplegable, columna in zip(desplegables, ("Ponderado", "Bonificado"), strict=True):
+        assert desplegable.get("aria-invalid") == "true"
+        descripcion = por_id(panel, str(desplegable.get("aria-describedby"))).texto()
+        assert _t("importacion_aviso_columna", columna=columna, aviso=aviso) in descripcion
+    assert _elegido(panel, "separadorDecimal") == "auto"
+    assert _filas(panel)[0] == ["1", "74.5", "1,550", "2,125"]
+
+    ponderado = _panel(
+        pantalla.importar(
+            "notas.csv", DOS_AMBIGUAS, _con_separador(_campos(panel), "Ponderado", "coma")
+        )
+    )
+    assert _separadores_por_columna(ponderado) == [("Ponderado", "coma"), ("Bonificado", "")]
+    assert [
+        d.get("aria-invalid")
+        for d in ponderado.buscar(lambda n: n.get("name") == "separadorDeColumna")
+    ] == [None, "true"]
+    assert _filas(ponderado)[0] == ["1", "74.5", "1.55", "2,125"]
+
+    rechazada = pantalla.importar(
+        "notas.csv", DOS_AMBIGUAS, [*_campos(ponderado), ("confirmar", "true")]
+    )
+    assert _t("importacion_pendiente") in _panel(rechazada, 422).texto()
+    assert pantalla.conjunto() is None
+
+    # Otra lectura del archivo vuelve a generar la vista previa sin perder lo respondido.
+    releida = _panel(
+        pantalla.importar(
+            "notas.csv", DOS_AMBIGUAS, _con(_campos(ponderado), codificacion="windows-1252")
+        )
+    )
+    assert _separadores_por_columna(releida) == [("Ponderado", "coma"), ("Bonificado", "")]
+
+    las_dos = _panel(
+        pantalla.importar(
+            "notas.csv", DOS_AMBIGUAS, _con_separador(_campos(releida), "Bonificado", "punto")
+        )
+    )
+    assert _separadores_por_columna(las_dos) == [("Ponderado", "coma"), ("Bonificado", "punto")]
+    assert aviso not in las_dos.texto()
+    creado = _confirmar(pantalla, "notas.csv", DOS_AMBIGUAS, las_dos)
+    assert creado.status_code == 200, creado.text
+    conjunto = pantalla.conjunto()
+    assert conjunto is not None
+    assert [fila[2:] for fila in conjunto["filas"]] == [[1.55, 2125], [1.775, 3250], [1.7, 2000]]
+
+
+def test_el_separador_de_todo_el_archivo_responde_a_todas_las_columnas_ambiguas(
+    navegador: TestClient,
+) -> None:
+    """Sigue siendo posible fijarlo para todo el archivo de una vez (decisión 1)."""
+    pantalla = Pantalla(navegador)
+    panel = _panel(pantalla.elegir("notas.csv", DOS_AMBIGUAS))
+    coma = _panel(
+        pantalla.importar("notas.csv", DOS_AMBIGUAS, _con(_campos(panel), separadorDecimal="coma"))
+    )
+    assert _elegido(coma, "separadorDecimal") == "coma"
+    assert _separadores_por_columna(coma) == []
+    assert _filas(coma)[0] == ["1", "74.5", "1.55", "2.125"]
+    creado = _confirmar(pantalla, "notas.csv", DOS_AMBIGUAS, coma)
+    assert creado.status_code == 200, creado.text
+
+
+def test_el_separador_que_dicen_los_valores_se_ve_sin_fijarlo_para_todo_el_archivo(
+    navegador: TestClient,
+) -> None:
+    """Con la coma de sus valores, el desplegable del archivo lo dice, pero no la fija: si se fijara
+    al volver a leer el archivo, dejaría de valer lo que se responda para cada columna."""
+    contenido = (ARCHIVOS / "anexo_b1_decimal_coma.csv").read_bytes()
+    panel = _panel(Pantalla(navegador).elegir("sobre_10.csv", contenido))
+    (separador,) = panel.buscar(lambda n: n.get("name") == "separadorDecimal")
+    opciones = separador.buscar(lambda n: n.etiqueta == "option")
+    (elegida,) = [o for o in opciones if "selected" in o.atributos]
+    detectada = _t("importacion_separador_detectado", separador=_t("importacion_separador_coma"))
+    assert (elegida.get("value"), elegida.texto()) == ("auto", detectada)
+    assert [o.get("value") for o in opciones] == ["auto", "punto", "coma"]
+    assert separador.get("aria-invalid") is None
+
+
 def test_un_libro_con_varias_hojas_pide_elegir_cual_importar(navegador: TestClient) -> None:
     """RF-IMP-06 y CU-02, 3a: se elige la hoja antes de continuar."""
     pantalla = Pantalla(navegador)

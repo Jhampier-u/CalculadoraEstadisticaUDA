@@ -13,7 +13,7 @@ petición: una petición mal formada recibe su 422 aunque MongoDB no responda.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Annotated, Any, Final
+from typing import Annotated, Any, Final, Literal
 
 from fastapi import APIRouter, Body, Form, Path, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -37,7 +37,8 @@ from app.api.examples import (
 from app.api.responses import (
     COMMON_RESPONSES,
     DATABASE_UNAVAILABLE,
-    NOT_FOUND,
+    DATASET_NOT_FOUND,
+    VARIABLE_NOT_FOUND,
     error_doc,
     success_doc,
     validation_doc,
@@ -49,6 +50,7 @@ from app.schemas.datasets import (
     DataOrigin,
     Dataset,
     DatasetCreate,
+    DecimalSeparator,
     ImportForm,
     ImportPreview,
     ImportScale,
@@ -84,14 +86,24 @@ router = APIRouter(
 _SCALES_FIELD: Final = ("body", "escalas")
 _IMPORT_SCALES: Final = TypeAdapter(list[ImportScale])
 
+_SEPARATORS_FIELD: Final = ("body", "separadoresDecimales")
+_DECIMAL_SEPARATORS: Final = TypeAdapter(dict[str, Literal["punto", "coma"]])
+"""El separador que se responde para cada columna: «punto» o «coma», nunca «auto»."""
+
+_DATASET_IN_PATH: Final = ("path", "id")
+"""Dónde se cita el conjunto en las rutas de un conjunto: lo que se señala si no existe (RF-API-03)."""
+
+
+def _located(field: tuple[str, str], problems: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Los problemas de un campo en JSON con su ubicación completa: el campo y su sitio dentro."""
+    return [
+        {"msg": "", "input": None, **problem, "loc": (*field, *problem["loc"])}
+        for problem in problems
+    ]
+
 
 def _scales_error(problems: Sequence[dict[str, Any]]) -> RequestValidationError:
-    return RequestValidationError(
-        [
-            {"msg": "", "input": None, **problem, "loc": (*_SCALES_FIELD, *problem["loc"])}
-            for problem in problems
-        ]
-    )
+    return RequestValidationError(_located(_SCALES_FIELD, problems))
 
 
 def _declared_scales(raw: str | None) -> tuple[ScaleDeclaration, ...]:
@@ -134,21 +146,54 @@ def _declared_scales(raw: str | None) -> tuple[ScaleDeclaration, ...]:
     )
 
 
+def _declared_separators(raw: str | None) -> dict[str, DecimalSeparator]:
+    """El separador decimal que el formulario responde para cada columna (RF-IMP-05).
+
+    Responde, columna a columna, a lo que la vista previa pregunta (decisión 1 tras la revisión
+    E-28). Cada problema se señala en su sitio dentro del campo, como los de «escalas»: no es un
+    JSON, no es un objeto, o lo respondido para una columna no es «punto» ni «coma».
+
+    Raises:
+        RequestValidationError: 422 con cada problema en su ubicación.
+    """
+    if raw is None or not raw.strip():
+        return {}
+    try:
+        declared = _DECIMAL_SEPARATORS.validate_json(raw)
+    except ValidationError as error:
+        problems: list[dict[str, Any]] = []
+        for problem in error.errors():
+            if problem["type"] == "json_invalid":
+                problems.append({**problem, "type": "separadores_no_json", "loc": ()})
+            elif problem["loc"]:
+                # Lo respondido para una columna: el detalle la nombra.
+                context = {**problem.get("ctx", {}), "columna": str(problem["loc"][0])}
+                problems.append({**problem, "ctx": context})
+            else:
+                problems.append(dict(problem))
+        raise RequestValidationError(_located(_SEPARATORS_FIELD, problems)) from None
+    return {column: DecimalSeparator(separator) for column, separator in declared.items()}
+
+
 def _unknown_columns(
-    scales: Sequence[ScaleDeclaration], unknown: Sequence[str]
-) -> RequestValidationError:
-    """422: el archivo no tiene alguna de las columnas cuya escala se declara."""
-    return _scales_error(
-        [
-            {
-                "type": "columna_inexistente",
-                "loc": (index, "nombre"),
-                "ctx": {"columna": scale.column},
-            }
-            for index, scale in enumerate(scales)
-            if scale.column in unknown
-        ]
-    )
+    scales: Sequence[ScaleDeclaration],
+    unknown_scales: Sequence[str],
+    unknown_separators: Sequence[str],
+) -> list[dict[str, Any]]:
+    """Las escalas y los separadores declarados para columnas que el archivo no tiene."""
+    scale_problems = [
+        {"type": "columna_inexistente", "loc": (index, "nombre"), "ctx": {"columna": scale.column}}
+        for index, scale in enumerate(scales)
+        if scale.column in unknown_scales
+    ]
+    separator_problems = [
+        {"type": "columna_inexistente", "loc": (column,), "ctx": {"columna": column}}
+        for column in unknown_separators
+    ]
+    return [
+        *_located(_SCALES_FIELD, scale_problems),
+        *_located(_SEPARATORS_FIELD, separator_problems),
+    ]
 
 
 async def _repository(request: Request) -> DatasetRepository:
@@ -285,6 +330,7 @@ async def import_dataset(
 ) -> ImportPreview | JSONResponse:
     settings = settings_of(request)
     scales = _declared_scales(form.scales)
+    separators = _declared_separators(form.decimal_separators)
     # Antes de leerlo: leer un archivo ocupa en memoria varias veces su tamaño (RNF-REN-04).
     await reserve_memory(import_memory(form.file.size or 0, confirm=form.confirm))
     # La lectura es trabajo de CPU y de disco: fuera del bucle de eventos.
@@ -301,11 +347,12 @@ async def import_dataset(
             decimal_separator=form.decimal_separator,
             sheet=form.sheet,
             scales=scales,
+            decimal_separators=separators,
         ),
         limits=ImportLimits.from_settings(settings),
     )
-    if result.unknown_scales:
-        raise _unknown_columns(scales, result.unknown_scales)
+    if unknown := _unknown_columns(scales, result.unknown_scales, result.unknown_separators):
+        raise RequestValidationError(unknown)
     if not form.confirm:
         return result.preview
     check_confirmable(result.preview)
@@ -346,7 +393,7 @@ async def import_dataset(
     ),
     responses={
         **success_doc(200, "El conjunto de datos.", DATASET_RESPONSES),
-        **NOT_FOUND,
+        **DATASET_NOT_FOUND,
         **validation_doc("identificador"),
         **DATABASE_UNAVAILABLE,
     },
@@ -354,7 +401,7 @@ async def import_dataset(
 async def get_dataset(request: Request, dataset_id: B1DatasetId, owner: Owner) -> Dataset:
     stored = await (await _repository(request)).get(dataset_id, owner, now=now())
     if stored is None:
-        raise not_found()
+        raise not_found("conjunto_inexistente", _DATASET_IN_PATH)
     return dataset_response(stored.id, stored.document, typed_from_stored(stored))
 
 
@@ -371,7 +418,7 @@ async def get_dataset(request: Request, dataset_id: B1DatasetId, owner: Owner) -
     ),
     responses={
         **success_doc(200, "La variable modificada.", VARIABLE_UPDATE_RESPONSES),
-        **NOT_FOUND,
+        **VARIABLE_NOT_FOUND,
         **validation_doc("categorias_requeridas", "nombre_repetido"),
         **DATABASE_UNAVAILABLE,
     },
@@ -386,7 +433,7 @@ async def update_variable(
     repository = await _repository(request)
     stored = await repository.get(dataset_id, owner, now=now())
     if stored is None:
-        raise not_found()
+        raise not_found("conjunto_inexistente", _DATASET_IN_PATH)
     change = apply_variable_update(stored, name, body)
     modified_at = now()
     updated = await repository.update_columns(
@@ -397,7 +444,7 @@ async def update_variable(
         expires_at=expiry(modified_at, settings_of(request)),
     )
     if not updated:
-        raise not_found()
+        raise not_found("conjunto_inexistente", _DATASET_IN_PATH)
     return change.result
 
 
@@ -412,11 +459,11 @@ async def update_variable(
     ),
     responses={
         204: {"description": "Conjunto eliminado."},
-        **NOT_FOUND,
+        **DATASET_NOT_FOUND,
         **validation_doc("identificador"),
         **DATABASE_UNAVAILABLE,
     },
 )
 async def delete_dataset(request: Request, dataset_id: B1DatasetId, owner: Owner) -> None:
     if not await (await _repository(request)).delete(dataset_id, owner):
-        raise not_found()
+        raise not_found("conjunto_inexistente", _DATASET_IN_PATH)

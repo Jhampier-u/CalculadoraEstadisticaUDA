@@ -23,7 +23,7 @@ from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from app.errors import ApiError
+from app.errors import ApiError, NotFound, not_found
 from app.resources import text
 from app.resources.anexo_b import (
     B1_FACULTAD,
@@ -38,6 +38,7 @@ from app.schemas.charts import ChartRequest
 from app.schemas.datasets import (
     DataOrigin,
     Dataset,
+    DecimalSeparator,
     ImportPreview,
 )
 from app.schemas.errors import ErrorBody, ErrorDetail
@@ -50,6 +51,7 @@ from app.services.importing import (
     ImportLimits,
     ImportOptions,
     check_confirmable,
+    file_format,
     import_file,
     megabytes,
 )
@@ -252,11 +254,14 @@ def _delimited(rows: list[list[Any]]) -> bytes:
     return output.getvalue().encode("utf-8")
 
 
-def _preview(filename: str, data: bytes) -> ImportPreview:
-    """La vista previa que devuelve la importación, con las opciones automáticas."""
-    options = ImportOptions()
+def _preview(filename: str, data: bytes, options: ImportOptions | None = None) -> ImportPreview:
+    """La vista previa que devuelve la importación, con las opciones automáticas si no se dan."""
     return import_file(
-        data, filename=filename, name=None, options=options, limits=_IMPORT_LIMITS
+        data,
+        filename=filename,
+        name=None,
+        options=options or ImportOptions(),
+        limits=_IMPORT_LIMITS,
     ).preview
 
 
@@ -272,14 +277,17 @@ def _import_rejection(filename: str, data: bytes) -> Any:
 _B1_HEADER = ["Puntaje", "Facultad"]
 _B1_PREVIEW = _preview("anexo_b1.csv", _delimited([_B1_HEADER, *_B1_ROWS]))
 _B8_PREVIEW = _preview("anexo_b8.csv", _delimited([["Satisfacción"], *_B8_ROWS]))
-_WEIGHTED_PREVIEW = _preview(
+_WEIGHTED = _delimited(
+    [
+        ["Caso", "Puntaje ponderado"],
+        *[[case, f"{score * 25:,}"] for case, score in enumerate(B1_PUNTAJE, start=1)],
+    ]
+)
+_WEIGHTED_PREVIEW = _preview("ponderado.csv", _WEIGHTED)
+_WEIGHTED_ANSWERED = _preview(
     "ponderado.csv",
-    _delimited(
-        [
-            ["Caso", "Puntaje ponderado"],
-            *[[case, f"{score * 25:,}"] for case, score in enumerate(B1_PUNTAJE, start=1)],
-        ]
-    ),
+    _WEIGHTED,
+    ImportOptions(decimal_separators={"Puntaje ponderado": DecimalSeparator.POINT}),
 )
 _DAMAGED_B1 = (
     _delimited([_B1_HEADER, *_B1_ROWS[:4]])
@@ -307,6 +315,13 @@ IMPORT_PREVIEW_RESPONSES: dict[str, Example] = {
         "El Puntaje del Anexo B.1 multiplicado por 25, con separador de miles. «1,550» "
         "puede ser 1550 o 1.55, y ningún valor de la columna lo resuelve: en lugar de "
         "decidir, la vista previa pide elegir (RF-IMP-05).",
+    ),
+    "separador_respondido_por_columna": _example(
+        "Separador decimal respondido para su columna",
+        _dump(_WEIGHTED_ANSWERED),
+        'El mismo archivo con separadoresDecimales = {"Puntaje ponderado": "punto"}: la coma '
+        "es de miles, «1,550» es 1550 y ya no queda nada por confirmar. Cada columna ambigua "
+        "se pregunta y se responde por separado; la evidencia de otra columna no la decide.",
     ),
 }
 
@@ -533,7 +548,7 @@ def _detail(
 
 
 def _service_rejection(action: Callable[[], object]) -> Any:
-    """El 422 que devuelve un servicio al rechazar una petición."""
+    """El error que devuelve un servicio al rechazar una petición."""
     try:
         action()
     except ApiError as error:
@@ -553,11 +568,39 @@ def error_examples(status: int, name: str) -> dict[str, Example]:
     return {name: _ERRORS[status][name]}
 
 
+def _not_found(kind: NotFound, location: list[str | int], column: str | None = None) -> Any:
+    """El 404 que devuelve la ruta, con lo que no existe localizado donde se cita (RF-API-03)."""
+    error = not_found(kind, location, column=column)
+    return _error(error.code, error.message, list(error.details))
+
+
 _ERRORS: dict[int, dict[str, Example]] = {
     404: {
-        "no_encontrado": _example(
-            "No existe o no pertenece a la sesión",
-            _error("no_encontrado", text("errores", "no_encontrado")),
+        "conjunto_en_la_ruta": _example(
+            "El conjunto no existe o no es de la sesión",
+            _not_found("conjunto_inexistente", ["path", "id"]),
+            "Un conjunto de otra sesión tampoco existe para quien lo pide (RF-SES-10).",
+        ),
+        "variable_en_la_ruta": _example(
+            "La variable no está en el conjunto",
+            _not_found("variable_inexistente", ["path", "nombre"], column="Edad"),
+        ),
+        "conjunto_en_el_cuerpo": _example(
+            "El conjunto que se cita no existe o no es de la sesión",
+            _not_found("conjunto_inexistente", ["body", "conjuntoId"]),
+        ),
+        "analisis_en_la_ruta": _example(
+            "El análisis no existe o no es de la sesión",
+            _not_found("analisis_inexistente", ["path", "id"]),
+        ),
+        "analisis_de_un_elemento": _example(
+            "Un análisis de la exportación no existe",
+            _not_found("analisis_inexistente", ["body", "elementos", 0, "analisisId"]),
+            "El detalle señala el elemento por su posición en «elementos».",
+        ),
+        "conjunto_de_un_elemento": _example(
+            "El conjunto de un gráfico de la exportación no existe",
+            _not_found("conjunto_inexistente", ["body", "elementos", 1, "grafico", "conjuntoId"]),
         ),
     },
     413: {
@@ -588,7 +631,7 @@ _ERRORS: dict[int, dict[str, Example]] = {
     415: {
         "formato": _example(
             "Un archivo que no es CSV, TSV ni XLSX",
-            _error("formato_no_admitido", text("errores", "formato_no_admitido")),
+            _service_rejection(lambda: file_format("respuestas.txt")),
         ),
     },
     429: {

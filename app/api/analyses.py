@@ -29,9 +29,10 @@ from app.api.examples import (
     STORED_ANALYSIS_RESPONSES,
 )
 from app.api.responses import (
+    ANALYSIS_NOT_FOUND,
+    BODY_DATASET_NOT_FOUND,
     COMMON_RESPONSES,
     DATABASE_UNAVAILABLE,
-    NOT_FOUND,
     success_doc,
     validation_doc,
 )
@@ -92,7 +93,7 @@ AnalysisId = Annotated[
     ),
     responses={
         **success_doc(201, "Análisis calculado y registrado.", ANALYSIS_RESPONSES, location=True),
-        **NOT_FOUND,
+        **BODY_DATASET_NOT_FOUND,
         **validation_doc("percentil_sin_orden", "variable_inexistente"),
         **DATABASE_UNAVAILABLE,
     },
@@ -106,7 +107,7 @@ async def run_analysis(
     db = await database_of(request)
     stored = await DatasetRepository(db).get(body.dataset_id, owner, now=now())
     if stored is None:
-        raise not_found()
+        raise not_found("conjunto_inexistente", ["body", "conjuntoId"])
     analysis = await register_analysis(request, db, stored, body, owner=owner)
     response.headers["Location"] = f"{API_PREFIX}/analyses/{analysis.id}"
     return analysis
@@ -184,7 +185,7 @@ def _computed(
     ),
     responses={
         **success_doc(200, "El análisis guardado.", STORED_ANALYSIS_RESPONSES),
-        **NOT_FOUND,
+        **ANALYSIS_NOT_FOUND,
         **validation_doc("identificador"),
         **DATABASE_UNAVAILABLE,
     },
@@ -192,5 +193,5 @@ def _computed(
 async def get_analysis(request: Request, analysis_id: AnalysisId, owner: Owner) -> StoredAnalysis:
     stored = await AnalysisRepository(await database_of(request)).get(analysis_id, owner, now=now())
     if stored is None:
-        raise not_found()
+        raise not_found("analisis_inexistente", ["path", "id"])
     return stored_analysis(stored.snapshot, created_at=stored.document.created_at)

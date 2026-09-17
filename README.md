@@ -587,20 +587,27 @@ En la pantalla, «Importar archivo» (zona de datos) abre el selector de archivo
 previa en el panel de la rejilla: las 20 primeras filas, la escala de cada columna y sus valores
 ausentes y no interpretables. Desde ella se corrigen el delimitador, la codificación, el
 encabezado, el separador decimal, la hoja de un libro y la escala de cada variable (con el orden
-de las ordinales); cada corrección vuelve a leer el archivo, que el servidor no guarda. «Importar»
-crea el conjunto y lo carga en la rejilla, en lugar del que hubiera: la vista previa lo avisa
-antes. Es el mismo servicio que la interfaz de programación (CU-02).
+de las ordinales); cada corrección vuelve a leer el archivo, que el servidor no guarda, y conserva
+lo ya respondido. El separador decimal se elige para todo el archivo o, en cada columna ambigua,
+en su propio desplegable. «Importar» crea el conjunto y lo carga en la rejilla, en lugar del que
+hubiera: la vista previa lo avisa antes, y no importa nada mientras quede alguna columna ambigua
+sin responder. Es el mismo servicio que la interfaz de programación (CU-02).
 
 `POST /api/v1/datasets/import` hace lo mismo sin pantalla: devuelve la vista previa y no crea nada.
 Crear el conjunto exige volver a enviarlo con `confirmar`: entonces responde 201 con el conjunto
 creado y su dirección en la cabecera `Location`. Las escalas corregidas viajan en `escalas`, en
 JSON: `[{"nombre": "Satisfacción", "escala": "ordinal", "categorias": ["Baja", "Media", "Alta"]}]`.
+El separador decimal de todo el archivo va en `separadorDecimal`, y el de cada columna, que responde
+a lo que la vista previa pregunta por ella, en `separadoresDecimales`, también en JSON:
+`{"Puntaje ponderado": "coma"}`. En las columnas que nombra manda sobre el de todo el archivo. Un
+JSON mal escrito, una columna que el archivo no tiene o un valor que no es `punto` ni `coma` se
+rechazan en su sitio dentro del campo, como en `escalas`.
 
 | Punto | Cómo se resuelve |
 |---|---|
 | Codificación | UTF-8, UTF-8 con BOM o Windows-1252. Un UTF-8 con algún byte dañado sigue siendo UTF-8, y ese valor se cuenta como no interpretable |
 | Delimitador | Coma, punto y coma o tabulador: gana el que da a más filas la misma anchura |
-| Separador decimal | Se decide con la columna completa, nunca valor a valor. Si sigue siendo ambiguo («1,550»), la vista previa pide confirmación en lugar de decidir |
+| Separador decimal | Se decide columna a columna, con todos sus valores y solo con los suyos, nunca valor a valor. Si una columna sigue siendo ambigua («1,550»), la vista previa pide confirmación por ella en lugar de decidir, aunque otra columna del archivo muestre la convención (decisión 1 tras la revisión E-28), y se responde por columna. La vista previa da el separador de cada columna (`null` si no tiene decimales o está pendiente) y el de todo el archivo cuando todas las columnas con decimales coinciden |
 | Celdas vacías | Son valores ausentes, nunca ceros. Una fila en blanco entre datos es un caso con todos sus valores ausentes (el caso 5 del Anexo B.8) |
 | Escalas | Reglas de RF-TIP-02: métrica si todos los valores son números; la ordinal nunca se infiere. Lo que se crea tiene la escala de la vista previa: la inferida al leer el archivo o la declarada |
 | Límites | `CE_MAX_MB_ARCHIVO`, `CE_MAX_FILAS` y `CE_MAX_COLUMNAS`. Un envío que no cabe no se llega a recibir, y el rechazo indica el límite y el tamaño o las filas del archivo |

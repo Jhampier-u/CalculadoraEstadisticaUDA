@@ -7,17 +7,15 @@
 
 [errores]
 validacion = "La petición no es válida: revise los campos indicados en «detalles»."
-no_encontrado = "El recurso solicitado no existe."
-metodo_no_permitido = "Esta ruta no admite el método {metodo}."
+metodo_no_permitido = "Esta ruta no admite el método {metodo}: use {permitidos}."
 limite_de_peticiones = "Se ha superado el límite de {limite} peticiones por minuto desde su dirección. Vuelva a intentarlo en {espera} segundos."
 error_interno = "Se ha producido un error interno. Si persiste, comuníquelo indicando el identificador {identificador}."
-http = "La petición no se ha podido atender (código {estado})."
 archivo_demasiado_grande = "El archivo ocupa {recibido} MB y el máximo admitido es {limite} MB."
-formato_no_admitido = "Solo se pueden importar archivos CSV, TSV y XLSX."
+formato_no_admitido = "Este archivo no se puede importar: solo se admiten archivos CSV (.csv), TSV (.tsv) y XLSX (.xlsx). Guárdelo en uno de esos formatos desde su hoja de cálculo y vuelva a importarlo."
 envio_demasiado_grande = "El envío ocupa {recibido} MB y el archivo no puede superar {limite} MB."
 envio_demasiado_grande_sin_tamano = "El envío supera el máximo de {limite} MB que puede ocupar el archivo."
-cuerpo_demasiado_grande = "El envío ocupa {recibido} MB y no puede superar {limite} MB."
-cuerpo_demasiado_grande_sin_tamano = "El envío supera el máximo de {limite} MB."
+cuerpo_demasiado_grande = "El envío ocupa {recibido} MB y no puede superar {limite} MB. Para cargar un conjunto de datos grande, impórtelo como archivo CSV, TSV o XLSX, que ocupa menos que en JSON."
+cuerpo_demasiado_grande_sin_tamano = "El envío supera el máximo de {limite} MB. Para cargar un conjunto de datos grande, impórtelo como archivo CSV, TSV o XLSX, que ocupa menos que en JSON."
 importacion = "No se ha podido importar el archivo: revise los problemas indicados en «detalles»."
 base_de_datos_no_disponible = "La base de datos no está disponible en este momento. Vuelva a intentarlo en unos segundos."
 imagenes_no_disponibles = "No se han podido dibujar las imágenes del gráfico en este momento. Vuelva a intentarlo en unos segundos, o pida el gráfico sin «representaciones»."
@@ -32,16 +30,39 @@ clave_poco_variada = 'Repite casi siempre los mismos caracteres: necesita al men
 administradores_sin_correo = "Falta al menos un correo institucional: escriba los de quienes administran los contenidos, separados por comas."
 administradores_no_institucionales = "Todos los correos de la lista tienen que ser institucionales, terminados en uazuay.edu.ec, y estar separados por comas."
 medida_fallida = "No se ha podido calcular esta medida. Si persiste, comuníquelo indicando el identificador {identificador}."
+# WP5 · Errores HTTP con su causa y qué hacer (RF-IUS-07, RF-API-03, RNF-USA-07). Los que acaban en
+# «_pantalla» los lee quien usa la pantalla, que muestra el mensaje tal cual y no conoce la interfaz
+# de programación.
+cuerpo_ilegible = "El cuerpo de la petición no se puede leer: no es texto UTF-8 válido o llega dañado. Vuelva a enviarlo en UTF-8, como JSON con la cabecera «Content-Type: application/json» o como formulario."
+cuerpo_ilegible_pantalla = "Lo que ha enviado la pantalla no ha llegado entero o no se puede leer. Recargue la página y repita la operación."
+formulario_mal_formado = "El formulario de la petición no se puede leer: le falta el separador de sus partes o alguna parte no tiene nombre. Vuelva a enviarlo como multipart/form-data completo, tal como lo construye un cliente HTTP a partir de sus campos."
+formulario_mal_formado_pantalla = "El formulario que ha enviado la pantalla no se puede leer. Recargue la página y repita la operación."
+campo_demasiado_grande = "Un campo de texto del formulario ocupa más de {limite}, el máximo por campo. Envíe el archivo adjunto en «archivo», no como texto, y acorte los demás campos."
+campo_demasiado_grande_pantalla = "Lo que ha pegado o escrito ocupa más de {limite} de una vez, el máximo que admite la pantalla. Péguelo en partes más pequeñas o impórtelo como archivo CSV, TSV o XLSX."
+demasiados_campos = "El formulario tiene más de {limite} campos, el máximo que se admite. Envíe solo los campos que admite la operación, descritos en /api/v1/docs."
+demasiados_campos_pantalla = "La operación envía más de {limite} datos de una vez, el máximo que admite el servidor. Repítala con menos datos o importe los datos como archivo CSV, TSV o XLSX."
+ruta_inexistente = "No hay ninguna operación en esta ruta: compruebe la ruta, con su prefijo /api/v1, en la documentación de /api/v1/docs."
+ruta_inexistente_pantalla = "Esta operación ya no existe en el servidor, probablemente porque la aplicación se ha actualizado. Recargue la página y repítala."
+metodo_no_permitido_lectura = "Esta dirección solo se puede leer y no admite el método {metodo}: use GET."
+metodo_no_permitido_pantalla = "Esta operación de la pantalla no admite el método {metodo}, probablemente porque la página es de una versión anterior. Recargue la página y repítala desde sus botones."
+http_cliente = "El servidor no puede atender la petición tal como está (código {estado}). Revise la ruta, el método y los datos enviados en la documentación de /api/v1/docs, y vuelva a enviarla."
+http_servidor = "El servidor no ha podido completar la petición por un problema propio (código {estado}). Vuelva a intentarlo en unos segundos; si persiste, comuníquelo indicando el identificador {identificador}."
+# WP5 · Lo que se cita y no existe, con su ubicación en «detalles» (RF-API-03). Para quien lo pide,
+# lo que es de otra sesión no existe (RF-SES-10), y el mensaje no lo distingue.
+conjunto_inexistente = "El conjunto de datos no existe o no es suyo: puede haber caducado, haberse eliminado o ser de otra sesión. Créelo o impórtelo de nuevo y use el identificador que se devuelve entonces."
+analisis_inexistente = "El análisis no existe o no es suyo: puede haber caducado con su conjunto de datos, haberse eliminado o ser de otra sesión. Calcúlelo de nuevo con POST /api/v1/analyses y use el identificador que devuelve."
+conjunto_del_analisis_inexistente = "El análisis existe, pero su conjunto de datos ya no: ha caducado o se ha eliminado, y sin él no se puede exportar. Vuelva a cargar los datos y a calcular el análisis."
+variable_inexistente = "El conjunto de datos no tiene ninguna variable con este nombre: compruebe el nombre, con sus mayúsculas y tildes, entre las variables que devuelve la consulta del conjunto."
 
 # Mensajes de cada problema de validación, por su tipo: los de pydantic con su
 # nombre, y los propios del contrato con el suyo. Solo se usan como marcadores
 # los límites que fija el esquema y la posición del problema (fila y columna),
 # nunca el valor recibido.
 [validacion]
-por_defecto = "El valor no es válido."
+por_defecto = "Este valor no tiene el tipo o el formato que admite el campo: corríjalo según la descripción del campo en la documentación de /api/v1/docs."
 missing = "Falta este campo."
 extra_forbidden = "Este campo no está admitido."
-json_invalid = "El cuerpo de la petición no es un JSON válido."
+json_invalid = "El cuerpo de la petición no es un JSON válido: corrija la sintaxis cerca del carácter que indica la ubicación (comillas, comas, llaves y corchetes) y vuelva a enviarlo."
 model_attributes_type = "Debe ser un objeto."
 dict_type = "Debe ser un objeto."
 list_type = "Debe ser una lista."
@@ -107,6 +128,20 @@ hoja_de_calculo_sin_analisis = "Una exportación a XLSX necesita al menos un an�
 grafico_no_generado = "El gráfico no se ha podido generar, así que no hay imagen que exportar."
 variable_inexistente = "El conjunto de datos no tiene ninguna variable con este nombre."
 medida_inexistente = "No es una medida del catálogo: consulte las claves en GET /api/v1/catalog."
+# WP5 · Tipos que podía dar una petición sin tener mensaje propio, y lo que la pantalla nunca envía,
+# que casi siempre se arregla recargándola (RF-IUS-07, RNF-USA-07).
+model_type = "Debe ser un objeto JSON, entre llaves."
+string_unicode = "Debe ser un texto en UTF-8 válido."
+int_parsing_size = "Debe ser un número entero con menos cifras: este no se puede leer."
+cuerpo_sin_json = "El cuerpo no se ha leído como JSON porque la petición no lo declara: envíelo con la cabecera «Content-Type: application/json»."
+archivo_no_adjunto = "Debe ser un archivo adjunto al formulario, no un texto: envíe el CSV, TSV o XLSX como archivo en este campo, con multipart/form-data."
+ejemplo_inexistente = "No es uno de los ejemplos de la rejilla: recargue la página y elija uno de la lista «Cargar un ejemplo»."
+receta_no_valida = "La tarjeta que envía la pantalla no se puede leer, probablemente porque la página es de una versión anterior de la aplicación: recargue la página y vuelva a calcularla."
+figura_no_valida = "El gráfico que envía la pantalla no se puede leer o no es de su tarjeta: recargue la página y vuelva a pedirlo."
+convenio_no_valido = "El convenio vigente que envía la pantalla no es válido: recargue la página y vuelva a fijar los convenios."
+# WP5 · El separador decimal que se responde por columna al importar (RF-IMP-05, decisión 1 tras la
+# revisión E-28).
+separadores_no_json = "Debe ser un texto JSON con un objeto: cada columna, con el nombre que le da la vista previa, y su separador decimal, «punto» o «coma»."
 
 # Importación de archivos (RF-IMP-01 a RF-IMP-10, CU-02). Nunca repiten el contenido
 # de una celda: dicen dónde está el problema y qué hacer.
@@ -405,7 +440,6 @@ rejilla_vaciada = "La rejilla está vacía."
 rejilla_desactualizada = "Los datos han cambiado desde otra pestaña o ventana: esta es su versión actual. Repita el último cambio si todavía hace falta."
 rejilla_sin_base_de_datos = "No se pueden mostrar sus datos porque la base de datos no responde. Siguen guardados: vuelva a cargar la página en unos segundos."
 rejilla_sin_conexion = "No se ha podido guardar el último cambio porque no hay conexión con el servidor. Lo escrito sigue en su celda y se guardará en cuanto vuelva la conexión."
-rejilla_error = "No se ha podido completar la operación (código {estado})."
 rejilla_confirmar_titulo = "Confirme la acción"
 rejilla_confirmar_fila = "¿Eliminar la fila {fila}? Se pierden sus valores: {valores}."
 rejilla_confirmar_columna = "¿Eliminar la columna «{columna}»? Se pierden sus valores (celdas con datos: {valores})."
@@ -633,6 +667,34 @@ privacidad_derechos_portabilidad = "Portabilidad: puede descargar todo lo que el
 privacidad_derechos_eliminacion = "Eliminación: sin cuenta, «Vaciar la rejilla» borra el conjunto en uso con sus análisis, y lo demás se borra solo al vencer el plazo; con cuenta, «Mi cuenta» borra cada análisis guardado y tiene el borrado de todo, que no pide explicaciones."
 privacidad_descargar = "Descargar mis datos"
 privacidad_responsable = "Responsable del tratamiento: Universidad del Azuay, Cuenca, Ecuador. Base legal y derechos según la Ley Orgánica de Protección de Datos Personales del Ecuador."
+
+# WP5 · La página de una dirección que no existe (RNF-USA-07, RF-IUS-07).
+no_encontrada_titulo = "Esta página no existe"
+no_encontrada_causa = "La dirección que ha abierto no corresponde a ninguna página de la calculadora: puede estar mal escrita o venir de un enlace antiguo. Vuelva a la calculadora para seguir trabajando."
+no_encontrada_volver = "Ir a la calculadora"
+# WP5 · Lo que dice la rejilla de una respuesta de error que no trae el mensaje de la aplicación, como
+# la del proxy: uno por estado, con su causa y qué hacer, y otro para un estado inesperado
+# (RF-IUS-07, RNF-USA-07).
+rejilla_error_400 = "El servidor no ha podido leer lo que ha enviado la pantalla, probablemente porque es demasiado grande. Si ha pegado un bloque, péguelo en partes más pequeñas; si no, recargue la página y repita la operación."
+rejilla_error_403 = "El servidor ha rechazado la operación porque no la reconoce como enviada desde esta página. Recargue la página y repítala."
+rejilla_error_404 = "La operación ya no existe en el servidor, probablemente porque la aplicación se ha actualizado. Recargue la página y repítala."
+rejilla_error_405 = "El servidor no admite la operación tal como la ha pedido la pantalla, probablemente porque la aplicación se ha actualizado. Recargue la página y repítala."
+rejilla_error_409 = "Los datos han cambiado desde otra pestaña o ventana y el cambio no se ha aplicado. Recargue la página para ver su versión actual y repita el cambio si todavía hace falta."
+rejilla_error_413 = "Lo enviado supera el tamaño máximo que admite el servidor. Pegue los datos en partes más pequeñas o impórtelos como archivo CSV, TSV o XLSX."
+rejilla_error_415 = "El servidor no admite el formato de lo enviado. Si está importando, elija un archivo CSV, TSV o XLSX; si no, recargue la página y repita la operación."
+rejilla_error_422 = "El servidor no ha aceptado los datos de la operación. Revise lo que ha escrito o elegido y vuelva a intentarlo; si no encuentra el problema, recargue la página."
+rejilla_error_429 = "Ha hecho muchas operaciones seguidas y el servidor le pide una pausa. Espere un minuto y vuelva a intentarlo."
+rejilla_error_500 = "Se ha producido un error interno en el servidor y la operación no se ha completado. Vuelva a intentarlo; si persiste, recargue la página y comuníquelo."
+rejilla_error_502 = "El servidor de la aplicación no responde, probablemente porque se está reiniciando. Espere unos segundos y repita la operación."
+rejilla_error_503 = "El servidor no puede atender la operación en este momento, porque está ocupado o no responde la base de datos. Espere unos segundos y repítala."
+rejilla_error_504 = "El servidor ha tardado demasiado en responder y la operación no se ha completado. Espere unos segundos y repítala; si trabaja con muchos datos, pruebe con menos."
+rejilla_error_desconocido = "El servidor ha respondido con un error inesperado (código {estado}) y la operación no se ha completado. Recargue la página y repítala; si persiste, comuníquelo indicando ese código."
+# WP5 · El separador decimal de cada columna en la vista previa de la importación (RF-IMP-05,
+# decisión 1 tras la revisión E-28). El nombre de la columna es el del archivo del usuario.
+importacion_separador_de = "Separador decimal de «{columna}»"
+importacion_separador_segun_columnas = "Según los valores de cada columna"
+importacion_separador_detectado = "{separador}, según sus valores"
+importacion_separador_pendiente = "Elija el separador decimal de cada columna señalada, o uno para todo el archivo."
 
 [graficos]
 titulo_histograma = "Histograma de {variable}"

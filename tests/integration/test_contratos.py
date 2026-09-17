@@ -470,6 +470,21 @@ def test_la_importacion_se_publica_como_formulario_multipart_con_el_archivo_bina
     assert formulario["properties"]["archivo"]["contentMediaType"] == "application/octet-stream"
 
 
+def test_el_415_documentado_de_la_importacion_es_el_rechazo_real(
+    especificacion: Json, cliente: TestClient
+) -> None:
+    """RF-API-03 y RF-IUS-07: lo que enseña la documentación es lo que devuelve la ruta, con el
+    archivo localizado y un mensaje que dice qué hacer."""
+    operacion = _operacion(especificacion, "post", "/api/v1/datasets/import")
+    (ejemplo,) = _ejemplos_de_respuesta(operacion, "415").values()
+    respuesta = cliente.post(
+        "/api/v1/datasets/import",
+        files={"archivo": ("anexo_b1.txt", _csv_anexo_b1(), "text/plain")},
+    )
+    assert respuesta.status_code == 415
+    assert ejemplo == respuesta.json()
+
+
 def test_el_formulario_de_importacion_no_acepta_campos_no_declarados(cliente: TestClient) -> None:
     respuesta = cliente.post(
         "/api/v1/datasets/import",
@@ -581,6 +596,31 @@ def test_los_errores_documentados_usan_la_estructura_comun(especificacion: Json)
         if operacion.get("parameters") or operacion.get("requestBody"):
             assert "422" in operacion["responses"], (metodo, ruta)
         assert {"429", "500"} <= set(operacion["responses"]), (metodo, ruta)
+
+
+@pytest.mark.parametrize(
+    ("metodo", "ruta", "ubicaciones"),
+    [
+        ("get", "/api/v1/datasets/{id}", [["path", "id"]]),
+        ("delete", "/api/v1/datasets/{id}", [["path", "id"]]),
+        ("patch", "/api/v1/datasets/{id}/variables/{nombre}", [["path", "id"], ["path", "nombre"]]),
+        ("post", "/api/v1/analyses", [["body", "conjuntoId"]]),
+        ("get", "/api/v1/analyses/{id}", [["path", "id"]]),
+        ("post", "/api/v1/charts", [["body", "conjuntoId"]]),
+        ("post", "/api/v1/exports/{formato}", [["body", "elementos", 0, "analisisId"], ["body", "elementos", 1, "grafico", "conjuntoId"]]),
+    ],
+)  # fmt: skip
+def test_el_404_documentado_de_cada_ruta_localiza_lo_que_no_existe(
+    especificacion: Json, metodo: str, ruta: str, ubicaciones: list[list[str | int]]
+) -> None:
+    """RF-API-03: «detalles localiza el problema en los datos de entrada», también cuando lo que
+    falta es el conjunto o el análisis que se cita. El mensaje, además, dice qué hacer."""
+    ejemplos = _ejemplos_de_respuesta(_operacion(especificacion, metodo, ruta), "404")
+    detalles = [detalle for ejemplo in ejemplos.values() for detalle in ejemplo["detalles"]]
+    assert [detalle["ubicacion"] for detalle in detalles] == ubicaciones
+    for ejemplo in ejemplos.values():
+        assert ejemplo["mensaje"] == ejemplo["detalles"][0]["mensaje"]
+        assert ejemplo["mensaje"] != "El recurso solicitado no existe."
 
 
 def test_una_fila_incompleta_se_localiza_por_su_numero(cliente: TestClient) -> None:

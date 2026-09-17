@@ -17,6 +17,7 @@ from core.analysis import AnalysisEntry, MeasureSelection, Outcome
 from core.compatibility import Rejection, RejectionKind
 from core.descriptive import mean
 from core.models import (
+    CellValue,
     ChartType,
     DomainError,
     FrequencyMode,
@@ -150,6 +151,39 @@ def test_una_categoria_que_no_figura_en_el_orden_declarado_se_senala() -> None:
         IncompatibilityKind.UNDECLARED_CATEGORY,
     )
     assert satisfaccion.variable.valid_n == 12
+
+
+@pytest.mark.parametrize(
+    ("celdas", "tipificacion", "motivo"),
+    [
+        (
+            (62, "N/A"),
+            Typing(scale=Scale.METRIC),
+            "«N/A» no es un número, y la variable es métrica: corrija el valor o cambie la escala "
+            "de la columna.",
+        ),
+        (
+            (62, 10**400),
+            Typing(scale=Scale.METRIC),
+            "El valor no es un número finito que quepa en doble precisión: corrija el valor o "
+            "cambie la escala de la columna.",
+        ),
+        (
+            ("Alta", "Regular"),
+            ORDINAL,
+            "«Regular» no figura en el orden de categorías declarado: corrija el valor o añada la "
+            "categoría al orden de la columna.",
+        ),
+    ],
+    ids=["texto_en_metrica", "numero_que_no_cabe", "categoria_sin_declarar"],
+)
+def test_el_motivo_de_una_celda_incompatible_dice_que_hacer_con_ella(
+    celdas: tuple[CellValue, ...], tipificacion: Typing, motivo: str
+) -> None:
+    """RF-IUS-07: la causa y la acción correctora. La fila y la columna las pone quien lo muestra:
+    la rejilla, la importación y ``incidencias`` en la interfaz de programación."""
+    (incompatible,) = type_variable("V", celdas, tipificacion).incompatible
+    assert incompatible.reason == motivo
 
 
 def test_los_numeros_de_una_ordinal_se_comparan_con_su_orden_como_texto() -> None:

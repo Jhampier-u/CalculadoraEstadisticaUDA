@@ -66,22 +66,32 @@
           <div class="importacion__campo">
             <label for="importacion-separador">{{ t('importacion_separador') }}</label>
             <select class="importacion__desplegable" id="importacion-separador" name="separadorDecimal"{% if vista.decimal_pending %} aria-invalid="true" aria-describedby="importacion-separador-aviso"{% endif %}>
-              {% if vista.decimal_pending %}
-              <option value="auto" selected>{{ t('importacion_separador_elija') }}</option>
-              {% endif %}
+              <option value="auto"{% if vista.decimal_separator == 'auto' %} selected{% endif %}>{{ vista.decimal_auto }}</option>
               {% for valor in separadores %}
               <option value="{{ valor }}"{% if valor == vista.decimal_separator %} selected{% endif %}>{{ t('importacion_separador_' ~ valor) }}</option>
               {% endfor %}
             </select>
             {% if vista.decimal_pending %}
-            <div class="importacion__avisos" id="importacion-separador-aviso">
-              {% for aviso in vista.decimal_pending %}
-              <p class="aviso-estado aviso-estado--error">{{ aviso }}</p>
-              {% endfor %}
-            </div>
+            <p class="aviso-estado aviso-estado--error" id="importacion-separador-aviso">{{ t('importacion_separador_pendiente') }}</p>
             {% endif %}
           </div>
           {% endif %}
+          {# RF-IMP-05: cada columna ambigua se responde en su propio desplegable, que envía su columna y lo elegido. #}
+          {% for columna in vista.decimal_columns %}
+          <div class="importacion__campo">
+            <input type="hidden" name="separadorColumna" value="{{ columna.name }}">
+            <label for="importacion-separador-{{ columna.position }}">{{ t('importacion_separador_de', columna=columna.name) }}</label>
+            <select class="importacion__desplegable" id="importacion-separador-{{ columna.position }}" name="separadorDeColumna"{% if columna.notice is not none %} aria-invalid="true" aria-describedby="importacion-separador-{{ columna.position }}-aviso"{% endif %}>
+              <option value=""{% if not columna.chosen %} selected{% endif %}>{{ t('importacion_separador_elija') }}</option>
+              {% for valor in separadores %}
+              <option value="{{ valor }}"{% if valor == columna.chosen %} selected{% endif %}>{{ t('importacion_separador_' ~ valor) }}</option>
+              {% endfor %}
+            </select>
+            {% if columna.notice is not none %}
+            <p class="aviso-estado aviso-estado--error" id="importacion-separador-{{ columna.position }}-aviso">{{ columna.notice }}</p>
+            {% endif %}
+          </div>
+          {% endfor %}
           <fieldset class="importacion__campo importacion__encabezado">
             <legend>{{ t('importacion_encabezado') }}</legend>
             <label class="importacion__opcion"><input id="importacion-encabezado-si" type="radio" name="encabezado" value="true"{% if vista.header %} checked{% endif %}> {{ t('importacion_si') }}</label>

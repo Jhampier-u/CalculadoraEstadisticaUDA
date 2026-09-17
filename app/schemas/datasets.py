@@ -7,10 +7,18 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import UploadFile
-from pydantic import Field, StrictBool, ValidationInfo, field_validator, model_validator
+from pydantic import (
+    BeforeValidator,
+    Field,
+    StrictBool,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
+from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from app.schemas.common import (
     CellValue,
@@ -41,11 +49,13 @@ __all__ = [
     "PendingDecision",
     "PreviewColumn",
     "TextEncoding",
+    "UploadedFile",
     "VariableSummary",
     "VariableUpdate",
     "VariableUpdateResult",
     "WithdrawnChart",
     "WithdrawnMeasure",
+    "uploaded_file",
 ]
 
 
@@ -291,6 +301,21 @@ class Dataset(ResponseModel):
 # ─────────────────────────────── importación ───────────────────────────────
 
 
+def uploaded_file(value: object) -> object:
+    """Un archivo adjunto al formulario, no un texto con su nombre (RF-IMP-01, RF-IUS-07).
+
+    FastAPI rechaza el texto con «value_error», un tipo que no dice nada al usuario: se rechaza
+    antes, con la causa y qué hacer.
+    """
+    if not isinstance(value, StarletteUploadFile):
+        raise contract_error("archivo_no_adjunto")
+    return value
+
+
+UploadedFile = Annotated[UploadFile, BeforeValidator(uploaded_file)]
+"""El archivo de un formulario de importación: el de la interfaz y el de la pantalla."""
+
+
 class ImportForm(RequestModel):
     """Formulario de importación de un archivo CSV, TSV o XLSX (RF-IMP-01 a RF-IMP-10).
 
@@ -300,7 +325,7 @@ class ImportForm(RequestModel):
     se vuelve a enviar con las opciones corregidas.
     """
 
-    file: UploadFile = Field(alias="archivo", description="Archivo .csv, .tsv o .xlsx.")
+    file: UploadedFile = Field(alias="archivo", description="Archivo .csv, .tsv o .xlsx.")
     name: str | None = Field(
         default=None,
         alias="nombre",
@@ -316,7 +341,21 @@ class ImportForm(RequestModel):
     decimal_separator: DecimalSeparator = Field(
         default=DecimalSeparator.AUTO,
         alias="separadorDecimal",
-        description="Se decide por columna completa; si sigue siendo ambiguo, se pregunta (RF-IMP-05).",
+        description=(
+            "El separador decimal de todo el archivo. Con «auto», cada columna se decide con todos "
+            "sus valores y solo con los suyos, y la que sigue siendo ambigua se pregunta en "
+            "«confirmacionesPendientes» (RF-IMP-05)."
+        ),
+    )
+    decimal_separators: str | None = Field(
+        default=None,
+        alias="separadoresDecimales",
+        description=(
+            "El separador decimal de cada columna, que responde a lo que la vista previa pregunta "
+            "por ella (RF-IMP-05), en JSON: un objeto con la columna, tal como la nombra la vista "
+            "previa, y «punto» o «coma». En las columnas que nombra manda sobre «separadorDecimal». "
+            'Por ejemplo: {"Puntaje ponderado": "coma"}.'
+        ),
     )
     sheet: str | None = Field(
         default=None, alias="hoja", description="Hoja que se importa de un XLSX (RF-IMP-06)."
@@ -398,6 +437,15 @@ class PreviewColumn(ResponseModel):
             "importará: se señalan y no se usan (RF-IMP-09, RF-DAT-07)."
         ),
     )
+    decimal_separator: DecimalSeparator | None = Field(
+        alias="separadorDecimal",
+        description=(
+            "El separador decimal con que se leen los valores de la columna: el que dicen sus "
+            "propios valores, el que se ha respondido para ella o el elegido para todo el "
+            "archivo; null si la columna no tiene decimales o si está pendiente de confirmar "
+            "(RF-IMP-05)."
+        ),
+    )
 
 
 class PendingDecision(ResponseModel):
@@ -422,7 +470,11 @@ class ImportPreview(ResponseModel):
     )
     decimal_separator: DecimalSeparator | None = Field(
         alias="separadorDecimal",
-        description="Separador detectado; null si no hay decimales o si está pendiente de confirmar.",
+        description=(
+            "El separador decimal de todo el archivo: el de todas sus columnas con decimales, "
+            "cuando coinciden; null si no hay decimales, si alguna columna está pendiente de "
+            "confirmar o si no coinciden. El de cada columna está en «columnas»."
+        ),
     )
     header: bool = Field(alias="encabezado")
     sheets: list[str] = Field(alias="hojas", description="Hojas del XLSX; vacía en los demás.")

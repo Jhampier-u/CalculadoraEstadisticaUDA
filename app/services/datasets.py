@@ -27,7 +27,7 @@ from typing import Protocol
 from bson import ObjectId
 
 from app.config import Settings
-from app.errors import ApiError
+from app.errors import ApiError, not_found
 from app.repositories.datasets import StoredDataset
 from app.repositories.documents import ColumnDocument, DatasetDocument
 from app.resources import text
@@ -342,7 +342,7 @@ def change_variable(
     typed = typed_from_columns(columns, rows)
     index = next((i for i, column in enumerate(typed) if column.variable.name == name), None)
     if index is None:
-        raise ApiError(404, "no_encontrado", text("errores", "no_encontrado"))
+        raise not_found("variable_inexistente", ["path", "nombre"], column=name)
     before = typed[index]
 
     new_name = before.variable.name if update.name is None else update.name

@@ -24,6 +24,7 @@ from pymongo import MongoClient
 from app.config import Settings
 from app.main import create_app
 from app.repositories.collections import CATALOG
+from app.resources import text
 from app.resources.anexo_b import B8_SATISFACCION, B8_SATISFACCION_ORDER
 from app.sessions import SESSION_COOKIE
 from core.compatibility import MEASURE_RULES
@@ -298,7 +299,7 @@ def test_declarar_ordinal_satisfaccion_y_renombrarla(aplicacion: TestClient) -> 
 @pytest.mark.parametrize(
     ("variable", "cuerpo", "estado", "ubicacion"),
     [
-        ("Inexistente", {"escala": "nominal"}, 404, None),
+        ("Inexistente", {"escala": "nominal"}, 404, ["path", "nombre"]),
         ("Facultad", {"nombre": "Puntaje"}, 422, ["body", "nombre"]),
         ("Facultad", {"categorias": ["A", "B"]}, 422, ["body", "categorias"]),
         ("Puntaje", {"identificador": True}, 422, ["body", "identificador"]),
@@ -329,6 +330,43 @@ def test_otra_sesion_no_puede_cambiar_la_escala(aplicacion: TestClient) -> None:
         _variable(aplicacion.get(f"/api/v1/datasets/{conjunto['id']}").json(), "Puntaje")["escala"]
         == "metrica"
     )
+
+
+def _no_encontrado(
+    respuesta: Any, tipo: str, ubicacion: list[str | int], columna: str | None = None
+) -> None:
+    """RF-API-03 y RF-IUS-07: qué no existe, dónde se pidió y qué hacer, en el mensaje y en detalles."""
+    assert respuesta.status_code == 404, respuesta.text
+    mensaje = text("errores", tipo)
+    assert respuesta.json() == {
+        "codigo": "no_encontrado",
+        "mensaje": mensaje,
+        "detalles": [
+            {"ubicacion": ubicacion, "fila": None, "columna": columna, "tipo": tipo, "mensaje": mensaje}
+        ],
+    }  # fmt: skip
+
+
+@pytest.mark.parametrize("metodo", ["GET", "DELETE"])
+def test_un_conjunto_que_no_existe_se_localiza_en_la_ruta(
+    aplicacion: TestClient, metodo: str
+) -> None:
+    respuesta = aplicacion.request(metodo, "/api/v1/datasets/6650a1b2c3d4e5f6a7b8c9d0")
+    _no_encontrado(respuesta, "conjunto_inexistente", ["path", "id"])
+
+
+def test_el_conjunto_o_la_variable_que_no_existen_al_cambiar_una_escala_se_localizan(
+    aplicacion: TestClient,
+) -> None:
+    conjunto = _crear(aplicacion, ANEXO_B1)
+    sin_conjunto = aplicacion.patch(
+        "/api/v1/datasets/6650a1b2c3d4e5f6a7b8c9d0/variables/Puntaje", json={"escala": "nominal"}
+    )
+    _no_encontrado(sin_conjunto, "conjunto_inexistente", ["path", "id"])
+    sin_variable = aplicacion.patch(
+        f"/api/v1/datasets/{conjunto['id']}/variables/Edad", json={"escala": "nominal"}
+    )
+    _no_encontrado(sin_variable, "variable_inexistente", ["path", "nombre"], columna="Edad")
 
 
 # ─────────────────────────────── importación confirmada ───────────────────────────────

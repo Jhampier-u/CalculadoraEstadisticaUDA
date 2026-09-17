@@ -206,6 +206,27 @@
     return ruta.startsWith(PREFIJO);
   }
 
+  // El mensaje de una respuesta de error (RF-IUS-07): el de la aplicación, que dice la causa y
+  // dónde está el problema; si la respuesta no lo trae, como la del proxy, el que la pantalla
+  // declara para su estado; y para un estado que no declara, el de uno inesperado, que también
+  // dice qué hacer. Nunca el código solo.
+  function mensajeDeError(xhr) {
+    try {
+      const cuerpo = JSON.parse(xhr.responseText);
+      if (typeof cuerpo?.mensaje === "string" && cuerpo.mensaje) {
+        return cuerpo.mensaje;
+      }
+    } catch {
+      // No es el cuerpo de error de la aplicación.
+    }
+    const origen = zona();
+    const declarado = origen?.getAttribute(`data-mensaje-${xhr.status}`);
+    if (declarado) {
+      return declarado;
+    }
+    return (origen?.dataset.mensajeError ?? "").replace("{estado}", String(xhr.status));
+  }
+
   // ─────────────── eventos ───────────────
 
   document.addEventListener("focusin", (evento) => {
@@ -402,16 +423,7 @@
     if (!deLaRejilla(detalle)) {
       return;
     }
-    let texto = (zona()?.dataset.mensajeError ?? "").replace("{estado}", String(detalle.xhr.status));
-    try {
-      const cuerpo = JSON.parse(detalle.xhr.responseText);
-      if (typeof cuerpo?.mensaje === "string") {
-        texto = cuerpo.mensaje;
-      }
-    } catch {
-      // No es un error de la interfaz de programación: queda el mensaje genérico.
-    }
-    mostrar(texto);
+    mostrar(mensajeDeError(detalle.xhr));
   });
 
   document.addEventListener("htmx:sendError", (evento) => {
