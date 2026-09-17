@@ -43,7 +43,7 @@ falta una, la aplicación no arranca y el error dice cuál. [`.env.example`](.en
 documenta cada una con su valor recomendado.
 
 ```bash
-cp .env.example .env    # y cambia CE_CLAVE_SESION por un valor propio
+cp .env.example .env    # y cambia las tres claves CE_CLAVE_*: con las de ejemplo no arranca
 uvicorn app.main:create_app --factory --env-file .env --host 127.0.0.1 --port 8000 --no-server-header
 ```
 
@@ -324,10 +324,30 @@ entrada y deja una línea en el registro de auditoría: quién, qué y cuándo (
 pantallas no se ve ni un dato ni un análisis de ningún usuario, y su módulo ni siquiera conoce los
 repositorios que los guardan (RF-SES-10); hay una prueba de cada cosa.
 
-> La puerta de `/admin` es **provisional**: una clave del entorno (`CE_CLAVE_ADMIN`) y una sesión
-> firmada de ocho horas, mientras el E-25 no traiga las cuentas institucionales y su rol de
-> administrador (RF-SES-04, RF-SES-11). Lo demás ya es definitivo: la cuenta a la que se atribuyen
-> los cambios existe en `usuarios` desde el primer acceso, con el correo de `CE_ADMIN_CORREO`.
+**La puerta de `/admin` tiene dos factores** (decisión 12 del E-28, RF-SES-11, ASVS 4.0.3 V4.3.1):
+
+| Factor | Qué es |
+|---|---|
+| Posesión | Una sesión de cuenta institucional, abierta con el enlace de un solo uso que llega al correo, cuyo correo figure en `CE_ADMIN_CORREO` |
+| Conocimiento | La clave de administración, `CE_CLAVE_ADMIN` |
+
+- **El rol lo da la configuración.** `CE_ADMIN_CORREO` es una lista de correos institucionales
+  separados por comas (un solo correo sigue valiendo). La cuenta recibe el rol «administrador» de
+  la Tabla 22 al entrar si su correo figura en la lista, y lo pierde en cuanto deja de figurar: al
+  volver a entrar o al intentar abrir la administración, lo que ocurra antes.
+- **La sesión de administración es de una persona.** Dura ocho horas, va firmada con el usuario y
+  la generación de sesión de su cuenta, y no abre nada en la cuenta de otra. Salir de la cuenta la
+  cierra también, y salir de la administración cierra también la cuenta, en todos los
+  navegadores: las dos son la misma persona.
+- **La auditoría registra el correo** de quien hace cada cambio. Ya no existe la cuenta compartida
+  que se creaba con el correo de la configuración y a la que se atribuían los cambios de todos los
+  que sabían la clave. Las entradas anteriores al E-28, sin correo, se siguen enseñando con el de
+  su cuenta, si aún existe.
+- **La clave no se mira hasta que la cuenta tiene el rol**, y los intentos fallidos se frenan: diez
+  por cuenta en una hora (ASVS 4.0.3 V2.2.1).
+- **Sin registro de cuentas no hay administración** (SUP-2): sin primer factor no se puede entrar,
+  y la página de entrada lo explica, igual que explica cómo se consigue el acceso a quien llega sin
+  cuenta o con una cuenta sin el rol.
 
 ### Sesiones y cuentas
 
@@ -339,12 +359,15 @@ anónimo, sin que se resienta ningún requisito de prioridad A (SUP-2).
 | | Sesión anónima | Cuenta institucional |
 |---|---|---|
 | Quién es | Un testigo aleatorio de 256 bits; la base guarda su HMAC, nunca el testigo | Un correo `@uazuay.edu.ec` verificado y la fecha de alta. Nada más (RF-SES-09) |
-| Cómo se entra | Sola, con la primera respuesta | Pidiendo un enlace de un solo uso, que caduca en 30 minutos. No hay contraseña |
+| Cómo se entra | Sola, con la primera respuesta | Pidiendo un enlace de un solo uso, que caduca en 10 minutos. No hay contraseña |
 | Qué dura | 24 horas desde la última modificación, por el índice TTL (RF-SES-02) | Hasta que su dueño lo borre |
 
-Las dos cookies llevan el prefijo **`__Host-`**, con `Secure`, `HttpOnly`, `SameSite=Lax` y
-`Path=/` (RNF-SEG-05). El prefijo obliga al navegador a rechazarlas si no cumplen eso y si llevan
-dominio: otro subdominio de la universidad no puede fijar la sesión de nadie. Los navegadores
+Las cookies de sesión —la anónima, la de la cuenta y, desde el E-28, la de administración— llevan
+el prefijo **`__Host-`**, con `Secure`, `HttpOnly`, `SameSite` (`Strict` la de administración) y
+`Path=/` (RNF-SEG-05, ASVS 4.0.3 V3.4.4). El prefijo obliga al navegador a rechazarlas si no
+cumplen eso y si llevan dominio: otro subdominio de la universidad no puede fijar la sesión de
+nadie. Las de cuenta y de administración llevan, además de su firma, un aleatorio de 256 bits nuevo
+en cada entrada (decisión 4 del E-28). Los navegadores
 admiten `Secure` también en `localhost`, así que no estorba en desarrollo; las pruebas hablan
 HTTPS, como el despliegue (RF-COM-01).
 
@@ -358,7 +381,8 @@ conjunto ya no está, se dice y no se ofrece el recálculo (CU-11 E1).
 **Borrarlo todo son tres acciones** desde la pantalla principal y no se pide ninguna explicación
 (RF-SES-08): «Mi cuenta», «Eliminar mi cuenta y todos mis datos» y confirmar. Se borran la
 cuenta, sus conjuntos con sus bloques y sus análisis con sus instantáneas; lo único que queda es
-la auditoría de contenidos, que nunca habla de los usuarios.
+la auditoría de contenidos, que nunca habla de los datos de nadie: solo guarda, de quien administra,
+el correo junto a cada cambio que hizo.
 
 ### Seguridad y privacidad
 
@@ -397,6 +421,36 @@ Y lo que no se ve:
   se carga como archivo.
 - `/api/v1/docs` arranca Swagger UI desde un archivo de `/static` y no desde un script incrustado,
   que la política de contenidos no deja ejecutar, y sin consultar al validador de swagger.io.
+
+La revisión de conformidad del E-28 encontró controles de nivel 1 de OWASP ASVS 4.0.3 que la
+auditoría del E-27 no vio. La matriz de los controles de nivel 1, uno por uno, está en
+[`informes/asvs-nivel-1.md`](informes/asvs-nivel-1.md). Lo que cambió:
+
+- **Ninguna página de otro sitio puede hacer cambiar nada** (V4.2.2, V13.2.3). Una petición que
+  modifica algo —POST, PUT, PATCH, DELETE— y llega con `Sec-Fetch-Site` distinto de `same-origin`
+  o `none` se rechaza con 403 `origen_no_permitido`, y con ella las de otro subdominio de
+  uazuay.edu.ec, que `SameSite=Lax` dejaba pasar. Sin esa cabecera, `Origin` tiene que ser el de
+  `CE_URL_BASE` o el de la propia petición (su `Host` y su esquema); sin ninguna de las dos no es un
+  navegador —curl, un script— y se atiende. Vale para `/api/`, `/fragmentos/`, `/cuenta` y
+  `/admin` ([`app/security.py`](app/security.py)).
+- **Salir es salir** (V3.3.1, V8.2.3). La cookie se borra con los mismos atributos con que se puso,
+  porque el navegador no borra una cookie `__Host-` sin `Secure`; la pantalla entera se vuelve a
+  cargar como anónima, sin la rejilla ni el lienzo de la cuenta; y si la base de datos no responde,
+  no se finge: 503, la sesión sigue abierta y la cookie se queda para volver a intentarlo. Borrar la
+  cuenta sustituye la página «Mi cuenta» entera.
+- **Las respuestas JSON de la interfaz se descargan** (V14.4.2): llevan
+  `Content-Disposition: attachment; filename="api.json"`, también las de error, salvo las que ya
+  dicen su nombre, como las exportaciones.
+- **Claves fuertes** (RNF-SEG-05, decisión 4). La aplicación no arranca con una clave
+  `CE_CLAVE_SESION`, `CE_CLAVE_ADMIN` o `CE_CLAVE_COPIAS` de ejemplo, de menos de 32 caracteres o
+  que repita casi siempre los mismos caracteres. La de copias puede quedar vacía: entonces no se
+  hace ninguna copia.
+- **El enlace de acceso vale 10 minutos** (V2.7.2), y quien lo pide lee en el mismo formulario qué
+  se guarda de su correo, con acceso al aviso de privacidad (V8.3.3).
+- **Cabeceras de toda respuesta**: `X-Frame-Options: DENY` junto al `frame-ancestors 'none'` del
+  proxy (V14.4.7), y el juego de caracteres en lo que es XML, como los SVG (V14.4.1).
+- **`/static` sirve solo hojas de estilos, scripts, SVG y licencias** (V12.5.1): una copia de
+  trabajo olvidada, un archivo oculto o un directorio no se sirven.
 
 ### Componentes de terceros
 
@@ -514,8 +568,8 @@ colecciones son las de la Tabla 22 de la ERS.
 | `analisis` | Lo pedido en cada análisis, sus convenios, la versión del motor y la instantánea de los resultados, en bloques de hasta 8 MB | TTL sobre `expiraEn`; conjunto; bloques de cada análisis |
 | `catalogo_estadisticos` | Nombre, definición y referencia de cada medida, editables por el administrador | `clave`, único |
 | `contenido_tutorial` | Pasos del recorrido y entradas del glosario, versionados (E-24) | `tipo` + `clave`, único |
-| `usuarios` | Correo institucional, verificación, rol y fecha de alta. Por ahora solo el administrador de contenidos (E-24); las cuentas de usuario llegan con el E-25 | `correo`, único |
-| `auditoria` | Quién cambió qué contenido administrativo y cuándo | `cuando` |
+| `usuarios` | Correo institucional, verificación, rol y fecha de alta. El rol es «administrador» si el correo figura en `CE_ADMIN_CORREO` al entrar (E-28) | `correo`, único |
+| `auditoria` | Quién cambió qué contenido administrativo y cuándo: la cuenta y su correo (E-28) | `cuando` |
 
 - **Caducidad.** Un conjunto anónimo caduca a las 24 horas de su última modificación
   (`CE_HORAS_CADUCIDAD_SESION`). El índice TTL de `conjuntos_datos`, con
