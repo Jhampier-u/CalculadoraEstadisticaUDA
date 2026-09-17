@@ -23,7 +23,13 @@ import pytest
 from test_referencias_nucleo import cita_una_obra
 
 from app.repositories.documents import TutorialContentDocument
-from app.resources.anexo_d import ANEXO_D, GLOSSARY, INTERFACE_TERMS, GlossaryTerm
+from app.resources.anexo_d import (
+    ANEXO_D,
+    GlossaryTerm,
+    glossary,
+    interface_terms,
+    measure_terms,
+)
 from app.resources.recorrido import TOUR
 from app.services.tutorial import (
     TourState,
@@ -35,6 +41,10 @@ from app.services.tutorial import (
     tour_cookie,
     tour_position,
 )
+from core.catalog import CATALOG
+
+GLOSSARY = glossary()
+INTERFACE_TERMS = interface_terms()
 
 # Tabla 13: los identificadores de las siete zonas de la pantalla.
 ZONAS = {
@@ -93,6 +103,57 @@ def test_el_glosario_suma_al_anexo_d_los_terminos_de_la_interfaz() -> None:
     assert len({glossary_order(entrada.term) for entrada in GLOSSARY}) == len(GLOSSARY)
     nuevos = [entrada.term for entrada in INTERFACE_TERMS]
     assert nuevos == sorted(nuevos, key=glossary_order)
+
+
+MEDIDAS_CON_ENTRADA_PROPIA = {
+    "casos_validos": "n",
+    "casos_omitidos": "n_omitido",
+    "suma": "suma",
+    "media_aritmetica": "media",
+    "mediana": "mediana",
+    "moda": "moda",
+    "varianza": "varianza",
+    "desviacion_tipica": "desv_tipica",
+    "rango": "rango",
+    "error_tipico_de_la_media": "error_tipico",
+    "coeficiente_de_asimetria": "asimetria",
+    "coeficiente_de_curtosis": "curtosis",
+    "minimo": "minimo",
+    "maximo": "maximo",
+    "percentil": "percentil",
+    "tabla_de_frecuencias": "tabla_frecuencias",
+    "diagrama_de_caja": "diagrama_caja",
+    "tamano_de_muestra": "tamano_muestra",
+}
+"""Las medidas del catálogo cuyo nombre no es ya un término del Anexo D, con la clave de su entrada."""
+
+
+def test_las_entradas_de_las_medidas_salen_del_catalogo_del_nucleo() -> None:
+    """RNF-MAN-06: el nombre y la definición de una medida se escriben una vez, en el núcleo.
+
+    Las demás medidas ya tienen quien las explique: el coeficiente de variación y el rango
+    intercuartílico están en el Anexo D, los tres cuartiles los explica «Cuartil», el diagrama de
+    caja ordinal, «Diagrama de caja», y el margen de error alcanzable, «Margen de error».
+    """
+    por_clave = {termino.key: termino for termino in GLOSSARY}
+    for clave, medida in MEDIDAS_CON_ENTRADA_PROPIA.items():
+        info = CATALOG[medida]
+        termino = por_clave[clave]
+        assert (termino.term, termino.definition, termino.measure) == (
+            info.label,
+            info.definition,
+            medida,
+        )
+    nombres = [termino.term for termino in GLOSSARY]
+    assert {"Cuartil", "Diagrama de caja", "Margen de error", "Coeficiente de variación"} <= set(
+        nombres
+    )
+    assert not {"Primer cuartil", "Diagrama de caja ordinal", "Margen de error alcanzable"} & set(
+        nombres
+    )
+    # Cada medida del catálogo tiene un término que la explica, y ninguna, dos.
+    assert measure_terms(GLOSSARY) == ()
+    assert {termino.key for termino in measure_terms(ANEXO_D)} == set(MEDIDAS_CON_ENTRADA_PROPIA)
 
 
 def test_las_definiciones_son_las_de_la_ers() -> None:

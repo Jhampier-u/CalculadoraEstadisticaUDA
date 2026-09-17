@@ -19,7 +19,9 @@ PR-3: es preferible impedir una operación sin sentido a permitirla y advertir d
   su formulario (:mod:`app.services.sampling_form`), y se ofrece calcular en cuanto da la petición.
 
 Qué se admite, y por qué no, lo dice solo la matriz de compatibilidad del núcleo
-(:mod:`core.compatibility`, E-14). Aquí únicamente se cruza con lo elegido.
+(:mod:`core.compatibility`, E-14). Aquí únicamente se cruza con lo elegido. Qué medidas ofrece el
+módulo de descriptivos, y en qué familia, lo dicen el catálogo y la matriz del núcleo
+(:func:`measure_groups`): una medida nueva llega al selector sin tocar este módulo (RNF-MAN-06).
 """
 
 from __future__ import annotations
@@ -34,7 +36,7 @@ from app.schemas.charts import CORE_LINE_ORDER
 from app.schemas.charts import LineOrder as ApiLineOrder
 from app.schemas.common import API_CHART, CORE_CHART, ChartKind
 from app.services.sampling_form import SamplingEntry, SamplingForm, build_sampling_form
-from core.catalog import measure_info
+from core.catalog import MeasureFamily, measure_info
 from core.compatibility import (
     CHART_RULES,
     MEASURE_RULES,
@@ -49,7 +51,6 @@ from core.models import ChartType, LineOrder, Scale
 from core.scales import TypedVariable, parse_decimal
 
 __all__ = [
-    "MEASURE_GROUPS",
     "MEASURE_GROUP_ORDER",
     "MODULES",
     "Module",
@@ -63,6 +64,7 @@ __all__ = [
     "Withdrawn",
     "build_selection",
     "chart_reasons",
+    "measure_groups",
     "measure_reasons",
     "parse_percentiles",
 ]
@@ -71,46 +73,22 @@ Module = Literal["descriptivos", "frecuencias", "graficos", "muestra"]
 MODULES: Final[tuple[Module, ...]] = get_args(Module)
 """Los cuatro módulos de la zona C, en su orden (Tabla 13)."""
 
-MEASURE_GROUPS: Final[Mapping[str, str]] = MappingProxyType(
-    {
-        "n": "recuento",
-        "n_omitido": "recuento",
-        "suma": "otras",
-        "media": "tendencia_central",
-        "mediana": "tendencia_central",
-        "moda": "tendencia_central",
-        "varianza": "dispersion",
-        "desv_tipica": "dispersion",
-        "minimo": "posicion",
-        "maximo": "posicion",
-        "rango": "dispersion",
-        "q1": "posicion",
-        "q2": "posicion",
-        "q3": "posicion",
-        "ric": "dispersion",
-        "percentil": "posicion",
-        "cv": "dispersion",
-        "error_tipico": "otras",
-        "asimetria": "forma",
-        "curtosis": "forma",
-        "tabla_frecuencias": "tablas",
-    }
-)
-"""Las medidas que ofrece el módulo de descriptivos, con su familia en la obra de referencia.
 
-Todas las del núcleo salvo el diagrama de caja, que se ofrece en el módulo de gráficos. La
-asimetría y la curtosis forman la familia de la forma, como en el Anexo A.7.
-"""
+def measure_groups() -> Mapping[str, MeasureFamily]:
+    """Las medidas que ofrece el módulo de descriptivos, con su familia en la obra de referencia.
 
-MEASURE_GROUP_ORDER: Final = (
-    "recuento",
-    "tendencia_central",
-    "dispersion",
-    "posicion",
-    "forma",
-    "otras",
-    "tablas",
-)
+    Se derivan en cada llamada de los metadatos del núcleo: la matriz de compatibilidad da las
+    medidas y su orden, el de la Tabla 16, y el catálogo, su familia. Son todas las que tienen
+    familia, es decir, todas salvo el diagrama de caja, que se ofrece en el módulo de gráficos.
+    Una medida nueva con su familia llega sola al selector, sin tocar la aplicación (RNF-MAN-06).
+    """
+    return MappingProxyType(
+        {key: family for key in MEASURE_RULES if (family := measure_info(key).family) is not None}
+    )
+
+
+MEASURE_GROUP_ORDER: Final[tuple[MeasureFamily, ...]] = tuple(MeasureFamily)
+"""Las familias en el orden en que las presenta el selector: el de su declaración en el núcleo."""
 
 _SCALE_ORDER: Final = (Scale.METRIC, Scale.ORDINAL, Scale.NOMINAL)
 _PERCENTILE: Final = "percentil"
@@ -274,7 +252,7 @@ def measure_reasons(
     Raises:
         SelectionError: si la clave no es de ninguna medida del selector.
     """
-    if key not in MEASURE_GROUPS:
+    if key not in measure_groups():
         raise SelectionError(text("validacion", "medida_inexistente"))
     chosen = set(variables)
     return tuple(
@@ -378,11 +356,11 @@ def _measures(
     def label(key: str) -> str:
         return labels.get(key, measure_info(key).label)
 
+    families = measure_groups()
     offered = [
         key
-        for key in MEASURE_RULES
-        if key in MEASURE_GROUPS
-        and all(check_measure(key, column.variable) is None for column in chosen)
+        for key in families
+        if all(check_measure(key, column.variable) is None for column in chosen)
     ]
     requested = set(request.measures)
     groups = tuple(
@@ -391,22 +369,18 @@ def _measures(
             tuple(
                 Option(key, label(key), checked=key in requested)
                 for key in offered
-                if MEASURE_GROUPS[key] == group
+                if families[key] == group
             ),
         )
         for group in MEASURE_GROUP_ORDER
-        if any(MEASURE_GROUPS[key] == group for key in offered)
+        if any(families[key] == group for key in offered)
     )
-    unavailable = tuple(
-        Option(key, label(key))
-        for key in MEASURE_RULES
-        if key in MEASURE_GROUPS and key not in offered
-    )
+    unavailable = tuple(Option(key, label(key)) for key in families if key not in offered)
     names = [column.variable.name for column in chosen]
     withdrawn = [
         Withdrawn(label(key), measure_reasons(typed, names, key))
         for key in _unique(request.measures)
-        if key in MEASURE_GROUPS and key not in offered
+        if key in families and key not in offered
     ]
     return groups, unavailable, withdrawn
 

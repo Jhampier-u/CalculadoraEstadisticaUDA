@@ -47,12 +47,12 @@ from app.schemas.sampling import SamplingCalculation
 from app.services.datasets import typed_from_stored
 from app.services.sampling_form import ConfidenceChoice, SamplingEntry
 from app.services.selection import (
-    MEASURE_GROUPS,
     Module,
     SelectionRequest,
     SelectionView,
     build_selection,
     chart_reasons,
+    measure_groups,
     measure_reasons,
 )
 from core.catalog import measure_info
@@ -229,7 +229,7 @@ async def reason_fragment(request: Request, query: Annotated[ReasonForm, Form()]
         raise RequestValidationError(
             [{"type": "missing", "loc": ("body", "medida"), "msg": "", "input": None}]
         )
-    if query.measure is not None and query.measure not in MEASURE_GROUPS:
+    if query.measure is not None and query.measure not in measure_groups():
         raise RequestValidationError(
             [{"type": "enum", "loc": ("body", "medida"), "msg": "", "input": None}]
         )

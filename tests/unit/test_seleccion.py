@@ -22,13 +22,13 @@ from app.resources import anexo_b, text
 from app.schemas.sampling import SampleSizeRequest
 from app.services.sampling_form import SamplingEntry
 from app.services.selection import (
-    MEASURE_GROUPS,
     Module,
     SelectionError,
     SelectionRequest,
     SelectionView,
     build_selection,
     chart_reasons,
+    measure_groups,
     measure_reasons,
     parse_percentiles,
 )
@@ -225,8 +225,14 @@ def test_las_medidas_ofrecidas_van_agrupadas_y_en_el_orden_de_la_tabla_16() -> N
 
 
 def test_cada_medida_descriptiva_del_nucleo_tiene_su_grupo() -> None:
-    """Una medida nueva en el núcleo no puede quedar fuera del selector sin que se note."""
-    assert set(MEASURE_GROUPS) == set(MEASURE_RULES) - {"diagrama_caja"}
+    """Una medida nueva en el núcleo no puede quedar fuera del selector sin que se note.
+
+    El grupo es la familia que le da el catálogo del núcleo (RNF-MAN-06): la única medida de la
+    matriz sin familia es el diagrama de caja, que se ofrece en el módulo de gráficos.
+    """
+    grupos = measure_groups()
+    assert set(grupos) == set(MEASURE_RULES) - {"diagrama_caja"}
+    assert all(grupo is measure_info(clave).family for clave, grupo in grupos.items())
 
 
 def test_lo_elegido_se_marca_y_lo_que_deja_de_admitirse_se_retira_diciendo_por_que() -> None:

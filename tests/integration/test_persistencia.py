@@ -41,9 +41,7 @@ from app.repositories.collections import (
 from app.repositories.datasets import DatasetRepository, split_into_blocks
 from app.repositories.documents import ColumnDocument, DatasetDocument, to_mongo_precision
 from app.repositories.tutorial import load_tutorial, save_tutorial_entry, seed_tutorial
-from app.resources.anexo_d import ANEXO_D
-from app.resources.anexo_d import GLOSSARY as GLOSARIO
-from app.resources.anexo_d import INTERFACE_TERMS as TERMINOS_DE_LA_INTERFAZ
+from app.resources.anexo_d import ANEXO_D, glossary, interface_terms
 from app.resources.recorrido import TOUR as RECORRIDO
 from app.services.tutorial import glossary_seed, tutorial_seed
 from core.catalog import CATALOG as NUCLEO
@@ -52,6 +50,9 @@ from core.models import CellValue
 pytestmark = pytest.mark.integration
 
 Db = AsyncDatabase[dict[str, Any]]
+
+GLOSARIO = glossary()
+TERMINOS_DE_LA_INTERFAZ = interface_terms()
 
 PROPIETARIO = "sesion:" + "a" * 64
 OTRO = "sesion:" + "b" * 64

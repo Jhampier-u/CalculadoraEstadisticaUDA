@@ -1221,24 +1221,29 @@ def kurtosis(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resu
 
 MeasureFn = Callable[[Variable, CalcOptions], Result]
 
-MEASURES: Mapping[str, MeasureFn] = MappingProxyType(
-    {
-        "n": count,
-        "n_omitido": missing_count,
-        "suma": total,
-        "media": mean,
-        "mediana": median,
-        "moda": mode,
-        "varianza": variance,
-        "desv_tipica": std_dev,
-        "rango": value_range,
-        "cv": cv,
-        "error_tipico": standard_error,
-        "asimetria": skewness,
-        "curtosis": kurtosis,
-    }
-)
-"""Medidas de este módulo, indexadas por la clave que lleva el resultado."""
+_REGISTRY: dict[str, MeasureFn] = {
+    "n": count,
+    "n_omitido": missing_count,
+    "suma": total,
+    "media": mean,
+    "mediana": median,
+    "moda": mode,
+    "varianza": variance,
+    "desv_tipica": std_dev,
+    "rango": value_range,
+    "cv": cv,
+    "error_tipico": standard_error,
+    "asimetria": skewness,
+    "curtosis": kurtosis,
+}
+"""El registro de las funciones de este módulo. Solo se escribe aquí; el resto lee :data:`MEASURES`."""
+
+MEASURES: Mapping[str, MeasureFn] = MappingProxyType(_REGISTRY)
+"""Medidas de este módulo, indexadas por la clave que lleva el resultado.
+
+Es de solo lectura. Una medida nueva añade aquí su función, que es parte de su registro en el
+núcleo (RNF-MAN-06): véase :mod:`core.catalog`.
+"""
 
 
 def compute(key: str, variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:

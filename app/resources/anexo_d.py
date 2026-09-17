@@ -4,10 +4,12 @@ Dos partes, con dos orígenes:
 
 - :data:`ANEXO_D`, los 31 términos del Anexo D de la ERS. Los términos y sus definiciones se
   copian de la ERS tal cual, sin reescribirlos.
-- :data:`INTERFACE_TERMS`, los demás términos estadísticos que muestra la interfaz (decisión 10
+- :func:`interface_terms`, los demás términos estadísticos que muestra la interfaz (decisión 10
   del E-28): las medidas del catálogo, los gráficos, las tablas de frecuencias, el diagrama de
-  caja, los convenios de la Tabla 17, el muestreo y la explicación. Las definiciones de las
-  medidas son las del catálogo del núcleo (:mod:`core.catalog`); las demás se escriben aquí.
+  caja, los convenios de la Tabla 17, el muestreo y la explicación. Las entradas de las medidas
+  se derivan del catálogo del núcleo (:mod:`core.catalog`), con su nombre y su definición, así
+  que una medida nueva tiene su entrada sin tocar este módulo (RNF-MAN-06); las demás se escriben
+  aquí.
 
 Lo que no se escribe aquí es de dónde sale el resto de cada entrada: cuando el término nombra
 un cálculo, su fórmula y su ejemplo numérico los escribe el propio motor sobre los conjuntos del
@@ -22,12 +24,22 @@ las entradas nuevas; la página lo presenta por orden alfabético.
 
 from __future__ import annotations
 
+import re
+import unicodedata
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Final
 
 from core.catalog import CATALOG
 
-__all__ = ["ANEXO_D", "GLOSSARY", "INTERFACE_TERMS", "GlossaryTerm"]
+__all__ = [
+    "ANEXO_D",
+    "GlossaryTerm",
+    "glossary",
+    "glossary_order",
+    "interface_terms",
+    "measure_terms",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -239,29 +251,7 @@ ANEXO_D: Final[tuple[GlossaryTerm, ...]] = (
 )
 """Los 31 términos de la Tabla 46, en el orden del Anexo D."""
 
-_LIND_2: Final = "Lind, Marchal y Wathen, cap. 2."
-_LIND_3: Final = "Lind, Marchal y Wathen, cap. 3."
-_LIND_4: Final = "Lind, Marchal y Wathen, cap. 4."
-_HYNDMAN_FAN: Final = "Hyndman y Fan (1996); Lind, Marchal y Wathen, cap. 4."
-
-
-def _measure(
-    key: str, term: str, measure: str | None = None, *, illustration: str | None = None
-) -> GlossaryTerm:
-    """Una medida del catálogo: su nombre en la entrada y su definición, la del núcleo.
-
-    Se ilustra con su propio cálculo, o con ``illustration`` cuando el Anexo B.1 no la enseña bien.
-    """
-    catalog_key = measure or key
-    return GlossaryTerm(
-        key=key,
-        term=term,
-        definition=CATALOG[catalog_key].definition,
-        measure=illustration or catalog_key,
-    )
-
-
-INTERFACE_TERMS: Final[tuple[GlossaryTerm, ...]] = (
+_WRITTEN_TERMS: Final[tuple[GlossaryTerm, ...]] = (
     GlossaryTerm(
         key="base_muestral",
         term="Base muestral",
@@ -281,10 +271,6 @@ INTERFACE_TERMS: Final[tuple[GlossaryTerm, ...]] = (
         measure="diagrama_caja",
         reference="Tukey (1977); Lind, Marchal y Wathen, cap. 4.",
     ),
-    _measure("casos_omitidos", "Casos omitidos", "n_omitido", illustration="n_omitido_anexo_b8"),
-    _measure("casos_validos", "Casos válidos", "n"),
-    _measure("coeficiente_de_asimetria", "Coeficiente de asimetría", "asimetria"),
-    _measure("coeficiente_de_curtosis", "Coeficiente de curtosis", "curtosis"),
     GlossaryTerm(
         key="correccion_por_poblacion_finita",
         term="Corrección por población finita",
@@ -297,25 +283,22 @@ INTERFACE_TERMS: Final[tuple[GlossaryTerm, ...]] = (
         term="Cuantil de tipo 6",
         definition="Método de cuantil de Hyndman y Fan que sitúa el orden p en la posición h = (n + 1) p e interpola entre los dos valores ordenados que la rodean. Es la alternativa del convenio y coincide con CUARTIL.EXC de Excel.",
         measure="q3_tipo_6",
-        reference=_HYNDMAN_FAN,
+        reference="Hyndman y Fan (1996); Lind, Marchal y Wathen, cap. 4.",
     ),
     GlossaryTerm(
         key="cuantil_de_tipo_7",
         term="Cuantil de tipo 7",
         definition="Método de cuantil de Hyndman y Fan que sitúa el orden p en la posición h = (n − 1) p + 1 e interpola entre los dos valores ordenados que la rodean. Es el valor por defecto y coincide con CUARTIL.INC de Excel, con NumPy y con R.",
         measure="q3",
-        reference=_HYNDMAN_FAN,
+        reference="Hyndman y Fan (1996); Lind, Marchal y Wathen, cap. 4.",
     ),
-    _measure("desviacion_tipica", "Desviación típica", "desv_tipica"),
-    _measure("diagrama_de_caja", "Diagrama de caja", "diagrama_caja"),
     GlossaryTerm(
         key="dispersion",
         term="Dispersión",
         definition="Familia de medidas que dicen cuánto se separan los datos entre sí o respecto de su centro: la varianza, la desviación típica, el rango, el rango intercuartílico y el coeficiente de variación.",
         measure="dispersion",
-        reference=_LIND_3,
+        reference="Lind, Marchal y Wathen, cap. 3.",
     ),
-    _measure("error_tipico_de_la_media", "Error típico de la media", "error_tipico"),
     GlossaryTerm(
         key="forma",
         term="Forma",
@@ -340,35 +323,35 @@ INTERFACE_TERMS: Final[tuple[GlossaryTerm, ...]] = (
         term="Gráfico de barras",
         definition="Gráfico con una barra por categoría, de altura igual a su frecuencia. Se usa con variables nominales y ordinales, y con una métrica agrupada antes en intervalos de clase.",
         measure="grafico_barras",
-        reference=_LIND_2,
+        reference="Lind, Marchal y Wathen, cap. 2.",
     ),
     GlossaryTerm(
         key="grafico_de_lineas",
         term="Gráfico de líneas",
         definition="Gráfico que une con segmentos los puntos sucesivos de una serie. Solo tiene sentido si la sucesión significa algo: el orden de las filas, otra variable que las ordene o el orden declarado de las categorías de una variable ordinal.",
         measure="grafico_lineas",
-        reference=_LIND_2,
+        reference="Lind, Marchal y Wathen, cap. 2.",
     ),
     GlossaryTerm(
         key="grafico_de_pastel",
         term="Gráfico de pastel",
         definition="Círculo dividido en sectores, uno por categoría, cada uno proporcional a su frecuencia relativa. Con muchas categorías se lee mal, y las menos frecuentes pueden reunirse en «Otros».",
         measure="grafico_pastel",
-        reference=_LIND_2,
+        reference="Lind, Marchal y Wathen, cap. 2.",
     ),
     GlossaryTerm(
         key="histograma",
         term="Histograma",
         definition="Gráfico de una variable métrica agrupada en intervalos de clase: barras contiguas, sin huecos entre ellas, cada una tan ancha como su intervalo y tan alta como su frecuencia.",
         measure="grafico_histograma",
-        reference=_LIND_2,
+        reference="Lind, Marchal y Wathen, cap. 2.",
     ),
     GlossaryTerm(
         key="interpolacion",
         term="Interpolación",
         definition="Paso del cálculo de un cuantil cuando su posición h no es un número entero: el resultado queda entre los dos valores ordenados que rodean a h, a una distancia del menor proporcional a la parte decimal de h. En escala ordinal no se interpola.",
         measure="q3",
-        reference=_HYNDMAN_FAN,
+        reference="Hyndman y Fan (1996); Lind, Marchal y Wathen, cap. 4.",
     ),
     GlossaryTerm(
         key="intervalo_de_clase",
@@ -382,24 +365,18 @@ INTERFACE_TERMS: Final[tuple[GlossaryTerm, ...]] = (
         definition="Cada uno de los dos extremos de un intervalo de clase. El inferior de la primera clase es el múltiplo de la amplitud inmediatamente inferior o igual al mínimo observado.",
         measure="tabla_frecuencias",
     ),
-    _measure("maximo", "Máximo"),
-    _measure("media_aritmetica", "Media aritmética", "media"),
-    _measure("mediana", "Mediana"),
-    _measure("minimo", "Mínimo"),
-    _measure("moda", "Moda"),
     GlossaryTerm(
         key="numero_de_clases",
         term="Número de clases",
         definition="Cuántos intervalos tiene una tabla de frecuencias. Lo da la regla del convenio vigente, la regla 2ᵏ o la de Freedman-Diaconis, o se fija a mano; si con él alguna observación quedara fuera, se añaden clases hasta cubrirla.",
         measure="tabla_frecuencias",
     ),
-    _measure("percentil", "Percentil"),
     GlossaryTerm(
         key="posicion",
         term="Posición",
         definition="Familia de medidas que dicen dónde queda un valor dentro de los datos ordenados: el mínimo, el máximo, los cuartiles y los percentiles.",
         measure="posicion",
-        reference=_LIND_4,
+        reference="Lind, Marchal y Wathen, cap. 4.",
     ),
     GlossaryTerm(
         key="proporcion",
@@ -414,9 +391,8 @@ INTERFACE_TERMS: Final[tuple[GlossaryTerm, ...]] = (
         definition="Valor de la normal tipificada que deja en su centro la probabilidad del nivel de confianza, de modo que fuera quedan α/2 a cada lado. Se calcula con la función de distribución normal tipificada inversa, no se lee de una tabla.",
         measure="tamano_muestra",
         reference="Lind, Marchal y Wathen, cap. 9.",
-        formula=r"z = \Phi^{-1}\left(1 - \frac{\alpha}{2}\right)",
+        formula="z = \\Phi^{-1}\\left(1 - \\frac{\\alpha}{2}\\right)",
     ),
-    _measure("rango", "Rango"),
     GlossaryTerm(
         key="regla_de_freedman_diaconis",
         term="Regla de Freedman-Diaconis",
@@ -424,8 +400,6 @@ INTERFACE_TERMS: Final[tuple[GlossaryTerm, ...]] = (
         measure="tabla_frecuencias_freedman_diaconis",
         reference="Freedman y Diaconis (1981).",
     ),
-    _measure("suma", "Suma"),
-    _measure("tabla_de_frecuencias", "Tabla de frecuencias", "tabla_frecuencias"),
     GlossaryTerm(
         key="tamano_de_la_poblacion",
         term="Tamaño de la población",
@@ -433,13 +407,12 @@ INTERFACE_TERMS: Final[tuple[GlossaryTerm, ...]] = (
         measure="tamano_muestra",
         reference="Cochran (1977); Lind, Marchal y Wathen, cap. 9.",
     ),
-    _measure("tamano_de_muestra", "Tamaño de muestra", "tamano_muestra"),
     GlossaryTerm(
         key="tendencia_central",
         term="Tendencia central",
         definition="Familia de medidas que resumen en un solo valor dónde se concentran los datos: la media aritmética, la mediana y la moda.",
         measure="tendencia_central",
-        reference=_LIND_3,
+        reference="Lind, Marchal y Wathen, cap. 3.",
     ),
     GlossaryTerm(
         key="vallado",
@@ -448,9 +421,78 @@ INTERFACE_TERMS: Final[tuple[GlossaryTerm, ...]] = (
         measure="diagrama_caja",
         reference="Tukey (1977); Lind, Marchal y Wathen, cap. 4.",
     ),
-    _measure("varianza", "Varianza"),
 )
-"""Los términos estadísticos que muestra la interfaz y no están en el Anexo D, por orden alfabético."""
+"""Los términos de la interfaz que no son una medida del catálogo, por orden alfabético.
 
-GLOSSARY: Final[tuple[GlossaryTerm, ...]] = ANEXO_D + INTERFACE_TERMS
-"""El glosario completo, en el orden en que se siembra: primero el Anexo D."""
+Las familias de medidas, los gráficos, los elementos de la caja y de la tabla de frecuencias, los
+convenios y el muestreo. Las medidas no se escriben aquí: :func:`measure_terms`.
+"""
+
+_COMBINING_TILDE: Final = unicodedata.lookup("COMBINING TILDE")
+"""La tilde de la ñ, que la descomposición NFKD separa de su n."""
+
+
+def glossary_order(term: str) -> tuple[str, str]:
+    """Clave del orden alfabético del español para un término del glosario (RF-TUT-03).
+
+    Sin distinguir tildes ni mayúsculas, con la ñ detrás de la n y los superíndices como letras
+    («Regla 2ᵏ» va como «regla 2k»). El término mismo desempata, para que el orden no dependa
+    del de llegada.
+    """
+    letters: list[str] = []
+    for character in unicodedata.normalize("NFKD", term.casefold()):
+        if character == _COMBINING_TILDE and letters and letters[-1] == "n":
+            letters.append("~")  # «~» va detrás de cualquier letra
+        elif not unicodedata.combining(character):
+            letters.append(character)
+    return "".join(letters), term
+
+
+def _plain(term: str) -> str:
+    """El nombre sin tildes ni mayúsculas, para saber si dos nombres son el mismo término."""
+    return "".join(
+        character
+        for character in unicodedata.normalize("NFKD", term.casefold())
+        if not unicodedata.combining(character)
+    )
+
+
+def _key(term: str) -> str:
+    """La clave de una entrada a partir de su nombre: «Media aritmética» es ``media_aritmetica``."""
+    return re.sub(r"[^0-9a-z]+", "_", _plain(term)).strip("_")
+
+
+def measure_terms(named: Iterable[GlossaryTerm]) -> tuple[GlossaryTerm, ...]:
+    """Una entrada por cada medida del catálogo del núcleo que el glosario todavía no explica.
+
+    Se derivan de los metadatos del núcleo en cada llamada (RNF-MAN-06): el nombre y la definición
+    son los del catálogo, la clave sale del nombre y el ejemplo lo calcula el propio motor con la
+    medida (:mod:`app.services.tutorial`). Una medida no tiene entrada propia si el catálogo dice
+    que la explica otro término (``glossary_term``), como «Cuartil» al primer cuartil, o si su
+    nombre ya es el de una entrada, como el coeficiente de variación, que está en el Anexo D.
+    """
+    known = {_plain(term.term) for term in named}
+    derived: list[GlossaryTerm] = []
+    for key, info in CATALOG.items():
+        name = info.glossary_term or info.label
+        if _plain(name) in known:
+            continue
+        known.add(_plain(name))
+        derived.append(
+            GlossaryTerm(key=_key(name), term=name, definition=info.definition, measure=key)
+        )
+    return tuple(derived)
+
+
+def interface_terms() -> tuple[GlossaryTerm, ...]:
+    """Los términos estadísticos que muestra la interfaz y no están en el Anexo D, por orden alfabético.
+
+    Los que se escriben aquí y los de las medidas del catálogo del núcleo que el Anexo D no explica.
+    """
+    measures = measure_terms((*ANEXO_D, *_WRITTEN_TERMS))
+    return tuple(sorted((*_WRITTEN_TERMS, *measures), key=lambda term: glossary_order(term.term)))
+
+
+def glossary() -> tuple[GlossaryTerm, ...]:
+    """El glosario completo, en el orden en que se siembra: primero el Anexo D."""
+    return ANEXO_D + interface_terms()

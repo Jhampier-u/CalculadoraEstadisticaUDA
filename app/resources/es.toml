@@ -855,3 +855,6 @@ ejemplo_grafico_anexo_b1 = "Con el Anexo B.1 de la especificación: {descripcion
 ejemplo_grafico_anexo_b8 = "Con el Anexo B.8 de la especificación: {descripcion}"
 ejemplo_familia = "Con los {casos} puntajes del Anexo B.1 de la especificación: {medidas}."
 ejemplo_valor = "{medida} = {valor}"
+# WP-N · RNF-MAN-06: el ejemplo de una medida del catálogo que solo admite la escala nominal, que se
+# calcula sobre la Facultad del Anexo B.1 sin tocar la aplicación.
+ejemplo_anexo_b1_facultad = "Con las facultades de los {casos} estudiantes del Anexo B.1 de la especificación: {sustitucion}"

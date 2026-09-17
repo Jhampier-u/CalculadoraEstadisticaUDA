@@ -37,7 +37,7 @@ from app.config import Settings
 from app.main import create_app
 from app.repositories.collections import AUDIT, USERS
 from app.resources import text
-from app.resources.anexo_d import GLOSSARY
+from app.resources.anexo_d import glossary
 from app.resources.recorrido import TOUR as RECORRIDO
 from app.services.tutorial import glossary_order
 from app.sessions import ACCOUNT_COOKIE, ADMIN_COOKIE
@@ -223,7 +223,7 @@ def test_el_panel_lista_el_glosario_por_orden_alfabetico_y_el_recorrido_por_sus_
         return [enlace.texto() for enlace in grupo.buscar(lambda n: n.etiqueta == "a")]
 
     glosario = titulos("glosario")
-    assert len(glosario) == len(GLOSSARY)
+    assert len(glosario) == len(glossary())
     assert glosario == sorted(glosario, key=glossary_order)
     assert titulos("paso") == [paso.title for paso in RECORRIDO]
 

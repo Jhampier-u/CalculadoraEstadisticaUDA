@@ -1,4 +1,4 @@
-"""Catálogo declarativo de estadísticos: nombre, definición y referencia.
+"""Catálogo declarativo de estadísticos: nombre, definición, referencia y familia.
 
 Una entrada por medida, con el texto que alimenta el panel de explicación y el
 glosario. La Fase 2 vuelca este catálogo a la colección ``catalogo_estadisticos``
@@ -10,6 +10,14 @@ llano y la referencia bibliográfica. La fórmula y la sustitución numérica se
 componen en el módulo que calcula, porque dependen del convenio vigente y de
 los datos concretos.
 
+**Registrar una medida** (RNF-MAN-06). Una medida nueva necesita tres piezas, las
+tres en el núcleo: su entrada aquí, con la familia con la que la ofrece el selector
+de la pantalla; su función de cálculo, en el registro de su módulo; y su fila en la
+matriz de compatibilidad (:mod:`core.compatibility`), que dice qué escalas la
+admiten. La aplicación deriva de ellas el selector, la interfaz de programación, el
+catálogo publicado y la entrada del glosario, sin que haya que tocar nada fuera del
+núcleo; ``tests/unit/test_medida_nueva.py`` lo demuestra con una medida ficticia.
+
 Cubre todas las medidas del núcleo. ``tests/unit/test_explicabilidad.py`` recorre
 el catálogo entero y falla si alguna medida no tiene escenario de explicación o
 devuelve una explicación con un campo obligatorio sin contenido.
@@ -19,9 +27,27 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from enum import StrEnum
 from types import MappingProxyType
 
-__all__ = ["CATALOG", "MeasureInfo", "measure_info"]
+__all__ = ["CATALOG", "MeasureFamily", "MeasureInfo", "measure_info"]
+
+
+class MeasureFamily(StrEnum):
+    """La familia de una medida en la obra de referencia, con la que la agrupa el selector.
+
+    El orden de la declaración es el de los grupos en la pantalla.
+    """
+
+    COUNT = "recuento"
+    CENTRAL_TENDENCY = "tendencia_central"
+    DISPERSION = "dispersion"
+    POSITION = "posicion"
+    SHAPE = "forma"
+    """La asimetría y la curtosis: las «medidas complementarias de forma» del Anexo A.7."""
+
+    OTHER = "otras"
+    TABLES = "tablas"
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +66,21 @@ class MeasureInfo:
     reference: str
     """De dónde sale la fórmula, según el Anexo A de la ERS."""
 
+    family: MeasureFamily | None = None
+    """Con qué familia la ofrece el selector de descriptivos; ``None`` si no se ofrece ahí.
+
+    No se ofrecen ahí el diagrama de caja, que está en el módulo de gráficos, ni el cuantil
+    genérico, que se pide como percentil, ni el tamaño de muestra y el margen de error, que
+    tienen su propio módulo.
+    """
+
+    glossary_term: str | None = None
+    """El término del glosario que explica la medida, cuando no es su propio nombre.
+
+    «Cuartil», del Anexo D, explica el primer cuartil. Sin él, la medida tiene su propia entrada
+    en el glosario, con su nombre y su definición.
+    """
+
 
 _ENTRADAS: tuple[MeasureInfo, ...] = (
     MeasureInfo(
@@ -47,18 +88,21 @@ _ENTRADAS: tuple[MeasureInfo, ...] = (
         label="Casos válidos",
         definition="Número de observaciones con dato, es decir, sin contar las celdas vacías.",
         reference="Lind, cap. 3.",
+        family=MeasureFamily.COUNT,
     ),
     MeasureInfo(
         key="n_omitido",
         label="Casos omitidos",
         definition="Número de celdas vacías, que quedan fuera de todos los cálculos.",
         reference="Lind, cap. 3.",
+        family=MeasureFamily.COUNT,
     ),
     MeasureInfo(
         key="suma",
         label="Suma",
         definition="Total que se obtiene al sumar todos los valores.",
         reference="Lind, cap. 3.",
+        family=MeasureFamily.OTHER,
     ),
     MeasureInfo(
         key="media",
@@ -68,6 +112,7 @@ _ENTRADAS: tuple[MeasureInfo, ...] = (
             "observaciones. Es sensible a los valores extremos."
         ),
         reference="Lind, cap. 3.",
+        family=MeasureFamily.CENTRAL_TENDENCY,
     ),
     MeasureInfo(
         key="mediana",
@@ -77,6 +122,7 @@ _ENTRADAS: tuple[MeasureInfo, ...] = (
             "queda por debajo y la otra mitad por encima. No le afectan los valores extremos."
         ),
         reference="Lind, cap. 3.",
+        family=MeasureFamily.CENTRAL_TENDENCY,
     ),
     MeasureInfo(
         key="moda",
@@ -86,6 +132,7 @@ _ENTRADAS: tuple[MeasureInfo, ...] = (
             "si ningún valor se repite."
         ),
         reference="Lind, cap. 3.",
+        family=MeasureFamily.CENTRAL_TENDENCY,
     ),
     MeasureInfo(
         key="varianza",
@@ -96,6 +143,7 @@ _ENTRADAS: tuple[MeasureInfo, ...] = (
             "directamente."
         ),
         reference="Lind, cap. 3.",
+        family=MeasureFamily.DISPERSION,
     ),
     MeasureInfo(
         key="desv_tipica",
@@ -105,6 +153,7 @@ _ENTRADAS: tuple[MeasureInfo, ...] = (
             "en las mismas unidades que los datos."
         ),
         reference="Lind, cap. 3.",
+        family=MeasureFamily.DISPERSION,
     ),
     MeasureInfo(
         key="rango",
@@ -114,6 +163,7 @@ _ENTRADAS: tuple[MeasureInfo, ...] = (
             "sencilla y también la más sensible a un único valor atípico."
         ),
         reference="Lind, cap. 3.",
+        family=MeasureFamily.DISPERSION,
     ),
     MeasureInfo(
         key="cv",
@@ -124,6 +174,7 @@ _ENTRADAS: tuple[MeasureInfo, ...] = (
             "de razón, es decir, con un cero absoluto."
         ),
         reference="Lind, cap. 3.",
+        family=MeasureFamily.DISPERSION,
     ),
     MeasureInfo(
         key="error_tipico",
@@ -133,6 +184,7 @@ _ENTRADAS: tuple[MeasureInfo, ...] = (
             "Cuanto mayor es la muestra, menor es este error."
         ),
         reference="Lind, cap. 8.",
+        family=MeasureFamily.OTHER,
     ),
     MeasureInfo(
         key="asimetria",
@@ -146,6 +198,7 @@ _ENTRADAS: tuple[MeasureInfo, ...] = (
             "Lind, cap. 4; Joanes y Gill (1998); NIST/SEMATECH, e-Handbook of Statistical "
             "Methods, 1.3.5.11."
         ),
+        family=MeasureFamily.SHAPE,
     ),
     MeasureInfo(
         key="curtosis",
@@ -158,18 +211,21 @@ _ENTRADAS: tuple[MeasureInfo, ...] = (
         reference=(
             "Joanes y Gill (1998); NIST/SEMATECH, e-Handbook of Statistical Methods, 1.3.5.11."
         ),
+        family=MeasureFamily.SHAPE,
     ),
     MeasureInfo(
         key="minimo",
         label="Mínimo",
         definition="Valor más pequeño de los observados.",
         reference="Lind, cap. 4.",
+        family=MeasureFamily.POSITION,
     ),
     MeasureInfo(
         key="maximo",
         label="Máximo",
         definition="Valor más grande de los observados.",
         reference="Lind, cap. 4.",
+        family=MeasureFamily.POSITION,
     ),
     MeasureInfo(
         key="cuantil",
@@ -188,6 +244,8 @@ _ENTRADAS: tuple[MeasureInfo, ...] = (
             "dónde empieza la mitad central de los datos."
         ),
         reference="Lind, cap. 4.",
+        family=MeasureFamily.POSITION,
+        glossary_term="Cuartil",
     ),
     MeasureInfo(
         key="q2",
@@ -197,6 +255,8 @@ _ENTRADAS: tuple[MeasureInfo, ...] = (
             "con la mediana y no depende del método de cuantil elegido."
         ),
         reference="Lind, cap. 4.",
+        family=MeasureFamily.POSITION,
+        glossary_term="Cuartil",
     ),
     MeasureInfo(
         key="q3",
@@ -206,6 +266,8 @@ _ENTRADAS: tuple[MeasureInfo, ...] = (
             "dónde termina la mitad central de los datos."
         ),
         reference="Lind, cap. 4.",
+        family=MeasureFamily.POSITION,
+        glossary_term="Cuartil",
     ),
     MeasureInfo(
         key="ric",
@@ -216,6 +278,7 @@ _ENTRADAS: tuple[MeasureInfo, ...] = (
             "valores extremos."
         ),
         reference="Lind, cap. 4.",
+        family=MeasureFamily.DISPERSION,
     ),
     MeasureInfo(
         key="percentil",
@@ -225,6 +288,7 @@ _ENTRADAS: tuple[MeasureInfo, ...] = (
             "El percentil 50 es la mediana."
         ),
         reference="Lind, cap. 4.",
+        family=MeasureFamily.POSITION,
     ),
     MeasureInfo(
         key="tabla_frecuencias",
@@ -234,6 +298,7 @@ _ENTRADAS: tuple[MeasureInfo, ...] = (
             "acompañado de la proporción que representan y de los totales acumulados."
         ),
         reference="Lind, cap. 2.",
+        family=MeasureFamily.TABLES,
     ),
     MeasureInfo(
         key="diagrama_caja",
@@ -255,6 +320,7 @@ _ENTRADAS: tuple[MeasureInfo, ...] = (
             "vallados ni valores atípicos, porque exigirían medir distancias entre categorías."
         ),
         reference="Lind, cap. 4; Hyndman y Fan (1996), tipo 1.",
+        glossary_term="Diagrama de caja",
     ),
     MeasureInfo(
         key="tamano_muestra",
@@ -273,12 +339,14 @@ _ENTRADAS: tuple[MeasureInfo, ...] = (
             "intervalo de confianza con el que se estimaría la proporción o la media."
         ),
         reference="Lind, cap. 9; Cochran (1977).",
+        glossary_term="Margen de error",
     ),
 )
 
-CATALOG: Mapping[str, MeasureInfo] = MappingProxyType(
-    {entrada.key: entrada for entrada in _ENTRADAS}
-)
+_CATALOG: dict[str, MeasureInfo] = {entrada.key: entrada for entrada in _ENTRADAS}
+"""El registro del catálogo. Solo se escribe aquí; el resto del programa lee :data:`CATALOG`."""
+
+CATALOG: Mapping[str, MeasureInfo] = MappingProxyType(_CATALOG)
 """Catálogo indexado por clave. Es de solo lectura: nadie lo modifica en caliente."""
 
 

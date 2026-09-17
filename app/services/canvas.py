@@ -83,7 +83,7 @@ from app.services.conventions import Conventions
 from app.services.formulas import formula_mathml
 from app.services.presentation import present_number
 from app.services.sampling import sampling_result
-from app.services.selection import MEASURE_GROUPS
+from app.services.selection import measure_groups
 from core.catalog import measure_info
 from core.compatibility import PIE_CATEGORY_LIMIT
 from core.explain import format_number
@@ -195,7 +195,8 @@ class _RecipeFields(BaseModel):
     @field_validator("medidas")
     @classmethod
     def _offered_by_the_selector(cls, measures: list[str]) -> list[str]:
-        if any(key not in MEASURE_GROUPS for key in measures):
+        offered = measure_groups()
+        if any(key not in offered for key in measures):
             raise ValueError("una medida de la receta no es del selector de variables")
         return measures
 

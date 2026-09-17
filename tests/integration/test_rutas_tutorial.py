@@ -18,7 +18,7 @@ from test_rutas_lienzo import HX, Pantalla
 from test_rutas_lienzo import navegador as navegador
 
 from app.resources import text
-from app.resources.anexo_d import ANEXO_D, GLOSSARY, INTERFACE_TERMS
+from app.resources.anexo_d import ANEXO_D, glossary, interface_terms
 from app.resources.recorrido import TOUR
 from app.services.tutorial import RECORRIDO_COOKIE, glossary_order
 from arbol_html import Nodo, analizar, por_id
@@ -257,11 +257,12 @@ def test_el_glosario_lista_los_terminos_del_anexo_d_y_los_de_la_interfaz(
     assert respuesta.status_code == 200, respuesta.text
     raiz = analizar(respuesta.text)
     entradas = _entradas(raiz)
-    assert len(entradas) == len(GLOSSARY) == len(ANEXO_D) + len(INTERFACE_TERMS)
+    glosario = glossary()
+    assert len(entradas) == len(glosario) == len(ANEXO_D) + len(interface_terms())
     titulos = [e.buscar(lambda n: n.etiqueta == "h3")[0].texto() for e in entradas]
-    assert titulos == sorted((termino.term for termino in GLOSSARY), key=glossary_order)
+    assert titulos == sorted((termino.term for termino in glosario), key=glossary_order)
     assert {termino.term for termino in ANEXO_D} <= set(titulos)
-    assert _t("glosario_resumen", mostrados=len(GLOSSARY), total=len(GLOSSARY)) in raiz.texto()
+    assert _t("glosario_resumen", mostrados=len(glosario), total=len(glosario)) in raiz.texto()
 
 
 def test_una_entrada_nueva_lleva_lo_que_pide_la_especificacion(pantalla: Pantalla) -> None:
@@ -289,7 +290,7 @@ def test_el_glosario_se_busca(pantalla: Pantalla) -> None:
     """RF-TUT-03: «consultable y buscable»."""
     respuesta = pantalla.cliente.get("/glosario", params={"buscar": "atípico"})
     entradas = _entradas(analizar(respuesta.text))
-    assert 0 < len(entradas) < len(GLOSSARY)
+    assert 0 < len(entradas) < len(glossary())
     assert any("Valor atípico" in e.texto() for e in entradas)
 
     vacio = pantalla.cliente.get("/glosario", params={"buscar": "zzz"})

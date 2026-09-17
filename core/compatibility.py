@@ -263,64 +263,67 @@ _DISTANCES = "mide distancias a la media, y la distancia entre dos categorías n
 
 _BOX = CHART_RULES[ChartType.BOX]
 
-MEASURE_RULES: Mapping[str, MeasureRule] = MappingProxyType(
-    {
-        rule.key: rule
-        for rule in (
-            MeasureRule("n", _ALL, "el recuento de casos válidos", None),
-            MeasureRule("n_omitido", _ALL, "el recuento de casos omitidos", None),
-            MeasureRule("suma", _METRIC, "la suma", f"suma los valores, {_SUMS}"),
-            MeasureRule(
-                "media",
-                _METRIC,
-                "la media aritmética",
-                f"reparte la suma de los valores entre las observaciones, {_SUMS}",
-            ),
-            MeasureRule("mediana", _METRIC_ORDINAL, "la mediana", _ORDERS),
-            MeasureRule("moda", _ALL, "la moda", None),
-            MeasureRule("varianza", _METRIC, "la varianza", _DISTANCES),
-            MeasureRule("desv_tipica", _METRIC, "la desviación típica", _DISTANCES),
-            MeasureRule("minimo", _METRIC_ORDINAL, "el mínimo", _ORDERS),
-            MeasureRule("maximo", _METRIC_ORDINAL, "el máximo", _ORDERS),
-            MeasureRule(
-                "rango", _METRIC, "el rango", f"resta el mínimo del máximo, y {_SUBTRACTS}"
-            ),
-            MeasureRule("q1", _METRIC_ORDINAL, "el primer cuartil", _ORDERS),
-            MeasureRule("q2", _METRIC_ORDINAL, "el segundo cuartil", _ORDERS),
-            MeasureRule("q3", _METRIC_ORDINAL, "el tercer cuartil", _ORDERS),
-            MeasureRule(
-                "ric",
-                _METRIC,
-                "el rango intercuartílico",
-                f"resta el primer cuartil del tercero, y {_SUBTRACTS}",
-            ),
-            MeasureRule("percentil", _METRIC_ORDINAL, "el percentil", _ORDERS),
-            MeasureRule(
-                "cv",
-                _METRIC,
-                "el coeficiente de variación",
-                "divide la desviación típica entre la media, y ninguna de las dos existe sin "
-                "valores numéricos.",
-            ),
-            MeasureRule(
-                "error_tipico",
-                _METRIC,
-                "el error típico de la media",
-                "se obtiene de la desviación típica, que exige valores numéricos.",
-            ),
-            MeasureRule("asimetria", _METRIC, "el coeficiente de asimetría", _DISTANCES),
-            MeasureRule("curtosis", _METRIC, "el coeficiente de curtosis", _DISTANCES),
-            MeasureRule("tabla_frecuencias", _ALL, "la tabla de frecuencias", None),
-            MeasureRule(
-                "diagrama_caja",
-                tuple(s for s in _SCALES if _BOX.admissions[s] is not Admission.NOT_ADMITTED),
-                _BOX.subject,
-                _BOX.basis,
-            ),
-        )
-    }
-)
-"""Las medidas de la Tabla 16 y los dos elementos de un análisis que no son medidas."""
+_MEASURE_RULES: dict[str, MeasureRule] = {
+    rule.key: rule
+    for rule in (
+        MeasureRule("n", _ALL, "el recuento de casos válidos", None),
+        MeasureRule("n_omitido", _ALL, "el recuento de casos omitidos", None),
+        MeasureRule("suma", _METRIC, "la suma", f"suma los valores, {_SUMS}"),
+        MeasureRule(
+            "media",
+            _METRIC,
+            "la media aritmética",
+            f"reparte la suma de los valores entre las observaciones, {_SUMS}",
+        ),
+        MeasureRule("mediana", _METRIC_ORDINAL, "la mediana", _ORDERS),
+        MeasureRule("moda", _ALL, "la moda", None),
+        MeasureRule("varianza", _METRIC, "la varianza", _DISTANCES),
+        MeasureRule("desv_tipica", _METRIC, "la desviación típica", _DISTANCES),
+        MeasureRule("minimo", _METRIC_ORDINAL, "el mínimo", _ORDERS),
+        MeasureRule("maximo", _METRIC_ORDINAL, "el máximo", _ORDERS),
+        MeasureRule("rango", _METRIC, "el rango", f"resta el mínimo del máximo, y {_SUBTRACTS}"),
+        MeasureRule("q1", _METRIC_ORDINAL, "el primer cuartil", _ORDERS),
+        MeasureRule("q2", _METRIC_ORDINAL, "el segundo cuartil", _ORDERS),
+        MeasureRule("q3", _METRIC_ORDINAL, "el tercer cuartil", _ORDERS),
+        MeasureRule(
+            "ric",
+            _METRIC,
+            "el rango intercuartílico",
+            f"resta el primer cuartil del tercero, y {_SUBTRACTS}",
+        ),
+        MeasureRule("percentil", _METRIC_ORDINAL, "el percentil", _ORDERS),
+        MeasureRule(
+            "cv",
+            _METRIC,
+            "el coeficiente de variación",
+            "divide la desviación típica entre la media, y ninguna de las dos existe sin "
+            "valores numéricos.",
+        ),
+        MeasureRule(
+            "error_tipico",
+            _METRIC,
+            "el error típico de la media",
+            "se obtiene de la desviación típica, que exige valores numéricos.",
+        ),
+        MeasureRule("asimetria", _METRIC, "el coeficiente de asimetría", _DISTANCES),
+        MeasureRule("curtosis", _METRIC, "el coeficiente de curtosis", _DISTANCES),
+        MeasureRule("tabla_frecuencias", _ALL, "la tabla de frecuencias", None),
+        MeasureRule(
+            "diagrama_caja",
+            tuple(s for s in _SCALES if _BOX.admissions[s] is not Admission.NOT_ADMITTED),
+            _BOX.subject,
+            _BOX.basis,
+        ),
+    )
+}
+"""El registro de la matriz de medidas. Solo se escribe aquí; el resto lee :data:`MEASURE_RULES`."""
+
+MEASURE_RULES: Mapping[str, MeasureRule] = MappingProxyType(_MEASURE_RULES)
+"""Las medidas de la Tabla 16 y los dos elementos de un análisis que no son medidas.
+
+Es de solo lectura. Una medida nueva añade aquí su fila, que es parte de su registro en el
+núcleo (RNF-MAN-06): véase :mod:`core.catalog`.
+"""
 
 
 # ─────────────────────────────── consultas ───────────────────────────────

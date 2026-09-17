@@ -41,7 +41,7 @@ from typing import Final, get_args
 import pytest
 
 from app.resources import text
-from app.resources.anexo_d import GLOSSARY
+from app.resources.anexo_d import glossary
 from app.schemas.common import CalculationOptions, IntervalRule, OutlierRule, VarianceBase
 from core.catalog import CATALOG
 from core.models import Scale
@@ -192,7 +192,7 @@ def _candidatos(etiqueta: str) -> set[tuple[str, ...]]:
 
 def _terminos() -> dict[tuple[str, ...], str]:
     """Las entradas del glosario por la forma en que se comparan sus nombres."""
-    return {_palabras(termino.term): termino.key for termino in GLOSSARY}
+    return {_palabras(termino.term): termino.key for termino in glossary()}
 
 
 def _fuentes() -> list[tuple[str, str]]:
@@ -281,7 +281,7 @@ def test_cada_alternativa_de_la_tabla_17_tiene_su_entrada(
         for palabra in _palabras(etiqueta)
         for forma in _singulares(palabra)
     }
-    (termino,) = [t for t in GLOSSARY if t.key == clave]
+    (termino,) = [t for t in glossary() if t.key == clave]
     assert palabras & set(_palabras(termino.term)), (opcion, termino.term)
 
 
@@ -289,5 +289,5 @@ def test_cada_alternativa_de_la_tabla_17_tiene_su_entrada(
 def test_cada_escala_de_medida_tiene_su_entrada(escala: Scale, claves: tuple[str, str]) -> None:
     assert set(ESCALAS) == set(Scale)
     etiqueta, clave = claves
-    (termino,) = [t for t in GLOSSARY if t.key == clave]
+    (termino,) = [t for t in glossary() if t.key == clave]
     assert set(_palabras(text("pantalla", etiqueta))) <= set(_palabras(termino.term)), escala

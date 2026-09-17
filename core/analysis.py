@@ -17,9 +17,8 @@ varias variables calcula las demás medidas aunque una no se pueda construir (RN
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass
-from types import MappingProxyType
 
 from core import boxplot, descriptive, frequency, position
 from core.compatibility import Rejection, check_measure
@@ -93,9 +92,13 @@ class AnalysisEntry:
     outcome: Outcome
 
 
-_MEASURES: Mapping[str, Callable[[Variable, CalcOptions], Result]] = MappingProxyType(
-    {**descriptive.MEASURES, **position.MEASURES}
-)
+def _measure_function(key: str) -> Callable[[Variable, CalcOptions], Result] | None:
+    """La función que calcula una medida de parámetro fijo, en el registro de su módulo.
+
+    Se busca en cada petición, no en una copia hecha al importar: los registros del núcleo son la
+    única lista de medidas, y una medida nueva se registra solo ahí (RNF-MAN-06).
+    """
+    return descriptive.MEASURES.get(key) or position.MEASURES.get(key)
 
 
 def _reason(error: DomainError) -> str:
@@ -132,8 +135,9 @@ def request_measure(
     rejection = check_measure(key, variable)
     if rejection is not None:
         return rejection
-    if key in _MEASURES:
-        return _MEASURES[key](variable, options)
+    function = _measure_function(key)
+    if function is not None:
+        return function(variable, options)
     if key == "percentil":
         if percentile is None:
             raise DomainError("La medida percentil se pide con su orden, entre 0 y 100.")

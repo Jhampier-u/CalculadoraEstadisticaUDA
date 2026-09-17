@@ -681,17 +681,18 @@ def iqr(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
 
 MeasureFn = Callable[[Variable, CalcOptions], Result]
 
-MEASURES: Mapping[str, MeasureFn] = MappingProxyType(
-    {
-        "minimo": minimum,
-        "maximo": maximum,
-        "q1": lambda v, o: quartile(v, 1, o),
-        "q2": lambda v, o: quartile(v, 2, o),
-        "q3": lambda v, o: quartile(v, 3, o),
-        "ric": iqr,
-    }
-)
-"""Medidas de posición de parámetro fijo, indexadas por su clave.
+_REGISTRY: dict[str, MeasureFn] = {
+    "minimo": minimum,
+    "maximo": maximum,
+    "q1": lambda v, o: quartile(v, 1, o),
+    "q2": lambda v, o: quartile(v, 2, o),
+    "q3": lambda v, o: quartile(v, 3, o),
+    "ric": iqr,
+}
+"""El registro de las funciones de este módulo. Solo se escribe aquí; el resto lee :data:`MEASURES`."""
+
+MEASURES: Mapping[str, MeasureFn] = MappingProxyType(_REGISTRY)
+"""Medidas de posición de parámetro fijo, indexadas por su clave. De solo lectura.
 
 El percentil no aparece: necesita que el usuario indique el orden, así que la
 capa de API lo expone aparte (Tabla 14).

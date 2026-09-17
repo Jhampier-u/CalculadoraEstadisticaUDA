@@ -9,6 +9,9 @@ calculó?» del E-22, y aquí no se duplica.
   catálogo obtiene su fórmula del motor. Un ejemplo copiado a mano es un ejemplo que puede dejar
   de ser cierto sin que nadie se entere. Los gráficos se ilustran con la descripción que escribe
   su servicio (RF-GRA-09), y una familia de medidas, con los valores de las suyas.
+- **Una medida nueva se ilustra sola** (RNF-MAN-06). Su entrada sale del catálogo del núcleo, y su
+  ejemplo, de la primera variable de los ejemplos cuya escala la admite según la matriz: el
+  Puntaje del Anexo B.1, la Satisfacción del B.8 o la Facultad del B.1.
 - **Se consulta por orden alfabético** (:func:`glossary_order`), el del español, aunque se siembre
   con el Anexo D primero: así una base ya sembrada recibe las entradas nuevas sin reordenar las
   que tenía, y una entrada que el administrador renombra sigue en su sitio.
@@ -38,15 +41,15 @@ from app.resources.anexo_b import (
     B8_SATISFACCION,
     B8_SATISFACCION_ORDER,
 )
-from app.resources.anexo_d import GLOSSARY, GlossaryTerm
+from app.resources.anexo_d import GlossaryTerm, glossary, glossary_order
 from app.resources.recorrido import TOUR, TourStep
 from app.schemas.charts import ChartRequest
 from app.services.charts import chart_response
 from app.services.formulas import formula_mathml
-from app.services.selection import MEASURE_GROUPS
+from app.services.selection import measure_groups
 from core.analysis import Computed, request_measure
-from core.catalog import measure_info
-from core.compatibility import Rejection
+from core.catalog import MeasureFamily, measure_info
+from core.compatibility import Rejection, measure_scales
 from core.explain import format_number
 from core.models import (
     BinningRule,
@@ -108,9 +111,13 @@ _SATISFACTION: Final = Variable(
 )
 """La Satisfacción del Anexo B.8: la variable ordinal de los ejemplos, con un caso en blanco."""
 
+_EXAMPLE_VARIABLES: Final = (_REFERENCE_VARIABLE, _SATISFACTION, _FACULTY)
+"""Las variables de los ejemplos, una por escala: una medida se ilustra con la primera que admite."""
+
 _EXAMPLE_TEXT: Final = {
     _REFERENCE_VARIABLE.name: "ejemplo_anexo_b1",
     _SATISFACTION.name: "ejemplo_anexo_b8",
+    _FACULTY.name: "ejemplo_anexo_b1_facultad",
 }
 """Cómo presenta el ejemplo la variable sobre la que se calcula."""
 
@@ -138,12 +145,9 @@ _SCENARIOS: Final[Mapping[str, _Scenario]] = {
         "tabla_frecuencias", options=CalcOptions(binning_rule=BinningRule.FREEDMAN_DIACONIS)
     ),
     # En el Anexo B.1 no falta ningún dato: el B.8 tiene un caso en blanco.
-    "n_omitido_anexo_b8": _Scenario("n_omitido", variable=_SATISFACTION),
+    "n_omitido": _Scenario("n_omitido", variable=_SATISFACTION),
 }
 """Las ilustraciones que son una medida del catálogo con otro convenio o sobre otra variable."""
-
-_COMBINING_TILDE: Final = unicodedata.lookup("COMBINING TILDE")
-"""La tilde de la ñ, que la descomposición NFKD separa de su n."""
 
 _NO_DATASET: Final = "0" * 24
 """El conjunto de las peticiones de gráfico de los ejemplos, que el servicio no consulta."""
@@ -205,9 +209,21 @@ def _computed(scenario: _Scenario) -> Computed:
     return outcome
 
 
+def _scenario(key: str) -> _Scenario:
+    """Cómo se ilustra una medida: su escenario, si lo tiene, o la primera variable que la admite.
+
+    Así una medida nueva del catálogo tiene su ejemplo sin tocar este módulo (RNF-MAN-06).
+    """
+    if key in _SCENARIOS:
+        return _SCENARIOS[key]
+    scales = measure_scales(key)
+    (variable, *_) = [example for example in _EXAMPLE_VARIABLES if example.scale in scales]
+    return _Scenario(key, variable=variable)
+
+
 def _measure_example(key: str) -> _Illustration:
     """Una medida del catálogo, con su explicación calculada sobre el Anexo B."""
-    scenario = _SCENARIOS.get(key) or _Scenario(key)
+    scenario = _scenario(key)
     explanation = _computed(scenario).explanation
     example = text(
         "tutorial",
@@ -336,13 +352,18 @@ def _shown(value: ResultValue) -> str:
     return value if isinstance(value, str) else format_number(float(value))
 
 
-def _family_example(family: str) -> _Illustration:
+def _family_example(family: MeasureFamily) -> _Illustration:
     """Una familia de medidas del selector, con el valor de cada una sobre el Anexo B.1.
 
-    Las medidas de la familia son las que agrupa la pantalla (``MEASURE_GROUPS``). No tiene
-    fórmula propia: cada medida tiene la suya y su entrada.
+    Las medidas de la familia son las que agrupa la pantalla (:func:`measure_groups`), según el
+    catálogo del núcleo, salvo las que no admite el Puntaje, que ilustra su propia entrada. No
+    tiene fórmula propia: cada medida tiene la suya y su entrada.
     """
-    measures = [key for key, group in MEASURE_GROUPS.items() if group == family]
+    measures = [
+        key
+        for key, group in measure_groups().items()
+        if group is family and _REFERENCE_VARIABLE.scale in measure_scales(key)
+    ]
     values = []
     for key in measures:
         result = _computed(_Scenario(key))
@@ -360,12 +381,9 @@ _ILLUSTRATIONS: Final[Mapping[str, Callable[[], _Illustration]]] = {
     "frecuencias_relativas_acumuladas": partial(_cumulative_example, relative=True),
     "intervalos_de_clase": _classes_example,
     **{key: partial(_chart_example, key) for key in _CHARTS},
-    **{
-        family: partial(_family_example, family)
-        for family in ("tendencia_central", "dispersion", "posicion", "forma")
-    },
+    **{family.value: partial(_family_example, family) for family in MeasureFamily},
 }
-"""Las ilustraciones que no son la explicación de una sola medida."""
+"""Las ilustraciones que no son la explicación de una sola medida. Las familias son las del núcleo."""
 
 
 def _illustration(key: str) -> _Illustration:
@@ -390,25 +408,13 @@ def _seed_entry(term: GlossaryTerm) -> GlossaryEntry:
     )
 
 
-def glossary_seed(terms: Iterable[GlossaryTerm] = GLOSSARY) -> tuple[GlossaryEntry, ...]:
-    """Las entradas del glosario con lo que el motor añade a cada una (RF-TUT-04)."""
-    return tuple(_seed_entry(term) for term in terms)
+def glossary_seed(terms: Iterable[GlossaryTerm] | None = None) -> tuple[GlossaryEntry, ...]:
+    """Las entradas del glosario con lo que el motor añade a cada una (RF-TUT-04).
 
-
-def glossary_order(term: str) -> tuple[str, str]:
-    """Clave del orden alfabético del español para un término del glosario (RF-TUT-03).
-
-    Sin distinguir tildes ni mayúsculas, con la ñ detrás de la n y los superíndices como letras
-    («Regla 2ᵏ» va como «regla 2k»). El término mismo desempata, para que el orden no dependa
-    del de llegada.
+    Sin ``terms``, el glosario completo, con las medidas que tenga el catálogo del núcleo en ese
+    momento (:func:`app.resources.anexo_d.glossary`).
     """
-    letters: list[str] = []
-    for character in unicodedata.normalize("NFKD", term.casefold()):
-        if character == _COMBINING_TILDE and letters and letters[-1] == "n":
-            letters.append("~")  # «~» va detrás de cualquier letra
-        elif not unicodedata.combining(character):
-            letters.append(character)
-    return "".join(letters), term
+    return tuple(_seed_entry(term) for term in (glossary() if terms is None else terms))
 
 
 def tour_seed(steps: Iterable[TourStep] = TOUR) -> tuple[TourStep, ...]:
