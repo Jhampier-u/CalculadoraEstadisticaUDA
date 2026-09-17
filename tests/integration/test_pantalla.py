@@ -89,6 +89,7 @@ AVISOS_JS = "/static/js/avisos.js"
 TEMA_JS = "/static/js/tema.js"
 PASOS_JS = "/static/js/pasos.js"
 ORDEN_JS = "/static/js/orden.js"
+EXPORTACION_JS = "/static/js/exportacion.js"
 PLOTLY_JS = "/static/js/plotly-4.0.0.min.js"
 HTMX_SHA256 = "cepnGFv6jJjDnTFxfG/OXYUjcPzf0SnbRUN3TTFFwN4="
 """Huella publicada del archivo de htmx.org 2.0.10 que se sirve (dist/htmx.min.js)."""
@@ -419,6 +420,68 @@ def test_el_lienzo_se_recalcula_cuando_cambian_el_convenio_o_los_datos(
     assert _t("calculando") in progreso.texto()
 
 
+def test_la_exportacion_tiene_su_indicador_de_progreso_a_la_vista_desde_cualquier_tarjeta(
+    pagina: tuple[Any, Nodo],
+) -> None:
+    """RF-IUS-05 y E-23. La barra de la zona G, cada tarjeta y cada figura envían el mismo formulario,
+    así que un solo indicador sirve a todas; flota abajo para verse desde la tarjeta más lejana. Es un
+    ``.progreso``: solo se ve si la exportación pasa de un segundo. El formulario declara el texto con
+    que se anuncia lo descargado. Sin guiones, sigue abriéndose en otra pestaña."""
+    _, raiz = pagina
+    formulario = por_id(raiz, ZONAS["G"])
+    assert (formulario.get("method"), formulario.get("target")) == ("post", "_blank")
+    assert formulario.get("data-mensaje-descargada") == _t(
+        "exportacion_descargada", archivo="{archivo}"
+    )
+    indicador = por_id(raiz, "exportacion-progreso")
+    assert {"progreso", "progreso--flotante"} <= set(str(indicador.get("class")).split())
+    assert indicador.buscar(lambda n: "progreso__barra" in str(n.get("class")).split())
+    assert indicador.texto() == _t("exportacion_preparando")
+    assert indicador not in list(formulario.elementos())
+
+
+def test_el_guion_de_exportacion_descarga_sin_salir_de_la_pantalla_y_dice_lo_que_falla() -> None:
+    """RF-IUS-05. ``exportacion.js`` atiende el envío del formulario de la zona G, sea cual sea el
+    botón, y pide el documento con fetch: con los campos del formulario, el nombre y el valor del botón
+    y su ``formaction``. Mientras tanto marca el indicador con la clase de una petición en curso, la de
+    las reglas de ``.progreso``. Descarga con el nombre que da el servidor y lo anuncia en la región de
+    estado del lienzo. Un fallo lo dice el aviso de la pantalla: el mensaje de la aplicación (el de
+    su detalle, que es el de la pantalla, y si no, el general), el de su página de exportación fallida,
+    el declarado para su estado o el de un estado inesperado, nunca el código solo; sin conexión, el
+    suyo. Nada va al almacenamiento del navegador."""
+    codigo = _sin_comentarios("exportacion.js")
+    assert 'addEventListener("submit"' in codigo
+    for pieza in (
+        '"zona-exportacion"',
+        '"exportacion-progreso"',
+        '"htmx-request"',
+        "evento.submitter",
+        "formAction",
+        "new FormData(formulario)",
+        "fetch(",
+        "Content-Disposition",
+        "URL.createObjectURL(",
+        "URL.revokeObjectURL(",
+        ".download = ",
+        '"lienzo-estado"',
+        "dataset.mensajeDescargada",
+        '"aviso-pantalla"',
+        "dataset.mensajeSinConexion",
+    ):
+        assert pieza in codigo, pieza
+    orden = [
+        "datos?.detalles?.[0]?.mensaje",
+        "datos?.mensaje",
+        "[data-mensaje-exportacion]",
+        "data-mensaje-${",
+        "dataset.mensajeError",
+    ]
+    posiciones = [codigo.find(parte) for parte in orden]
+    assert -1 not in posiciones, dict(zip(orden, posiciones, strict=True))
+    assert posiciones == sorted(posiciones)
+    assert not re.search(r"localStorage|sessionStorage|indexedDB", codigo)
+
+
 def test_la_zona_e_guarda_el_convenio_vigente_con_el_que_se_calcula(
     pagina: tuple[Any, Nodo],
 ) -> None:
@@ -490,9 +553,10 @@ def test_estilos_y_htmx_se_sirven_desde_la_propia_aplicacion(
         TEMA_JS,
         PASOS_JS,
         ORDEN_JS,
+        EXPORTACION_JS,
     ]
     assert all("defer" in s.atributos for s in scripts)
-    for ruta in (GRAFICOS_JS, PLOTLY_JS, ORDEN_JS):
+    for ruta in (GRAFICOS_JS, PLOTLY_JS, ORDEN_JS, EXPORTACION_JS):
         servido = cliente.get(ruta)
         assert (servido.status_code, servido.headers["content-type"]) == (
             200,
@@ -724,7 +788,9 @@ def _sin_comentarios(script: str) -> str:
     return re.sub(r"/\*.*?\*/|//[^\n]*", "", codigo, flags=re.DOTALL)
 
 
-@pytest.mark.parametrize("script", ["rejilla.js", "graficos.js", "tema.js", "pasos.js", "orden.js"])
+@pytest.mark.parametrize(
+    "script", ["rejilla.js", "graficos.js", "tema.js", "pasos.js", "orden.js", "exportacion.js"]
+)
 def test_los_scripts_propios_no_evaluan_codigo_ni_incrustan_textos(script: str) -> None:
     """RF-COM-03 y RNF-I18N-01: los mensajes que muestran llegan en el HTML del servidor."""
     sin_comentarios = _sin_comentarios(script)

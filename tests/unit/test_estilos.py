@@ -223,6 +223,19 @@ def test_el_indicador_de_progreso_solo_aparece_si_la_operacion_pasa_de_un_segund
     assert re.search(r"\.progreso__barra[^{]*\{[^}]*animation\s*:\s*none", reducido)
 
 
+def test_el_indicador_de_la_exportacion_flota_a_la_vista_con_las_reglas_del_progreso() -> None:
+    """RF-IUS-05. Se exporta desde la zona G, desde cada tarjeta y desde cada gráfico, así que su
+    indicador flota abajo, sobre lo demás y con la sombra de lo que flota. No cambia cuándo se ve:
+    no toca la visibilidad ni su transición, que son las de ``.progreso`` (solo pasado un segundo)."""
+    (flotante,) = re.findall(r"(?m)^\.progreso--flotante\s*\{([^}]*)\}", _hoja())
+    assert re.search(r"(?<![\w-])position\s*:\s*fixed\s*;", flotante)
+    assert re.search(r"(?<![\w-])bottom\s*:", flotante)
+    assert re.search(r"z-index\s*:\s*var\(--capa-[\w-]+\)\s*;", flotante)
+    assert re.search(r"background\s*:\s*var\(--color-superficie\)\s*;", flotante)
+    assert re.search(r"box-shadow\s*:\s*var\(--sombra-flotante\)\s*;", flotante)
+    assert not re.search(r"visibility|transition", flotante)
+
+
 def test_el_asa_del_orden_se_arrastra_con_el_dedo_y_el_hueco_se_ve_sin_color() -> None:
     """RF-TIP-05. Arrastrar el asa con el dedo no desplaza la página (``touch-action: none``), y el
     puntero enseña que se agarra y, mientras se arrastra, que está agarrada. La categoría arrastrada

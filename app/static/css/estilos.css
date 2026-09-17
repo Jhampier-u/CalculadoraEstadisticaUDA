@@ -3354,6 +3354,27 @@ select.campo__control {
   outline-offset: -1px;
 }
 
+/* ────────────── WP-A · indicador de progreso de la exportación (RF-IUS-05) ────────────── */
+
+/* Se exporta desde la barra de la zona G, desde cada tarjeta y desde cada gráfico, que pueden quedar
+   lejos: el indicador flota abajo, centrado, sobre lo demás. Cuándo se ve lo deciden las reglas de
+   .progreso, así que solo aparece si la exportación pasa de un segundo. */
+.progreso--flotante {
+  position: fixed;
+  inset-inline: 0;
+  bottom: var(--espacio-4);
+  z-index: var(--capa-aviso);
+  width: fit-content;
+  max-width: calc(100% - 2 * var(--espacio-4));
+  margin-inline: auto;
+  padding: var(--espacio-2) var(--espacio-4);
+  color: var(--color-tinta);
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde-boton);
+  border-radius: var(--radio-pildora);
+  box-shadow: var(--sombra-flotante);
+}
+
 /* ─────────────────────────────── adaptación al ancho (RF-IUS-06) ─────────────────────────────── */
 
 /* Hasta 40rem, lo que acompaña a los iconos de la cabecera se queda para los lectores de pantalla:

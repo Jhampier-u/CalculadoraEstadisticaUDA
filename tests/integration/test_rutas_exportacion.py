@@ -36,7 +36,7 @@ from test_rutas_lienzo import navegador as navegador
 
 from app.repositories.datasets import DatasetRepository, StoredDataset
 from app.resources import text
-from arbol_html import Nodo, por_id
+from arbol_html import Nodo, analizar, por_id
 from core.catalog import measure_info
 from core.models import CalcOptions, QuantileType, VarianceBasis
 from core.version import ENGINE_VERSION
@@ -291,6 +291,40 @@ def test_exportar_sin_tarjetas_no_se_lleva_por_delante_el_lienzo(exportacion: Ex
     assert respuesta.status_code == 409
     assert _t("exportacion_sin_tarjetas") in respuesta.text
     assert _t("exportacion_no_generada") in respuesta.text
+
+
+def test_la_pagina_de_una_exportacion_fallida_senala_su_mensaje(exportacion: Exportacion) -> None:
+    """RF-IUS-05. Con guiones, exportacion.js pide el documento sin salir de la pantalla y, si no se
+    ha podido generar, el aviso de la pantalla dice lo mismo que diría la pestaña nueva: el mensaje
+    que esta página señala."""
+    respuesta = exportacion.pedir("pdf")
+    assert respuesta.status_code == 409
+    (mensaje,) = analizar(respuesta.text).buscar(
+        lambda n: "data-mensaje-exportacion" in n.atributos
+    )
+    assert mensaje.texto() == _t("exportacion_sin_tarjetas")
+
+
+def test_la_exportacion_pedida_con_fetch_desde_la_pantalla_se_atiende_igual(
+    pantalla: Pantalla,
+) -> None:
+    """RF-IUS-05. exportacion.js la pide con fetch: el navegador la marca como de la propia página,
+    pero no como una navegación. Se atiende igual, con el archivo y su nombre, que es lo que descarga."""
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
+    respuesta = pantalla.cliente.post(
+        "/fragmentos/tarjetas/exportar/pdf",
+        data={**pantalla.vigente, "receta": pantalla.recetas()},
+        headers={
+            "Sec-Fetch-Site": "same-origin",
+            "Sec-Fetch-Mode": "cors",
+            "Sec-Fetch-Dest": "empty",
+        },
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.headers["content-type"].startswith(PDF)
+    assert re.fullmatch(
+        r'attachment; filename="[\w.-]+\.pdf"', respuesta.headers["content-disposition"]
+    )
 
 
 # ─────────────────────────────── lo que lleva cada formato ───────────────────────────────

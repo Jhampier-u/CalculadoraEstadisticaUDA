@@ -339,8 +339,11 @@ Tres decisiones que conviene conocer:
 
 La barra de la zona G no copia nada: sus botones y los de cada tarjeta y cada figura envían el
 mismo formulario, al que las recetas del lienzo y el convenio vigente se asocian con el atributo
-`form` de HTML desde sus propias zonas. Se abre en otra pestaña, así que un fallo se explica allí
-y el lienzo queda intacto.
+`form` de HTML desde sus propias zonas. Con los guiones, `exportacion.js` pide el documento sin
+salir de la pantalla: mientras se genera se ve el indicador de progreso, que flota abajo pasado un
+segundo (RF-IUS-05); el archivo se descarga con su nombre y, si no se ha podido generar, lo dice el
+aviso de la pantalla. Sin guiones, se abre en otra pestaña y el fallo se explica allí. En los dos
+casos el lienzo queda intacto.
 
 ### Tutorial, glosario y administración de contenidos
 

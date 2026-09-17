@@ -3,8 +3,8 @@
   <div class="zona__cabecera">
     {% include "fragmentos/lienzo_titulo.html" %}
     <p class="progreso" id="lienzo-progreso"><span class="progreso__barra"></span>{{ t('calculando') }}</p>
-    {# El formulario vive aquí, pero sus campos están en las tarjetas y en la zona E: cada campo se asocia a él con su atributo «form», así que la descarga lleva las recetas pintadas y el convenio vigente sin copiarlos. Se abre en otra pestaña para que un fallo no se lleve por delante el lienzo. #}
-    <form class="exportacion" id="zona-exportacion" method="post" action="/fragmentos/tarjetas/exportar/pdf" target="_blank" aria-label="{{ t('exportar') }}">
+    {# El formulario vive aquí, pero sus campos están en las tarjetas y en la zona E: cada campo se asocia a él con su atributo «form», así que la descarga lleva las recetas pintadas y el convenio vigente sin copiarlos. Sin guiones se abre en otra pestaña, para que un fallo no se lleve por delante el lienzo; con ellos, exportacion.js lo pide sin salir de la pantalla, con su indicador de progreso (RF-IUS-05). #}
+    <form class="exportacion" id="zona-exportacion" method="post" action="/fragmentos/tarjetas/exportar/pdf" target="_blank" aria-label="{{ t('exportar') }}" data-mensaje-descargada="{{ t('exportacion_descargada', archivo='{archivo}') }}">
       <p class="exportacion__ayuda" id="exportacion-ayuda">{{ t('exportar_lienzo') }}</p>
       {% for formato in formatos %}
       <button class="boton" type="submit" formaction="/fragmentos/tarjetas/exportar/{{ formato.value }}" aria-describedby="exportacion-ayuda">{{ formato.label }}</button>
@@ -14,6 +14,8 @@
         <label class="opcion__etiqueta" for="incluirExplicaciones">{{ t('exportar_con_explicaciones') }}</label>
       </div>
     </form>
+    {# RF-IUS-05: uno para la barra, las tarjetas y los gráficos, que envían este formulario; flota abajo para verse desde cualquiera. #}
+    <p class="progreso progreso--flotante" id="exportacion-progreso"><span class="progreso__barra"></span>{{ t('exportacion_preparando') }}</p>
   </div>
   <p class="lienzo__estado" id="lienzo-estado" role="status"></p>
   <div id="lienzo-recalculo-convenios" hidden hx-post="/fragmentos/tarjetas/recalcular" hx-trigger="convenios-cambiados from:body" hx-vals='{"motivo": "convenios"}' hx-include="#tarjetas input[name='receta'], #convenio-vigente" hx-target="#tarjetas" hx-swap="innerHTML" hx-sync="#zona-resultados:queue all" hx-indicator="#lienzo-progreso"></div>

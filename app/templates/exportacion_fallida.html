@@ -1,11 +1,11 @@
-{# Lo que ve quien pide una exportación que no se ha podido generar (E-23). La barra de exportación envía a una pestaña nueva, así que el lienzo de la pantalla sigue intacto detrás. #}
+{# Lo que ve quien pide una exportación que no se ha podido generar (E-23). La barra de exportación envía a una pestaña nueva, así que el lienzo de la pantalla sigue intacto detrás. Con guiones, exportacion.js la pide sin salir de la pantalla y muestra en su aviso el mensaje que señala data-mensaje-exportacion (RF-IUS-05). #}
 {% extends "base.html" %}
 {% block cuerpo %}
 {% include "fragmentos/cabecera_marca.html" %}
 <main class="trabajo">
   <section class="zona" id="zona-exportacion-fallida" aria-labelledby="exportacion-fallida-titulo">
     <h2 class="zona__titulo" id="exportacion-fallida-titulo">{{ t('exportacion_no_generada') }}</h2>
-    <p class="tarjeta__retirada">{{ mensaje }}</p>
+    <p class="tarjeta__retirada" data-mensaje-exportacion>{{ mensaje }}</p>
     <p class="vacio__ayuda">{{ t('exportacion_volver') }}</p>
   </section>
 </main>
