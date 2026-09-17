@@ -6,7 +6,7 @@ Calculadora Estadística UDA · 16 de septiembre de 2026, puesta al día el mism
 
 De los **113 requisitos de prioridad A** del apartado 4:
 
-| | Revisión (commit `9673074`) | Tras la importación en pantalla (`ce0138c`) | Tras la fase de corrección (master `d0c1828` y su cierre) | Tras el despliegue sin caché (E-30) | Tras la tanda del 17 de septiembre (`5dca480`) |
+| | Revisión (commit `9673074`) | Tras la importación en pantalla (`ce0138c`) | Tras la fase de corrección (master `d0c1828` y su cierre) | Tras el despliegue sin caché (E-30) | Tras la tanda del 17 de septiembre (`d63a47a`) |
 |---|---:|---:|---:|---:|---:|
 | Cumplidos | 71 | 74 | 109 | 111 | **111** |
 | Parciales | 41 | 39 | 4 | 2 | **2** |
@@ -339,7 +339,7 @@ vueltas a verificar se cita la prueba por su nombre, y un script comprobó que c
 
 | Requisito | Veredicto | Evidencia | Qué falta |
 |---|---|---|---|
-| RNF-MAN-01 | **Cumplido** | WP6 (`279290b`): `core/` se mide solo con `tests/unit`, y líneas y ramas se exigen por separado al 90 %. `tests/unit/test_tareas.py::test_el_nucleo_se_mide_solo_con_las_pruebas_unitarias`, `::test_lineas_y_ramas_del_nucleo_se_exigen_por_separado`. **Medida del 17 de septiembre, sobre `5dca480`: 99,92 % de líneas y 99,41 % de ramas**, con 2822 pruebas unitarias. Deja de ser el 100 % de líneas del cierre —el código del motor 1.1.0 trajo tres puntos sin cubrir—, pero sigue muy por encima del 90 % que exige la ERS. | — · Conviene cubrir esos tres puntos o dejar dicho por qué no ([`cierre-e30.md`](cierre-e30.md), criterio 4) |
+| RNF-MAN-01 | **Cumplido** | WP6 (`279290b`): `core/` se mide solo con `tests/unit`, y líneas y ramas se exigen por separado al 90 %. `tests/unit/test_tareas.py::test_el_nucleo_se_mide_solo_con_las_pruebas_unitarias`, `::test_lineas_y_ramas_del_nucleo_se_exigen_por_separado`. **Medida del 17 de septiembre, sobre `d63a47a`: 99,92 % de líneas y 99,41 % de ramas**, con 2822 pruebas unitarias. Deja de ser el 100 % de líneas del cierre —el código del motor 1.1.0 trajo tres puntos sin cubrir—, pero sigue muy por encima del 90 % que exige la ERS. | — · Conviene cubrir esos tres puntos o dejar dicho por qué no ([`cierre-e30.md`](cierre-e30.md), criterio 4) |
 | RNF-MAN-04 | **Cumplido** (antes parcial) | WP6 (`b81ce4b`): las funciones de cálculo del núcleo citan la referencia de su fórmula. `tests/unit/test_referencias_nucleo.py::test_cada_funcion_de_calculo_cita_la_referencia_de_su_formula`, `::test_el_criterio_recoge_las_funciones_senaladas_en_la_revision`. | — |
 | RNF-MAN-05 | Cumplido (inspección) | `ENGINE_VERSION` con la regla escrita (`core/version.py`). `test_version.py:21`. **Ejercido el 17 de septiembre:** la asimetría y la curtosis llevaron el motor de **1.0.0 a 1.1.0**, incremento menor porque ninguna medida existente cambia de valor —lo que cambia es lo que se ofrece, no lo que se calcula—, y la batería de validación se repitió entera. Un análisis guardado con la 1.0.0 lo avisa y se puede recalcular (RF-SES-07). | — |
 
@@ -419,7 +419,7 @@ validación numérica («los tres niveles pasan», motor 1.0.0) y 452 de integra
 `test_sampling.py`. Cobertura sobre `d0c1828`: el núcleo, solo con las pruebas unitarias, al 100,00 %
 de líneas y al 99,80 % de ramas; el resto, con todas las pruebas salvo la validación, al 96,23 %.
 
-**Baterías del 17 de septiembre**, sobre `5dca480`, con el motor **1.1.0** y todo lo integrado
+**Baterías del 17 de septiembre**, sobre `d63a47a`, con el motor **1.1.0** y todo lo integrado
 después: **3484** pruebas sin servicios (77,36 s), **518** de integración (8 min 19 s) y **123** de
 validación numérica (16,12 s), todas en verde; `ruff check`, `ruff format --check` y `mypy` sin un
 solo aviso («no issues found in 207 source files»). Cobertura vuelta a medir: el núcleo, solo con las
