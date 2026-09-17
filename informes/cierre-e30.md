@@ -434,7 +434,7 @@ desde el repositorio.
 
 | Requisito | Qué falta |
 |---|---|
-| RF-IUS-05 · indicador de progreso | Solo la zona D: se vuelve a pintar entera —leyendo el conjunto— sin indicador cuando cambian los datos, el módulo o la selección, y tampoco lo tienen incluir un identificador desde ella ni consultar por qué una medida no está disponible. La rejilla, la importación, el cálculo, los gráficos, las exportaciones y la cuenta sí lo tienen |
+| RF-IUS-05 · indicador de progreso | La zona D: se vuelve a pintar entera —leyendo el conjunto— sin indicador cuando cambian los datos, el módulo o la selección, y tampoco lo tienen las demás peticiones que la repintan. Quedan sin indicador algunas operaciones cortas más, que no llegan al segundo. La rejilla, la importación, el cálculo, los gráficos, las exportaciones y la cuenta sí lo tienen |
 | RNF-SEG-07 · vulnerabilidades en cada integración | El análisis y el flujo de integración continua existen, pero el repositorio sigue sin remoto, así que nunca se han ejecutado en una integración. No depende del código |
 | RNF-MAN-03 · análisis estático en la integración continua | `ruff`, `ruff format` y `mypy` pasan hoy sin un solo aviso, pero tampoco en una integración continua en marcha. No depende del código |
 | RNF-I18N-01 · textos externalizados | El núcleo lee sus textos de `core/es.toml`, y el glosario y el recorrido de sus `.toml`. Quedan las descripciones y los ejemplos de la documentación de OpenAPI, que FastAPI publica desde el código, y las páginas de error de Nginx, que sirve el proxy cuando la aplicación no responde |

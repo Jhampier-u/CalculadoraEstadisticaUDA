@@ -299,8 +299,12 @@ Manejadores únicos con `{codigo, mensaje, detalles}` y el mensaje de los recurs
 registra por tipo y lugar, nunca por su mensaje. Uvicorn con `--no-server-header`, Nginx con
 `server_tokens off` (su página de 413, vista en vivo, dice «nginx», sin versión). Evidencia:
 `test_una_excepcion_no_controlada_no_filtra_la_traza`,
-`test_otro_error_http_usa_la_misma_estructura_sin_el_detalle_de_la_biblioteca`; en vivo, cabecera
+`test_otro_error_http_se_explica_con_su_causa_y_su_accion`; en vivo, cabecera
 `Server: nginx`.
+
+> **Cita corregida el 17 de septiembre de 2026.** Decía
+> `test_otro_error_http_usa_la_misma_estructura_sin_el_detalle_de_la_biblioteca`, que ya no existe:
+> WP5 la renombró al añadirle la causa y la acción de RF-IUS-07.
 
 ### RNF-SEG-07 · Análisis de vulnerabilidades en cada integración (B)
 
@@ -318,7 +322,12 @@ conjunto ni valor de celda. Corregido el hallazgo 5.
 
 Índice TTL `caducidad` sobre `expiraEn` en conjuntos y análisis; los bloques de filas llevan su
 propia caducidad. Evidencia: `test_el_indice_ttl_borra_el_conjunto_anonimo_caducado_y_respeta_el_guardado`,
-`test_lo_de_una_sesion_caduca_y_lo_de_una_cuenta_no`.
+`test_la_rejilla_de_una_cuenta_sin_analisis_guardados_caduca_como_sin_cuenta`.
+
+> **Cita corregida el 17 de septiembre de 2026.** Decía
+> `test_lo_de_una_sesion_caduca_y_lo_de_una_cuenta_no`, que ya no existe, y que además describía la
+> conducta anterior a la **decisión 16**: de una cuenta solo es permanente lo que se guarda, y lo
+> demás caduca a las 24 horas igual que en una sesión anónima (RNF-PRI-03).
 
 ### RNF-PRI-03 · Aviso de privacidad (A)
 
