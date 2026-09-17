@@ -203,3 +203,57 @@ campo sigue con «edad» y marcado como no válido); entrar y salir del campo si
 corregirlo a «peso_kg», una (200). Recargada: edad, altura, peso_kg.
 Entorno parado: navegador cerrado, uvicorn detenido, contenedor ce-uda-wpr-mongo parado (--rm) y archivo de
 entorno con las claves borrado.
+
+## D1 y RF-DAT-04, repetidas sobre la pantalla rediseñada — 17-sep-2026, rama rediseno (commit 03297dd)
+
+uvicorn local (8039) + MongoDB efímero (27039, contenedor `ce-uda-rediseno-mongo`), navegador del panel de la
+aplicación, tema claro y oscuro. Se repiten porque las de los días anteriores se hicieron sobre la interfaz
+anterior: la pantalla se rehízo entera (barra de pasos, cabecera, hoja de estilos), la rejilla tiene la cola de
+reintentos de RNF-FIA-05 y el orden de una ordinal se puede declarar arrastrando (RF-TIP-05).
+
+**D1 · RF-IUS-01, flujo principal sin recargar.** Con una marca en `window` y contando las entradas de navegación:
+
+1. **cargar datos:** «Vaciar la rejilla» → confirmación «Vaciar» → rejilla en 0 filas y 0 variables; «Cargar un
+   ejemplo» → «Anexo B.1» → 24 filas y 2 variables (el título de la rejilla las lleva en sus atributos, que es de
+   donde las lee la barra de pasos);
+2. **tipificar:** escala de «Facultad» de nominal a ordinal → panel «Orden de las categorías de «Facultad»» con
+   las cinco categorías, cada una con su asa de arrastre y sus botones ↑ y ↓; «Declarar ordinal con este orden» →
+   mensaje ««Facultad» es ahora ordinal.» y la escala queda en ordinal;
+3. **seleccionar:** «Facultad» y «Mediana». Para una ordinal se ofrecen n, n omitido, mediana, moda, mínimo,
+   máximo, Q1, Q2, Q3, percentil y tabla de frecuencias: **la media aritmética no se ofrece**;
+4. **calcular:** «Calcular» → tarjeta «Descriptivos · Facultad», «Ordinal · 24 válidos · 0 omitidos», Mediana =
+   Filosofía, con el convenio vigente en su marca ámbar y el motor 1.1.0;
+5. **ver resultados:** «Cómo se calculó: Mediana de «Facultad»» con la medida, la definición, la fórmula
+   Q(p) = x(⌈np⌉) = min{cᵢ : Hᵢ ≥ p} en notación matemática, el convenio «Escala ordinal: método de Hyndman-Fan
+   tipo 1, sin interpolación… Orden declarado: Administración < Filosofía < Ciencia y Tecnología < Medicina <
+   Diseño» y la sustitución «n = 24, p = 0.5 ⇒ posición ⌈24 × 0.5⌉ = 12».
+
+Al final la marca sigue en `window`, la dirección sigue siendo `/` y `performance.getEntriesByType("navigation")`
+tiene **una sola entrada**: no se recargó en ningún paso. La barra de pasos acompañó el recorrido: «Datos» quedó
+hecho con «24 filas · 2 variables», «Análisis» con «Descriptivos · 1 variable» y «Resultados» con «1 resultado».
+
+**RF-TIP-05 · arrastre.** En ese mismo panel, arrastrando el asa de «Ciencia y Tecnología» hasta el final, la
+categoría cambia de puesto y la región de estado lo anuncia: «"Ciencia y Tecnología" ocupa ahora el puesto 5 de 5».
+Los botones ↑ y ↓ siguen ahí como alternativa (WCAG 2.5.7).
+
+**RF-TIP-06 · discreta o continua.** Con «Puntaje» marcada como discreta en la cabecera de su columna, la
+pantalla lo anuncia (««Puntaje» es ahora una métrica discreta: su tabla de frecuencias va por valores») y la
+tarjeta de Frecuencias pasa a listar valores (32, 59, 62, 64, 67, 68 …) en lugar de intervalos.
+
+**RF-DAT-04 · pegado desde el portapapeles.** Con la misma limitación que la vez anterior: el Ctrl+V del
+navegador automatizado no ejecuta la orden de pegar del sistema, así que se dispara en el campo enfocado un
+`ClipboardEvent("paste")` con el bloque en `clipboardData`; recorre el manejador real de `app/static/js/rejilla.js`
+—ahora con su cola de escrituras— y la ruta `/fragmentos/rejilla/pegado`, pero no la lectura del portapapeles del
+sistema operativo.
+
+1. Bloque con encabezado (Puntaje, Facultad / 62, Administración / 71, Filosofía) pegado en el nombre de la
+   columna 1: nombres «Puntaje» y «Facultad», escalas métrica y nominal, ambas «inferida», celdas 62 ·
+   Administración y 71 · Filosofía, y mensaje «Bloque pegado: 2 × 2.». El evento quedó manejado.
+2. Bloque 2 × 2 sin encabezado en la fila 3 de Puntaje: filas 3 y 4 = 68 · Ciencia y Tecnología y 85 ·
+   Administración; mensaje «Bloque pegado: 2 × 2.».
+3. Bloque 1 × 2 sobre la fila 1, que tiene datos: panel «Confirme la acción ¿Sustituir los datos? Celdas con datos
+   que cambian: 2.»; la celda sigue en 62 hasta confirmar; «Sustituir» → 90 · Medicina.
+4. Recargar la página: nombres, escalas y las cuatro filas intactos (90 · Medicina, 71 · Filosofía, 68, 85).
+
+**Tema claro y oscuro.** Todo lo anterior se recorrió en los dos temas, cambiándolos con el botón de la cabecera:
+el tema elegido se conserva al recargar, porque el servidor lo sirve desde su cookie técnica.
