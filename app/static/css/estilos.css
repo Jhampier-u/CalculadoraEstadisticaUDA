@@ -2113,10 +2113,17 @@ select {
   color: var(--color-aviso);
 }
 
-.cuenta__acciones {
+.cuenta__acciones,
+.cuenta__abrir {
   display: flex;
   flex-wrap: wrap;
   gap: var(--espacio-2);
+}
+
+/* La confirmación de eliminar un análisis guardado ocupa su propia línea (RNF-USA-03). */
+.cuenta__confirmar {
+  flex-basis: 100%;
+  margin-bottom: 0;
 }
 
 .boton--destructivo {

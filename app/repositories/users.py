@@ -8,7 +8,8 @@ está verificado, el rol y la fecha de alta. Nada más: ni nombre, ni cédula, n
   se guarda su huella y su caducidad, así que quien lea la base de datos no puede entrar con
   ella.
 - **Lo que el usuario posee cambia de dueño al entrar.** El trabajo de la sesión anónima pasa a
-  la cuenta (:func:`claim`), con lo que guardarlo deja de ser una carrera contra las 24 horas.
+  la cuenta (:func:`claim`) con su caducidad, y la cuenta puede guardarlo antes de que venza
+  (decisión 16 del E-28).
 - **Borrar la cuenta borra todo** (RF-SES-08): sus conjuntos con sus bloques, sus análisis con
   sus instantáneas y la propia cuenta. Lo que queda es la auditoría de contenidos, que nunca
   habla de los usuarios (Tabla 22).
@@ -206,14 +207,14 @@ async def admin_user(db: AsyncDatabase[dict[str, Any]], email: str, *, now: date
 async def claim(db: AsyncDatabase[dict[str, Any]], *, session: str, account: str) -> int:
     """Pasa a la cuenta lo que tenía la sesión anónima: conjuntos, bloques y análisis.
 
-    Con ellos se va su caducidad: las 24 horas son de las sesiones anónimas (RF-SES-02), y lo
-    de una cuenta se conserva hasta que su dueño lo borre. Guardarlo con un nombre es lo que
-    lo hace encontrable después (RF-SES-05).
+    Pasa con su caducidad (decisión 16 del E-28): entrar no conserva nada por sí solo. Una
+    cuenta conserva lo que guarda con un nombre, que es lo que lo hace encontrable después
+    (RF-SES-05), y lo demás caduca como en la sesión anónima (RF-SES-02).
     """
     changed = 0
     for collection in (DATASETS, ANALYSES):
         result = await db[collection].update_many(
-            {"propietario": session}, {"$set": {"propietario": account, "expiraEn": None}}
+            {"propietario": session}, {"$set": {"propietario": account}}
         )
         changed += result.modified_count
     return changed

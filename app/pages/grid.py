@@ -271,7 +271,7 @@ async def _save(
         return grid.stored
     _mark_changed(request)
     moment = now()
-    expires = expiry(grid.owner, moment, settings_of(request))
+    expires = expiry(moment, settings_of(request))
     if grid.stored is None:
         if not content.columns:
             return None

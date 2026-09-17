@@ -21,7 +21,7 @@ from pymongo.asynchronous.database import AsyncDatabase
 from starlette.concurrency import run_in_threadpool
 
 from app.api import API_PREFIX
-from app.api.dependencies import Owner, database_of, not_found, now, request_id_of
+from app.api.dependencies import Owner, database_of, not_found, now, request_id_of, settings_of
 from app.api.examples import (
     ANALYSIS_REQUESTS,
     ANALYSIS_RESPONSES,
@@ -49,7 +49,7 @@ from app.services.analyses import (
     snapshot_bytes,
     stored_analysis,
 )
-from app.services.datasets import typed_columns
+from app.services.datasets import expiry, typed_columns
 
 __all__ = ["register_analysis", "router"]
 
@@ -136,11 +136,12 @@ async def register_analysis(
         created_at=created_at,
         request_id=request_id_of(request),
     )
+    # Caduca con su conjunto; sobre el conjunto de un análisis guardado, que no caduca, a las
+    # 24 horas de calcularse: solo se conserva lo que se guarda (decisión 16 del E-28).
+    expires_at = stored.document.expires_at or expiry(created_at, settings_of(request))
     saved = await AnalysisRepository(database).save(
         identifier,
-        analysis_document(
-            body, owner=owner, created_at=created_at, expires_at=stored.document.expires_at
-        ),
+        analysis_document(body, owner=owner, created_at=created_at, expires_at=expires_at),
         snapshot,
     )
     _logger.info(

@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import re
 import secrets
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final
@@ -93,9 +94,14 @@ class SavedView:
     outdated: bool
     """Si se calculó con otra versión del motor que la vigente (RF-SES-07)."""
 
+    last_of_dataset: bool = False
+    """Si es el único análisis guardado de su conjunto: borrarlo le devuelve al conjunto la
+    caducidad, y la confirmación lo dice (decisión 16 y RNF-USA-03, E-28)."""
+
 
 def saved_views(analyses: list[SavedAnalysis], *, engine_version: str) -> tuple[SavedView, ...]:
     """Los análisis guardados de un usuario, listos para mostrar."""
+    per_dataset = Counter(saved.document.dataset_id for saved in analyses)
     return tuple(
         SavedView(
             id=saved.id,
@@ -104,6 +110,7 @@ def saved_views(analyses: list[SavedAnalysis], *, engine_version: str) -> tuple[
             created_on=saved.document.created_at.strftime("%d/%m/%Y %H:%M"),
             engine_version=saved.document.engine_version,
             outdated=saved.document.engine_version != engine_version,
+            last_of_dataset=per_dataset[saved.document.dataset_id] == 1,
         )
         for saved in analyses
     )

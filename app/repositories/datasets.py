@@ -13,9 +13,18 @@ documentos, así que el orden hace el papel de la transacción:
 - al sustituir el contenido (E-18), primero los bloques nuevos, con otra generación; después
   los metadatos pasan a ella en una sola escritura, condicionada a que nadie se haya
   adelantado; y solo entonces se borran los bloques de la generación sustituida;
-- al prorrogar la caducidad, primero los bloques: nunca caducan antes que sus metadatos;
+- al prorrogar la caducidad, primero los bloques: nunca caducan antes que sus metadatos; al
+  acortarla, primero los metadatos, por lo mismo;
 - al eliminar, primero los metadatos: el conjunto deja de existir en ese instante, y sus
   bloques y análisis se borran a continuación.
+
+**Lo que conserva una cuenta** (decisión 16 del E-28, PR-5). Un conjunto caduca a las 24 horas
+de su última modificación, con cuenta o sin ella, salvo el que respalda un análisis guardado
+con nombre (CU-11), que se conserva hasta que su dueño lo borre. Por eso una escritura que
+modifica un conjunto de una cuenta no le pone la caducidad que trae si respalda alguno, y
+:meth:`DatasetRepository.release` se la devuelve cuando deja de respaldarlo. El guardado lo
+marca primero en el análisis y después quita la caducidad del conjunto, y la escritura vuelve
+a mirar al terminar: así, si los dos se cruzan, el conjunto guardado no queda caducando.
 
 Una lectura que encuentra el conjunto a medio borrar, por el índice TTL o por una
 eliminación, no lo devuelve.
@@ -257,12 +266,17 @@ class DatasetRepository:
         ``None``. La fecha de modificación siempre avanza, aunque dos escrituras caigan en el
         mismo milisegundo, porque el identificador de un análisis depende de ella (E-16).
 
+        Un conjunto que respalda un análisis guardado se escribe sin caducidad, pida la que pida
+        quien edita (decisión 16).
+
         Raises:
             ValueError: si una fila no tiene una celda por columna, o una no cabe.
             pydantic.ValidationError: si los metadatos no son válidos (RNF-BDD-03).
         """
         check_owner(owner)
         _check_width(rows, len(columns))
+        if expires_at is not None and await self._backs_saved_analysis(dataset_id, owner):
+            expires_at = None
         current_filter = {
             "_id": dataset_id,
             "tipo": "conjunto",
@@ -305,6 +319,8 @@ class DatasetRepository:
         await self._datasets.delete_many(
             {"conjuntoId": dataset_id, "tipo": "bloque", "generacion": expected_generation}
         )
+        if await self._kept_meanwhile(dataset_id, owner, expires_at):
+            return updated.model_copy(update={"expires_at": None})
         return updated
 
     async def update_columns(
@@ -316,8 +332,13 @@ class DatasetRepository:
         modified_at: datetime,
         expires_at: datetime | None,
     ) -> bool:
-        """Cambia las columnas de un conjunto vigente y prorroga su caducidad (RF-SES-02)."""
+        """Cambia las columnas de un conjunto vigente y prorroga su caducidad (RF-SES-02).
+
+        Como :meth:`replace`, sin caducidad si respalda un análisis guardado (decisión 16).
+        """
         check_owner(owner)
+        if expires_at is not None and await self._backs_saved_analysis(dataset_id, owner):
+            expires_at = None
         found = await self._datasets.find_one(
             {"_id": dataset_id, "tipo": "conjunto", "propietario": owner, **alive(modified_at)}
         )
@@ -345,7 +366,10 @@ class DatasetRepository:
                 }
             },
         )
-        return result.matched_count == 1
+        if result.matched_count != 1:
+            return False
+        await self._kept_meanwhile(dataset_id, owner, updated.expires_at)
+        return True
 
     async def delete(self, dataset_id: str, owner: str) -> bool:
         """Elimina el conjunto, sus bloques y sus análisis. ``False`` si no era del propietario."""
@@ -383,6 +407,87 @@ class DatasetRepository:
             {"$set": {"expiraEn": None}},
         )
         return True
+
+    async def release(self, dataset_id: ObjectId, owner: str, *, expires_at: datetime) -> bool:
+        """Devuelve la caducidad a un conjunto guardado que ya no respalda ningún análisis guardado.
+
+        Es lo que pasa al borrar el último análisis guardado de un conjunto: vuelve a caducar,
+        con la caducidad de una modificación de ahora (decisión 16). No hace nada, y devuelve
+        ``False``, si el conjunto no es del propietario, si ya caduca o si aún respalda alguno.
+
+        Raises:
+            pydantic.ValidationError: si la caducidad no es posterior a su última modificación.
+        """
+        check_owner(owner)
+        found = await self._datasets.find_one(
+            {"_id": dataset_id, "tipo": "conjunto", "propietario": owner, "expiraEn": None}
+        )
+        if found is None or await self._backs_saved_analysis(dataset_id, owner):
+            return False
+        document = DatasetDocument.model_validate(
+            {**DatasetDocument.from_mongo(found).to_mongo(), "expiraEn": expires_at}
+        )
+        released = await self._set_expiry(dataset_id, owner, document.expires_at, only_kept=True)
+        await self._kept_meanwhile(dataset_id, owner, document.expires_at)
+        return released
+
+    async def _backs_saved_analysis(self, dataset_id: ObjectId, owner: str) -> bool:
+        """Si algún análisis guardado con nombre se calculó sobre el conjunto (decisión 16).
+
+        Solo una cuenta guarda análisis, así que por una sesión anónima no hace falta preguntar.
+        """
+        if not owner.startswith("usuario:"):
+            return False
+        found = await self._analyses.find_one(
+            {
+                "tipo": "analisis",
+                "conjuntoId": dataset_id,
+                "propietario": owner,
+                "nombre": {"$ne": None},
+            },
+            projection={"_id": 1},
+        )
+        return found is not None
+
+    async def _kept_meanwhile(
+        self, dataset_id: ObjectId, owner: str, written: datetime | None
+    ) -> bool:
+        """Si se acaba de escribir una caducidad y entretanto se ha guardado un análisis del
+        conjunto, se la quita: la escritura no puede dejar caducando lo guardado."""
+        if written is None or not await self._backs_saved_analysis(dataset_id, owner):
+            return False
+        await self._set_expiry(dataset_id, owner, None)
+        return True
+
+    async def _set_expiry(
+        self,
+        dataset_id: ObjectId,
+        owner: str,
+        expires_at: datetime | None,
+        *,
+        only_kept: bool = False,
+    ) -> bool:
+        """Pone la caducidad de los metadatos y de los bloques sin que estos caduquen antes.
+
+        Quitarla empieza por los bloques; ponerla, por los metadatos. Con ``only_kept``, solo si
+        el conjunto no caducaba. Devuelve si los metadatos han cambiado.
+        """
+        metadata_filter: dict[str, Any] = {
+            "_id": dataset_id,
+            "tipo": "conjunto",
+            "propietario": owner,
+        }
+        if only_kept:
+            metadata_filter["expiraEn"] = None
+        blocks_filter = {"conjuntoId": dataset_id, "tipo": "bloque", "propietario": owner}
+        change = {"$set": {"expiraEn": expires_at}}
+        if expires_at is None:
+            await self._datasets.update_many(blocks_filter, change)
+            return (await self._datasets.update_one(metadata_filter, change)).matched_count == 1
+        matched = (await self._datasets.update_one(metadata_filter, change)).matched_count == 1
+        if matched:
+            await self._datasets.update_many(blocks_filter, change)
+        return matched
 
     async def touch(self, dataset_id: str, owner: str, *, now: datetime) -> bool:
         """Deja el conjunto como el último que tocó su propietario, que es el que ve la rejilla.

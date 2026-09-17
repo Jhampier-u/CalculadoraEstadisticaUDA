@@ -347,7 +347,7 @@ anónimo, sin que se resienta ningún requisito de prioridad A (SUP-2).
 |---|---|---|
 | Quién es | Un testigo aleatorio de 256 bits; la base guarda su HMAC, nunca el testigo | Un correo `@uazuay.edu.ec` verificado y la fecha de alta. Nada más (RF-SES-09) |
 | Cómo se entra | Sola, con la primera respuesta | Pidiendo un enlace de un solo uso, que caduca en 30 minutos. No hay contraseña |
-| Qué dura | 24 horas desde la última modificación, por el índice TTL (RF-SES-02) | Hasta que su dueño lo borre |
+| Qué dura | 24 horas desde la última modificación, por el índice TTL (RF-SES-02) | Lo que guarda —cada análisis con nombre y el conjunto con el que se calculó—, hasta que su dueño lo borre. Lo demás, 24 horas desde su última modificación, como sin cuenta (decisión 16 del E-28) |
 
 Las dos cookies llevan el prefijo **`__Host-`**, con `Secure`, `HttpOnly`, `SameSite=Lax` y
 `Path=/` (RNF-SEG-05). El prefijo obliga al navegador a rechazarlas si no cumplen eso y si llevan
@@ -355,12 +355,23 @@ dominio: otro subdominio de la universidad no puede fijar la sesión de nadie. L
 admiten `Secure` también en `localhost`, así que no estorba en desarrollo; las pruebas hablan
 HTTPS, como el despliegue (RF-COM-01).
 
-**Entrar no pierde el trabajo en curso**: lo que tuviera la sesión anónima pasa a la cuenta y
-deja de caducar. Guardar un análisis le pone un nombre y lo hace encontrable en «Mi cuenta»
-(RF-SES-05). Al recuperarlo **no se recalcula**: se presenta la instantánea que se guardó, con
+**Entrar no pierde el trabajo en curso**: lo que tuviera la sesión anónima pasa a la cuenta, con
+su caducidad; entrar no lo vuelve permanente. Guardar un análisis le pone un nombre, lo hace
+encontrable en «Mi cuenta» (RF-SES-05) y le quita la caducidad a él y a su conjunto, que ya no
+caduca aunque se siga editando en la rejilla. Lo demás de la cuenta caduca como sin ella: la
+rejilla que no respalda ningún análisis guardado y los análisis que se calculan sin guardarlos.
+Borrar el último análisis guardado de un conjunto le devuelve la caducidad, 24 horas desde ese
+momento (decisión 16 del E-28, PR-5). Al recuperarlo **no se recalcula**: se presenta la instantánea que se guardó, con
 los convenios de entonces (RF-SES-06). Si la versión del motor ha cambiado, se advierte y se
 ofrece recalcular con la vigente, y se enseñan los dos resultados (RF-SES-07, CU-11 5b); si el
 conjunto ya no está, se dice y no se ofrece el recálculo (CU-11 E1).
+
+«Mi cuenta» no tiene lienzo: sus botones «Abrir» y «Recalcular» dejan abierto en la rejilla el
+conjunto del análisis y llevan a la pantalla de trabajo (`POST /cuenta/abrir`, que responde 303 a
+`/?analisis=…`), cuyo lienzo lo carga al pintarse con las mismas rutas de fragmentos que lo
+recuperan y lo recalculan. «Eliminar» no borra a la primera: pide confirmación con un panel que
+dice qué se pierde y, si era el único guardado de su conjunto, que el conjunto deja de
+conservarse (RNF-USA-03).
 
 **Borrarlo todo son tres acciones** desde la pantalla principal y no se pide ninguna explicación
 (RF-SES-08): «Mi cuenta», «Eliminar mi cuenta y todos mis datos» y confirmar. Se borran la
@@ -376,8 +387,9 @@ Lo que se ve desde la pantalla:
   conserva, cuánto tiempo —con el plazo que aplica de verdad la instalación— y con qué finalidad.
 - **Descargar mis datos** en `/cuenta/datos` (RNF-PRI-04): un JSON con todo lo que el sistema
   guarda de quien lo pide, con cuenta o sin ella: el correo y la fecha de alta, cada conjunto con
-  sus filas tal como se escribieron y cada análisis guardado con sus resultados. La ruta no admite
-  decir de quién: son los datos de quien pide.
+  sus filas tal como se escribieron y cada análisis, guardado con nombre o no, con sus resultados
+  y su caducidad. Es todo lo que se conserva en ese momento (decisión 16 del E-28). La ruta no
+  admite decir de quién: son los datos de quien pide.
 
 Y lo que no se ve:
 
@@ -450,7 +462,8 @@ visten con los esquemas del contrato. Ninguna aritmética estadística ocurre fu
   una tabla de medidas por variable (RF-CAL-02). Cada medida da un resultado: calculada, no
   calculable con su motivo, no admitida por la escala o fallida; una que falla no impide
   devolver las demás (RNF-FIA-03). El análisis queda registrado con sus convenios y la versión
-  del motor, y caduca con su conjunto.
+  del motor, y caduca con su conjunto; sobre el conjunto de un análisis guardado, que no caduca,
+  a las 24 horas de calcularse, salvo que también se guarde (decisión 16 del E-28).
 - **Mismos datos, misma respuesta** (RF-API-04). El identificador del análisis es la huella de
   la petición completa, de la última modificación del conjunto, de la versión del motor y del
   propietario: repetir la petición devuelve la misma respuesta y no crea nada. Una prueba la
@@ -524,8 +537,9 @@ colecciones son las de la Tabla 22 de la ERS.
 | `usuarios` | Correo institucional, verificación, rol y fecha de alta. Por ahora solo el administrador de contenidos (E-24); las cuentas de usuario llegan con el E-25 | `correo`, único |
 | `auditoria` | Quién cambió qué contenido administrativo y cuándo | `cuando` |
 
-- **Caducidad.** Un conjunto anónimo caduca a las 24 horas de su última modificación
-  (`CE_HORAS_CADUCIDAD_SESION`). El índice TTL de `conjuntos_datos`, con
+- **Caducidad.** Un conjunto caduca a las 24 horas de su última modificación
+  (`CE_HORAS_CADUCIDAD_SESION`), con cuenta o sin ella, salvo el que respalda un análisis guardado
+  con nombre (decisión 16 del E-28). El índice TTL de `conjuntos_datos`, con
   `expireAfterSeconds: 0`, borra los metadatos y los bloques cuando pasa su `expiraEn`, y el de
   `analisis` hace lo mismo con los análisis. El monitor de MongoDB pasa cada 60 segundos; hasta
   entonces, lo caducado ya no se devuelve.

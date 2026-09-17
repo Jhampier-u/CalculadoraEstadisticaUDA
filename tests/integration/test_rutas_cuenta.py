@@ -22,8 +22,10 @@ Escritas antes que la implementación.
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -271,50 +273,172 @@ def test_criterio_de_cierre_un_analisis_guardado_se_recupera_con_los_mismos_valo
     assert guardado.status_code == 200, guardado.text
     assert _t("cuenta_guardado", nombre="Mi primer análisis") in guardado.text
 
-    # En otra sesión del mismo usuario: la lista lo trae y se abre con lo mismo.
-    listado = analizar(pantalla.cliente.get("/cuenta").text)
-    (abrir,) = listado.buscar(
-        lambda n: n.etiqueta == "button" and n.get("hx-post") == "/fragmentos/cuenta/abrir"
-    )
-    assert "Mi primer análisis" in listado.texto()
-    recuperado = pantalla.cliente.post(
-        "/fragmentos/cuenta/abrir", data={"analisis": str(abrir.get("value"))}, headers=HX
-    )
-    assert recuperado.status_code == 200, recuperado.text
-    devuelto = analizar(recuperado.text)
+    # En otra sesión del mismo usuario: la lista lo trae y se abre con lo mismo. Desde el E-28,
+    # «Abrir» lleva a la pantalla de trabajo, que lo carga en su lienzo.
+    assert "Mi primer análisis" in _guardados(pantalla)
+    _, carga, devuelto = _abrir_desde_mi_cuenta(pantalla, "Mi primer análisis")
+    assert carga.get("hx-post") == "/fragmentos/cuenta/abrir"
     for valor in ("74.125", "175.418"):
         assert valor in devuelto.texto(), valor
     assert "74.125" in mostrado
 
 
-def test_lo_de_una_sesion_caduca_y_lo_de_una_cuenta_no(
-    pantalla: Pantalla, buzon: Correo, mongo_uri: str, nombre_base: str
-) -> None:
-    """RF-SES-02 frente a RF-SES-05: las 24 horas son de la sesión anónima."""
-    pantalla.cargar_ejemplo("anexo_b1")
+# ─────────── lo que se conserva de una cuenta (decisión 16 del E-28, PR-5) ───────────
+#
+# Hasta el E-28, lo de una cuenta no caducaba nunca, guardado o no, y al entrar el trabajo anónimo
+# dejaba de caducar: lo fijaba la prueba «lo de una sesión caduca y lo de una cuenta no». La
+# decisión 16 lo cambia: una cuenta conserva lo que se guarda, y lo demás caduca como sin ella.
+
+UN_DIA = timedelta(hours=24)
+
+
+@contextmanager
+def _base_de_datos(mongo_uri: str, nombre_base: str) -> Iterator[Any]:
     cliente: MongoClient[dict[str, Any]] = MongoClient(mongo_uri)
     try:
-        base = cliente[nombre_base]
-        anonimo = base[DATASETS].find_one({"tipo": "conjunto"})
-        assert anonimo is not None and anonimo["expiraEn"] is not None
-
-        _entrar(pantalla, buzon)  # al entrar, lo que había deja de caducar
-        de_la_cuenta = base[DATASETS].find_one({"tipo": "conjunto"})
-        assert de_la_cuenta is not None and de_la_cuenta["expiraEn"] is None
-        bloques = list(base[DATASETS].find({"tipo": "bloque"}))
-        assert bloques and all(b["expiraEn"] is None for b in bloques)
-
-        pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
-        pantalla.cliente.post(
-            "/fragmentos/cuenta/guardar",
-            data={"receta": pantalla.recetas()[0], "nombre": "Conservado"},
-            headers=HX,
-        )
-        guardado = base[ANALYSES].find_one({"tipo": "analisis"})
-        assert guardado is not None
-        assert (guardado["nombre"], guardado["expiraEn"]) == ("Conservado", None)
+        yield cliente[nombre_base]
     finally:
         cliente.close()
+
+
+def _guardar(pantalla: Pantalla, nombre: str) -> None:
+    """Guarda con un nombre la tarjeta más reciente del lienzo (CU-11)."""
+    respuesta = pantalla.cliente.post(
+        "/fragmentos/cuenta/guardar",
+        data={"receta": pantalla.recetas()[0], "nombre": nombre},
+        headers=HX,
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    assert _t("cuenta_guardado", nombre=nombre) in respuesta.text
+
+
+def _identificador(elemento: Nodo) -> str:
+    """El identificador del análisis que llevan los controles de un elemento de la lista."""
+    (identificador,) = {
+        str(encontrado)
+        for nodo in [elemento, *elemento.elementos()]
+        for valor in nodo.atributos.values()
+        for encontrado in re.findall(r"[0-9a-f]{24}", str(valor or ""))
+    }
+    return identificador
+
+
+def _guardados(pantalla: Pantalla) -> dict[str, str]:
+    """Los análisis que lista «Mi cuenta»: su nombre y su identificador."""
+    pagina = analizar(pantalla.cliente.get("/cuenta").text)
+    elementos = pagina.buscar(lambda n: "cuenta__guardado" in str(n.get("class") or "").split())
+    return {
+        elemento.buscar(lambda n: "cuenta__nombre" in str(n.get("class") or ""))[0].texto(): (
+            _identificador(elemento)
+        )
+        for elemento in elementos
+    }
+
+
+def _caducidades(base: Any, conjunto: Any) -> set[Any]:
+    """La caducidad de los metadatos y de los bloques de un conjunto."""
+    return {
+        documento["expiraEn"]
+        for documento in base[DATASETS].find({"$or": [{"_id": conjunto}, {"conjuntoId": conjunto}]})
+    }
+
+
+def test_al_entrar_el_trabajo_anonimo_pasa_a_la_cuenta_con_su_caducidad(
+    pantalla: Pantalla, buzon: Correo, mongo_uri: str, nombre_base: str
+) -> None:
+    """Decisión 16: entrar no lo vuelve permanente. Guardarlo, sí."""
+    pantalla.cargar_ejemplo("anexo_b1")
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
+    with _base_de_datos(mongo_uri, nombre_base) as base:
+        antes = {d["_id"]: d["expiraEn"] for c in (DATASETS, ANALYSES) for d in base[c].find()}
+        assert antes and None not in antes.values()
+
+        _entrar(pantalla, buzon)
+
+        despues = {d["_id"]: d for c in (DATASETS, ANALYSES) for d in base[c].find()}
+        assert {clave: d["expiraEn"] for clave, d in despues.items()} == antes
+        assert all(d["propietario"].startswith("usuario:") for d in despues.values())
+
+
+def test_en_una_cuenta_caduca_lo_que_no_se_guarda(
+    pantalla: Pantalla, buzon: Correo, mongo_uri: str, nombre_base: str
+) -> None:
+    """Decisión 16: la rejilla y los análisis sin guardar de una cuenta caducan como sin ella, a
+    las 24 horas de su última modificación."""
+    _entrar(pantalla, buzon)
+    pantalla.cargar_ejemplo("anexo_b1")
+    pantalla.editar_celda(1, 1, "63")
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
+    with _base_de_datos(mongo_uri, nombre_base) as base:
+        (conjunto,) = base[DATASETS].find({"tipo": "conjunto"})
+        assert conjunto["propietario"].startswith("usuario:")
+        assert UN_DIA - timedelta(seconds=5) <= conjunto["expiraEn"] - conjunto["modificadoEn"]
+        assert conjunto["expiraEn"] - conjunto["modificadoEn"] <= UN_DIA
+        assert _caducidades(base, conjunto["_id"]) == {conjunto["expiraEn"]}
+        (analisis,) = base[ANALYSES].find({"tipo": "analisis"})
+        assert analisis["nombre"] is None
+        assert analisis["expiraEn"] == conjunto["expiraEn"]
+
+
+def test_guardar_un_analisis_lo_conserva_con_su_conjunto_y_lo_demas_sigue_caducando(
+    pantalla: Pantalla, buzon: Correo, mongo_uri: str, nombre_base: str
+) -> None:
+    """Decisión 16 y CU-11: lo guardado se conserva hasta que su dueño lo borre, aunque siga
+    editando la rejilla; otro análisis del mismo conjunto, sin guardar, caduca."""
+    _entrar(pantalla, buzon)
+    pantalla.cargar_ejemplo("anexo_b1")
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
+    _guardar(pantalla, "Conservado")
+    with _base_de_datos(mongo_uri, nombre_base) as base:
+        guardado = base[ANALYSES].find_one({"tipo": "analisis", "nombre": "Conservado"})
+        assert guardado is not None and guardado["expiraEn"] is None
+        bloques = list(base[ANALYSES].find({"tipo": "bloque", "analisisId": guardado["_id"]}))
+        assert bloques and all(b["expiraEn"] is None for b in bloques)
+        assert _caducidades(base, guardado["conjuntoId"]) == {None}
+
+        pantalla.calcular("descriptivos", ["Puntaje"], ["mediana"])
+        (otro,) = base[ANALYSES].find({"tipo": "analisis", "nombre": None})
+        assert otro["expiraEn"] is not None
+        assert UN_DIA - timedelta(seconds=5) <= otro["expiraEn"] - otro["creadoEn"] <= UN_DIA
+
+        pantalla.editar_celda(1, 1, "63")
+        assert _caducidades(base, guardado["conjuntoId"]) == {None}
+
+
+def test_borrar_el_ultimo_analisis_guardado_de_un_conjunto_le_devuelve_la_caducidad(
+    pantalla: Pantalla, buzon: Correo, mongo_uri: str, nombre_base: str
+) -> None:
+    """Decisión 16: el conjunto vuelve a caducar a las 24 horas, pero no mientras respalde otro."""
+    _entrar(pantalla, buzon)
+    pantalla.cargar_ejemplo("anexo_b1")
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
+    _guardar(pantalla, "Primero")
+    pantalla.calcular("descriptivos", ["Puntaje"], ["mediana"])
+    _guardar(pantalla, "Segundo")
+    guardados = _guardados(pantalla)
+    assert set(guardados) == {"Primero", "Segundo"}
+
+    with _base_de_datos(mongo_uri, nombre_base) as base:
+        (conjunto,) = base[DATASETS].find({"tipo": "conjunto"})
+        for nombre, sigue_guardado in (("Primero", True), ("Segundo", False)):
+            antes = reloj_real()
+            respuesta = pantalla.cliente.post(
+                "/fragmentos/cuenta/eliminar-analisis",
+                data={"analisis": guardados[nombre], "confirmado": "true"},
+                headers=HX,
+            )
+            assert respuesta.status_code == 200, respuesta.text
+            (caducidad,) = _caducidades(base, conjunto["_id"])
+            if sigue_guardado:
+                assert caducidad is None, nombre
+            else:
+                assert caducidad is not None
+                limite = reloj_real().replace(tzinfo=None) + UN_DIA
+                assert (
+                    antes.replace(tzinfo=None) + UN_DIA - timedelta(seconds=1)
+                    <= caducidad
+                    <= limite
+                )
 
 
 def test_lo_de_una_cuenta_no_lo_ve_otra(pantalla: Pantalla, buzon: Correo) -> None:
@@ -339,21 +463,121 @@ def test_lo_de_una_cuenta_no_lo_ve_otra(pantalla: Pantalla, buzon: Correo) -> No
     assert _t("cuenta_analisis_no_encontrado") in ajeno.text
 
 
-def test_un_analisis_guardado_se_elimina(pantalla: Pantalla, buzon: Correo) -> None:
+# Hasta el E-28, «Eliminar» borraba el análisis guardado al instante, y lo fijaba la prueba «un
+# análisis guardado se elimina». RNF-USA-03 exige confirmación explícita, como en la rejilla.
+
+
+def _campos_de(nodo: Nodo) -> dict[str, str]:
+    """Lo que envía un formulario: sus campos con nombre."""
+    return {
+        str(n.get("name")): str(n.get("value") or "")
+        for n in nodo.buscar(lambda n: n.etiqueta == "input" and n.get("name") is not None)
+    }
+
+
+def _pedir_eliminar(pantalla: Pantalla, nombre: str) -> Nodo:
+    """Pulsa «Eliminar» en el análisis guardado de «Mi cuenta» que tiene ese nombre."""
+    pagina = analizar(pantalla.cliente.get("/cuenta").text)
+    (elemento,) = [
+        e
+        for e in pagina.buscar(lambda n: "cuenta__guardado" in str(n.get("class") or "").split())
+        if nombre in e.texto()
+    ]
+    (boton,) = elemento.buscar(
+        lambda n: (
+            n.etiqueta == "button" and n.get("hx-post") == "/fragmentos/cuenta/eliminar-analisis"
+        )
+    )
+    assert boton.get("hx-target") == "#cuenta-guardados"
+    assert por_id(pagina, "cuenta-guardados")
+    respuesta = pantalla.cliente.post(
+        str(boton.get("hx-post")), data=json.loads(str(boton.get("hx-vals"))), headers=HX
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    return analizar(respuesta.text)
+
+
+def test_eliminar_un_analisis_guardado_pide_confirmacion_y_sin_ella_no_lo_borra(
+    pantalla: Pantalla, buzon: Correo
+) -> None:
+    """RNF-USA-03: «Toda acción destructiva (…, borrar análisis) deberá poder deshacerse o
+    requerir confirmación explícita.» El panel dice qué se pierde, como el de la rejilla."""
     _entrar(pantalla, buzon)
     pantalla.cargar_ejemplo("anexo_b1")
     pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
-    pantalla.cliente.post(
-        "/fragmentos/cuenta/guardar",
-        data={"receta": pantalla.recetas()[0], "nombre": "Para borrar"},
-        headers=HX,
+    _guardar(pantalla, "Para borrar")
+
+    respuesta = _pedir_eliminar(pantalla, "Para borrar")
+
+    (panel,) = respuesta.buscar(
+        lambda n: n.etiqueta == "section" and "panel" in str(n.get("class"))
     )
-    identificador = re.findall(r'value="([0-9a-f]{24})"', pantalla.cliente.get("/cuenta").text)[0]
+    texto = panel.texto()
+    assert _t("cuenta_eliminar_analisis_titulo") in texto
+    assert "Para borrar" in texto and "Puntaje" in texto
+    # Es el único guardado de su conjunto: el panel avisa de que el conjunto deja de conservarse.
+    assert _t("cuenta_eliminar_analisis_conjunto", horas=24) in texto
+    (formulario,) = panel.buscar(lambda n: n.etiqueta == "form")
+    assert formulario.get("hx-post") == "/fragmentos/cuenta/eliminar-analisis"
+    assert _campos_de(formulario) == {
+        "analisis": _guardados(pantalla)["Para borrar"],
+        "confirmado": "true",
+    }
+    # Pedirlo no ha borrado nada.
+    assert "Para borrar" in _guardados(pantalla)
+
+    # Cancelar vuelve a la lista tal como estaba.
+    (cancelar,) = panel.buscar(lambda n: n.etiqueta == "button" and n.get("hx-get") is not None)
+    lista = pantalla.cliente.get(str(cancelar.get("hx-get")), headers=HX)
+    assert lista.status_code == 200, lista.text
+    devuelta = analizar(lista.text)
+    assert devuelta.buscar(lambda n: n.etiqueta == "section") == []
+    assert por_id(devuelta, "cuenta-guardados") and "Para borrar" in devuelta.texto()
+    assert "Para borrar" in _guardados(pantalla)
+
+
+def test_al_confirmar_se_elimina_el_analisis_guardado(pantalla: Pantalla, buzon: Correo) -> None:
+    """RNF-USA-03: con la confirmación explícita, sí."""
+    _entrar(pantalla, buzon)
+    pantalla.cargar_ejemplo("anexo_b1")
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
+    _guardar(pantalla, "Para borrar")
+    pantalla.calcular("descriptivos", ["Puntaje"], ["mediana"])
+    _guardar(pantalla, "Se queda")
+
+    lista = _pedir_eliminar(pantalla, "Para borrar")
+    (panel,) = lista.buscar(lambda n: n.etiqueta == "section" and "panel" in str(n.get("class")))
+    assert "Para borrar" in panel.texto() and "Se queda" not in panel.texto()
+    # Queda otro guardado del mismo conjunto: el conjunto se sigue conservando y no se avisa.
+    assert _t("cuenta_eliminar_analisis_conjunto", horas=24) not in panel.texto()
+    (formulario,) = panel.buscar(lambda n: n.etiqueta == "form")
     respuesta = pantalla.cliente.post(
-        "/fragmentos/cuenta/eliminar-analisis", data={"analisis": identificador}, headers=HX
+        str(formulario.get("hx-post")), data=_campos_de(formulario), headers=HX
     )
+
     assert respuesta.status_code == 200, respuesta.text
-    assert "Para borrar" not in pantalla.cliente.get("/cuenta").text
+    assert _t("cuenta_analisis_eliminado") in respuesta.text
+    assert set(_guardados(pantalla)) == {"Se queda"}
+
+
+def test_confirmar_la_eliminacion_de_un_analisis_ajeno_no_borra_nada(
+    pantalla: Pantalla, buzon: Correo
+) -> None:
+    _entrar(pantalla, buzon)
+    pantalla.cargar_ejemplo("anexo_b1")
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
+    _guardar(pantalla, "Mío")
+    identificador = _guardados(pantalla)["Mío"]
+
+    pantalla.cliente.cookies.delete(ACCOUNT_COOKIE)
+    pantalla.cliente.cookies.delete(SESSION_COOKIE)
+    _entrar(pantalla, buzon, "otra@uazuay.edu.ec")
+    for datos in ({"analisis": identificador}, {"analisis": identificador, "confirmado": "true"}):
+        ajeno = pantalla.cliente.post(
+            "/fragmentos/cuenta/eliminar-analisis", data=datos, headers=HX
+        )
+        assert ajeno.status_code == 404
+        assert _t("cuenta_analisis_no_encontrado") in ajeno.text
 
 
 # ─────────────────────────── borrar la cuenta (RF-SES-08) ───────────────────────────
@@ -421,20 +645,141 @@ def test_un_analisis_de_otra_version_del_motor_se_avisa_y_se_puede_recalcular(
 
     pagina = analizar(pantalla.cliente.get("/cuenta").text)
     assert _t("cuenta_otro_motor", guardado="0.0.9", vigente=ENGINE_VERSION) in pagina.texto()
-    (recalcular,) = pagina.buscar(
-        lambda n: n.etiqueta == "button" and n.get("hx-post") == "/fragmentos/cuenta/recalcular"
-    )
-    identificador = re.findall(r'value="([0-9a-f]{24})"', pantalla.cliente.get("/cuenta").text)[0]
-    respuesta = pantalla.cliente.post(
-        str(recalcular.get("hx-post")), data={"analisis": identificador}, headers=HX
-    )
-    assert respuesta.status_code == 200, respuesta.text
-    devuelto = analizar(respuesta.text)
+    # Desde el E-28, «Recalcular» lleva a la pantalla de trabajo, que enseña los dos en su lienzo.
+    _, carga, devuelto = _abrir_desde_mi_cuenta(pantalla, "De otra versión", recalcular=True)
+    assert carga.get("hx-post") == "/fragmentos/cuenta/recalcular"
     tarjetas = devuelto.buscar(
         lambda n: n.etiqueta == "article" and "tarjeta" in str(n.get("class") or "")
     )
     assert len(tarjetas) == 2
     assert _t("cuenta_recalculado_igual") in devuelto.texto()
+
+
+# ─────────── «Abrir» y «Recalcular» desde «Mi cuenta» (RF-SES-05, RF-SES-07, E-28) ───────────
+#
+# Apuntaban a #tarjetas, que «Mi cuenta» no tiene, así que no hacían nada. El lienzo vive en la
+# pantalla de trabajo: desde la cuenta se abre la pantalla, con el conjunto del análisis en la
+# rejilla, y su lienzo lo carga con las mismas rutas que lo recuperan y lo recalculan.
+
+
+def _destinos_que_faltan(pagina: Nodo) -> list[str]:
+    """Los ``hx-target`` de una página que apuntan a un elemento que la página no tiene."""
+    identificadores = {n.get("id") for n in pagina.elementos() if n.get("id")}
+    return [
+        destino
+        for n in pagina.elementos()
+        if (destino := str(n.get("hx-target") or "")).startswith("#")
+        and destino[1:] not in identificadores
+    ]
+
+
+def _abrir_desde_mi_cuenta(
+    pantalla: Pantalla, nombre: str, *, recalcular: bool = False
+) -> tuple[Nodo, Nodo, Nodo]:
+    """Pulsa «Abrir» o «Recalcular» en «Mi cuenta» y sigue hasta la pantalla de trabajo.
+
+    Devuelve la pantalla, lo que carga su lienzo al pintarse y lo que responde esa carga.
+    """
+    pagina = analizar(pantalla.cliente.get("/cuenta").text)
+    assert _destinos_que_faltan(pagina) == []
+    (elemento,) = [
+        e
+        for e in pagina.buscar(lambda n: "cuenta__guardado" in str(n.get("class") or "").split())
+        if nombre in e.texto()
+    ]
+    (formulario,) = elemento.buscar(
+        lambda n: n.etiqueta == "form" and n.get("action") == "/cuenta/abrir"
+    )
+    assert formulario.get("method") == "post"
+    datos = _campos_de(formulario)
+    if recalcular:
+        (boton,) = formulario.buscar(
+            lambda n: n.etiqueta == "button" and n.get("name") == "recalcular"
+        )
+        datos["recalcular"] = str(boton.get("value"))
+    respuesta = pantalla.cliente.post("/cuenta/abrir", data=datos, follow_redirects=False)
+    assert respuesta.status_code == 303, respuesta.text
+
+    pantalla_de_trabajo = analizar(pantalla.cliente.get(respuesta.headers["location"]).text)
+    (carga,) = pantalla_de_trabajo.buscar(
+        lambda n: (
+            n.get("hx-trigger") == "load"
+            and str(n.get("hx-post") or "").startswith("/fragmentos/cuenta/")
+        )
+    )
+    assert (carga.get("hx-target"), carga.get("hx-swap")) == ("#tarjetas", "afterbegin")
+    assert por_id(pantalla_de_trabajo, "tarjetas")
+    lienzo = pantalla.cliente.post(
+        str(carga.get("hx-post")), data=json.loads(str(carga.get("hx-vals"))), headers=HX
+    )
+    assert lienzo.status_code == 200, lienzo.text
+    return pantalla_de_trabajo, carga, analizar(lienzo.text)
+
+
+def test_abrir_desde_mi_cuenta_lleva_el_analisis_y_su_conjunto_a_la_pantalla(
+    pantalla: Pantalla, buzon: Correo
+) -> None:
+    """RF-SES-05 y CU-11, pasos 3 y 4: «restaura el conjunto de datos, los convenios y los
+    resultados tal como se guardaron», aunque después se haya trabajado con otro conjunto."""
+    _entrar(pantalla, buzon)
+    pantalla.cargar_ejemplo("anexo_b1")
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media", "varianza"])
+    _guardar(pantalla, "Para abrir")
+    conjunto = por_id(pantalla.recargar(), "rejilla-estado").get("data-conjunto")
+    assert conjunto
+
+    otro = pantalla.cliente.post(
+        "/api/v1/datasets",
+        json={"nombre": "Otro", "columnas": [{"nombre": "Nota"}], "filas": [[1], [2], [3]]},
+    )
+    assert otro.status_code == 201, otro.text
+    assert por_id(pantalla.recargar(), "rejilla-estado").get("data-conjunto") != conjunto
+
+    pantalla_de_trabajo, carga, lienzo = _abrir_desde_mi_cuenta(pantalla, "Para abrir")
+
+    assert por_id(pantalla_de_trabajo, "rejilla-estado").get("data-conjunto") == conjunto
+    assert carga.get("hx-post") == "/fragmentos/cuenta/abrir"
+    (tarjeta,) = lienzo.buscar(
+        lambda n: n.etiqueta == "article" and "tarjeta" in str(n.get("class") or "")
+    )
+    for valor in ("74.125", "175.418"):
+        assert valor in tarjeta.texto(), valor
+    assert _t("cuenta_recuperado", nombre="Para abrir") in lienzo.texto()
+
+
+def test_abrir_desde_mi_cuenta_un_analisis_que_no_existe_o_sin_cuenta_lo_dice(
+    pantalla: Pantalla, buzon: Correo
+) -> None:
+    sin_cuenta = pantalla.cliente.post(
+        "/cuenta/abrir", data={"analisis": "6650a1b2c3d4e5f6a7b8ca01"}, follow_redirects=False
+    )
+    assert sin_cuenta.status_code == 403
+    assert _t("cuenta_sin_sesion") in sin_cuenta.text
+
+    _entrar(pantalla, buzon)
+    for analisis in ("6650a1b2c3d4e5f6a7b8ca01", "no-es-un-identificador"):
+        inexistente = pantalla.cliente.post(
+            "/cuenta/abrir", data={"analisis": analisis}, follow_redirects=False
+        )
+        assert inexistente.status_code == 404, analisis
+        assert _t("cuenta_analisis_no_encontrado") in inexistente.text
+
+
+def test_la_pantalla_solo_carga_un_analisis_guardado_para_una_cuenta(pantalla: Pantalla) -> None:
+    """Sin cuenta no hay nada guardado que cargar: la dirección no pinta ninguna carga."""
+    for parametros in (
+        {"analisis": "6650a1b2c3d4e5f6a7b8ca01"},
+        {"analisis": "6650a1b2c3d4e5f6a7b8ca01", "recalcular": "true"},
+    ):
+        respuesta = pantalla.cliente.get("/", params=parametros)
+        assert respuesta.status_code == 200
+        cargas = analizar(respuesta.text).buscar(
+            lambda n: (
+                n.get("hx-trigger") == "load"
+                and str(n.get("hx-post") or "").startswith("/fragmentos/cuenta/")
+            )
+        )
+        assert cargas == []
 
 
 def test_un_analisis_sin_su_conjunto_se_conserva_pero_no_se_recalcula(
@@ -564,6 +909,53 @@ def test_sin_nada_guardado_la_descarga_sigue_siendo_valida(pantalla: Pantalla) -
     assert datos["cuenta"] is None
     assert datos["conjuntos"] == []
     assert datos["analisis"] == []
+
+
+def test_la_descarga_trae_tambien_lo_que_no_se_ha_guardado(
+    pantalla: Pantalla, buzon: Correo
+) -> None:
+    """RNF-PRI-04 y decisión 16 (E-28): todo lo que se conserva en ese momento, guardado o no.
+
+    Cada «Calcular» registra un análisis que se conserva hasta que caduca: la descarga solo traía
+    los guardados con nombre.
+    """
+    _entrar(pantalla, buzon)
+    pantalla.cargar_ejemplo("anexo_b1")
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
+    _guardar(pantalla, "Guardado")
+    pantalla.calcular("descriptivos", ["Puntaje"], ["mediana"])
+
+    datos = pantalla.cliente.get("/cuenta/datos").json()
+    (conjunto,) = datos["conjuntos"]
+    assert len(conjunto["filas"]) == 24
+    analisis = {a["nombre"]: a for a in datos["analisis"]}
+    assert set(analisis) == {"Guardado", None}
+    assert analisis["Guardado"]["expiraEn"] is None
+    assert "74.125" in str(analisis["Guardado"]["resultados"])
+    assert analisis[None]["expiraEn"] is not None
+    assert analisis[None]["medidas"] == ["mediana"]
+    assert "73.5" in str(analisis[None]["resultados"])
+
+
+def test_una_sesion_anonima_con_datos_se_lleva_sus_conjuntos_y_sus_analisis(
+    pantalla: Pantalla,
+) -> None:
+    """RNF-PRI-04: una sesión anónima es tan titular de sus datos como una cuenta."""
+    pantalla.cargar_ejemplo("anexo_b1")
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
+
+    descarga = pantalla.cliente.get("/cuenta/datos")
+    assert descarga.status_code == 200, descarga.text
+    assert "attachment" in descarga.headers["content-disposition"]
+    datos = descarga.json()
+    assert datos["cuenta"] is None
+    (conjunto,) = datos["conjuntos"]
+    assert conjunto["filas"][0] == [62, "Administración"] and len(conjunto["filas"]) == 24
+    assert conjunto["expiraEn"] is not None
+    (analisis,) = datos["analisis"]
+    assert (analisis["nombre"], analisis["variables"]) == (None, ["Puntaje"])
+    assert analisis["expiraEn"] is not None
+    assert "74.125" in str(analisis["resultados"])
 
 
 def test_la_descarga_no_deja_ver_lo_de_otro(pantalla: Pantalla, buzon: Correo) -> None:
