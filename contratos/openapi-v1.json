@@ -2626,7 +2626,9 @@
                               "valorPresentado": "74.125",
                               "nUsado": 24,
                               "nOmitido": 0,
-                              "advertencias": [],
+                              "advertencias": [
+                                "Hay 1 valor atípico según el criterio de Tukey con 1.5 × RIC. Esta medida es sensible a los valores extremos, así que ese valor influye en el resultado."
+                              ],
                               "explicacion": {
                                 "definicion": "Valor que resultaría si el total se repartiera por igual entre todas las observaciones. Es sensible a los valores extremos.",
                                 "formulaLatex": "\\bar{x} = \\frac{1}{n}\\sum_{i=1}^{n} x_i",
@@ -2700,7 +2702,9 @@
                               "valorPresentado": "175.418",
                               "nUsado": 24,
                               "nOmitido": 0,
-                              "advertencias": [],
+                              "advertencias": [
+                                "Hay 1 valor atípico según el criterio de Tukey con 1.5 × RIC. Esta medida es sensible a los valores extremos, así que ese valor influye en el resultado."
+                              ],
                               "explicacion": {
                                 "definicion": "Promedio de los cuadrados de las distancias de cada dato a la media. Mide la dispersión, pero en unidades al cuadrado, lo que dificulta interpretarla directamente.",
                                 "formulaLatex": "s^2 = \\frac{\\sum_{i=1}^{n}(x_i - \\bar{x})^2}{n - 1}",
@@ -2720,7 +2724,9 @@
                               "valorPresentado": "13.245",
                               "nUsado": 24,
                               "nOmitido": 0,
-                              "advertencias": [],
+                              "advertencias": [
+                                "Hay 1 valor atípico según el criterio de Tukey con 1.5 × RIC. Esta medida es sensible a los valores extremos, así que ese valor influye en el resultado."
+                              ],
                               "explicacion": {
                                 "definicion": "Raíz cuadrada de la varianza. Mide cuánto se apartan los datos de la media, en las mismas unidades que los datos.",
                                 "formulaLatex": "s = \\sqrt{s^2}",
@@ -2780,7 +2786,9 @@
                               "valorPresentado": "63.000",
                               "nUsado": 24,
                               "nOmitido": 0,
-                              "advertencias": [],
+                              "advertencias": [
+                                "Hay 1 valor atípico según el criterio de Tukey con 1.5 × RIC. Esta medida es sensible a los valores extremos, así que ese valor influye en el resultado."
+                              ],
                               "explicacion": {
                                 "definicion": "Distancia entre el valor mayor y el menor. Es la medida de dispersión más sencilla y también la más sensible a un único valor atípico.",
                                 "formulaLatex": "R = x_{\\max} - x_{\\min}",
@@ -2910,7 +2918,9 @@
                               "valorPresentado": "17.868",
                               "nUsado": 24,
                               "nOmitido": 0,
-                              "advertencias": [],
+                              "advertencias": [
+                                "Hay 1 valor atípico según el criterio de Tukey con 1.5 × RIC. Esta medida es sensible a los valores extremos, así que ese valor influye en el resultado."
+                              ],
                               "explicacion": {
                                 "definicion": "Desviación típica expresada como porcentaje de la media. Permite comparar la dispersión de variables con unidades distintas. Solo tiene sentido en escalas de razón, es decir, con un cero absoluto.",
                                 "formulaLatex": "CV = \\frac{s}{\\bar{x}} \\times 100",
@@ -2930,7 +2940,9 @@
                               "valorPresentado": "2.704",
                               "nUsado": 24,
                               "nOmitido": 0,
-                              "advertencias": [],
+                              "advertencias": [
+                                "Hay 1 valor atípico según el criterio de Tukey con 1.5 × RIC. Esta medida es sensible a los valores extremos, así que ese valor influye en el resultado."
+                              ],
                               "explicacion": {
                                 "definicion": "Cuánto cabe esperar que varíe la media de una muestra a otra del mismo tamaño. Cuanto mayor es la muestra, menor es este error.",
                                 "formulaLatex": "SE = \\frac{s}{\\sqrt{n}}",
@@ -2950,7 +2962,9 @@
                               "valorPresentado": "-1.099",
                               "nUsado": 24,
                               "nOmitido": 0,
-                              "advertencias": [],
+                              "advertencias": [
+                                "Hay 1 valor atípico según el criterio de Tukey con 1.5 × RIC. Esta medida es sensible a los valores extremos, así que ese valor influye en el resultado."
+                              ],
                               "explicacion": {
                                 "definicion": "Dice si los datos se reparten por igual a los dos lados de la media o se alargan hacia uno de ellos. Vale cero en una distribución simétrica, es negativo si la cola larga queda hacia los valores bajos y positivo si queda hacia los altos.",
                                 "formulaLatex": "g_1 = \\frac{m_3}{m_2^{3/2}},\\quad m_r = \\frac{1}{n}\\sum_{i=1}^{n}(x_i - \\bar{x})^r",
@@ -2970,7 +2984,9 @@
                               "valorPresentado": "2.389",
                               "nUsado": 24,
                               "nOmitido": 0,
-                              "advertencias": [],
+                              "advertencias": [
+                                "Hay 1 valor atípico según el criterio de Tukey con 1.5 × RIC. Esta medida es sensible a los valores extremos, así que ese valor influye en el resultado."
+                              ],
                               "explicacion": {
                                 "definicion": "Dice cuánto pesan los valores alejados de la media en comparación con una distribución normal. Se da como exceso sobre la normal: vale cero en ella, es positivo cuando hay más valores extremos y negativo cuando hay menos.",
                                 "formulaLatex": "g_2 = \\frac{m_4}{m_2^{2}} - 3,\\quad m_r = \\frac{1}{n}\\sum_{i=1}^{n}(x_i - \\bar{x})^r",
@@ -3963,7 +3979,9 @@
                               "valorPresentado": "74.125",
                               "nUsado": 24,
                               "nOmitido": 0,
-                              "advertencias": [],
+                              "advertencias": [
+                                "Hay 1 valor atípico según el criterio de Tukey con 1.5 × RIC. Esta medida es sensible a los valores extremos, así que ese valor influye en el resultado."
+                              ],
                               "explicacion": {
                                 "definicion": "Valor que resultaría si el total se repartiera por igual entre todas las observaciones. Es sensible a los valores extremos.",
                                 "formulaLatex": "\\bar{x} = \\frac{1}{n}\\sum_{i=1}^{n} x_i",
@@ -4037,7 +4055,9 @@
                               "valorPresentado": "175.418",
                               "nUsado": 24,
                               "nOmitido": 0,
-                              "advertencias": [],
+                              "advertencias": [
+                                "Hay 1 valor atípico según el criterio de Tukey con 1.5 × RIC. Esta medida es sensible a los valores extremos, así que ese valor influye en el resultado."
+                              ],
                               "explicacion": {
                                 "definicion": "Promedio de los cuadrados de las distancias de cada dato a la media. Mide la dispersión, pero en unidades al cuadrado, lo que dificulta interpretarla directamente.",
                                 "formulaLatex": "s^2 = \\frac{\\sum_{i=1}^{n}(x_i - \\bar{x})^2}{n - 1}",
@@ -4057,7 +4077,9 @@
                               "valorPresentado": "13.245",
                               "nUsado": 24,
                               "nOmitido": 0,
-                              "advertencias": [],
+                              "advertencias": [
+                                "Hay 1 valor atípico según el criterio de Tukey con 1.5 × RIC. Esta medida es sensible a los valores extremos, así que ese valor influye en el resultado."
+                              ],
                               "explicacion": {
                                 "definicion": "Raíz cuadrada de la varianza. Mide cuánto se apartan los datos de la media, en las mismas unidades que los datos.",
                                 "formulaLatex": "s = \\sqrt{s^2}",
@@ -4117,7 +4139,9 @@
                               "valorPresentado": "63.000",
                               "nUsado": 24,
                               "nOmitido": 0,
-                              "advertencias": [],
+                              "advertencias": [
+                                "Hay 1 valor atípico según el criterio de Tukey con 1.5 × RIC. Esta medida es sensible a los valores extremos, así que ese valor influye en el resultado."
+                              ],
                               "explicacion": {
                                 "definicion": "Distancia entre el valor mayor y el menor. Es la medida de dispersión más sencilla y también la más sensible a un único valor atípico.",
                                 "formulaLatex": "R = x_{\\max} - x_{\\min}",
@@ -4247,7 +4271,9 @@
                               "valorPresentado": "17.868",
                               "nUsado": 24,
                               "nOmitido": 0,
-                              "advertencias": [],
+                              "advertencias": [
+                                "Hay 1 valor atípico según el criterio de Tukey con 1.5 × RIC. Esta medida es sensible a los valores extremos, así que ese valor influye en el resultado."
+                              ],
                               "explicacion": {
                                 "definicion": "Desviación típica expresada como porcentaje de la media. Permite comparar la dispersión de variables con unidades distintas. Solo tiene sentido en escalas de razón, es decir, con un cero absoluto.",
                                 "formulaLatex": "CV = \\frac{s}{\\bar{x}} \\times 100",
@@ -4267,7 +4293,9 @@
                               "valorPresentado": "2.704",
                               "nUsado": 24,
                               "nOmitido": 0,
-                              "advertencias": [],
+                              "advertencias": [
+                                "Hay 1 valor atípico según el criterio de Tukey con 1.5 × RIC. Esta medida es sensible a los valores extremos, así que ese valor influye en el resultado."
+                              ],
                               "explicacion": {
                                 "definicion": "Cuánto cabe esperar que varíe la media de una muestra a otra del mismo tamaño. Cuanto mayor es la muestra, menor es este error.",
                                 "formulaLatex": "SE = \\frac{s}{\\sqrt{n}}",
@@ -4287,7 +4315,9 @@
                               "valorPresentado": "-1.099",
                               "nUsado": 24,
                               "nOmitido": 0,
-                              "advertencias": [],
+                              "advertencias": [
+                                "Hay 1 valor atípico según el criterio de Tukey con 1.5 × RIC. Esta medida es sensible a los valores extremos, así que ese valor influye en el resultado."
+                              ],
                               "explicacion": {
                                 "definicion": "Dice si los datos se reparten por igual a los dos lados de la media o se alargan hacia uno de ellos. Vale cero en una distribución simétrica, es negativo si la cola larga queda hacia los valores bajos y positivo si queda hacia los altos.",
                                 "formulaLatex": "g_1 = \\frac{m_3}{m_2^{3/2}},\\quad m_r = \\frac{1}{n}\\sum_{i=1}^{n}(x_i - \\bar{x})^r",
@@ -4307,7 +4337,9 @@
                               "valorPresentado": "2.389",
                               "nUsado": 24,
                               "nOmitido": 0,
-                              "advertencias": [],
+                              "advertencias": [
+                                "Hay 1 valor atípico según el criterio de Tukey con 1.5 × RIC. Esta medida es sensible a los valores extremos, así que ese valor influye en el resultado."
+                              ],
                               "explicacion": {
                                 "definicion": "Dice cuánto pesan los valores alejados de la media en comparación con una distribución normal. Se da como exceso sobre la normal: vale cero en ella, es positivo cuando hay más valores extremos y negativo cuando hay menos.",
                                 "formulaLatex": "g_2 = \\frac{m_4}{m_2^{2}} - 3,\\quad m_r = \\frac{1}{n}\\sum_{i=1}^{n}(x_i - \\bar{x})^r",

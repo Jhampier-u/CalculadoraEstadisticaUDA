@@ -98,12 +98,30 @@ def exportacion(pantalla: Pantalla) -> Exportacion:
     return Exportacion(pantalla)
 
 
+_ADVERTENCIA = "medidas__advertencia"
+
+
+def _es_advertencia(nodo: Nodo) -> bool:
+    return _ADVERTENCIA in str(nodo.get("class") or "").split()
+
+
+def _sin_advertencias(nodo: Nodo) -> str:
+    """El texto de una celda sin las advertencias que la tarjeta pinta junto a la cifra."""
+    partes = [
+        hijo if isinstance(hijo, str) else _sin_advertencias(hijo)
+        for hijo in nodo.hijos
+        if isinstance(hijo, str) or not _es_advertencia(hijo)
+    ]
+    return re.sub(r"\s+", " ", " ".join(partes)).strip()
+
+
 def _valores_en_pantalla(tarjetas: Sequence[Nodo]) -> list[str]:
     """Lo que las tarjetas muestran como dato: el nombre de cada fila y su valor.
 
     No son datos ni las cabeceras de columna, que llevan la abreviatura y, para los lectores de
     pantalla, su nombre largo en el mismo hueco, ni las celdas que solo contienen un control,
-    como el acceso a la explicación.
+    como el acceso a la explicación. Las advertencias de una medida (RF-CAL-10), que la tarjeta
+    pinta en la celda de su valor, se leen aparte: :func:`_advertencias_en_pantalla`.
     """
     valores: list[str] = []
     for tarjeta in tarjetas:
@@ -112,11 +130,16 @@ def _valores_en_pantalla(tarjetas: Sequence[Nodo]) -> list[str]:
                 lambda n: n.etiqueta == "td" or (n.etiqueta == "th" and n.get("scope") == "row")
             )
             valores += [
-                celda.texto()
+                _sin_advertencias(celda)
                 for celda in celdas
                 if not celda.buscar(lambda n: n.etiqueta == "button")
             ]
     return [valor for valor in valores if valor]
+
+
+def _advertencias_en_pantalla(tarjetas: Sequence[Nodo]) -> list[str]:
+    """Las advertencias de las medidas, cada una como la lee una persona."""
+    return [aviso.texto() for tarjeta in tarjetas for aviso in tarjeta.buscar(_es_advertencia)]
 
 
 # ─────────────────────────────── criterio de cierre ───────────────────────────────
@@ -131,11 +154,17 @@ def test_criterio_de_cierre_ninguna_cifra_difiere_de_la_mostrada_en_pantalla(
 
     mostrados = _valores_en_pantalla(pantalla.tarjetas)
     assert len(mostrados) > 40
+    # RF-CAL-10: el 32 del Anexo B.1 es atípico, y las medidas sensibles a los extremos lo dicen.
+    avisos = _advertencias_en_pantalla(pantalla.tarjetas)
+    assert avisos
 
     respuesta = exportacion.pedir("pdf")
     assert respuesta.status_code == 200, respuesta.text
     escrito = _llano(texto(respuesta.content))
     assert [valor for valor in mostrados if valor not in escrito] == []
+    # El PDF escribe cada advertencia en la celda de su valor, detrás de la cifra. La hoja de
+    # estadísticos del libro no las lleva: solo la cifra, con sus recuentos y su convenio.
+    assert [aviso for aviso in avisos if aviso not in escrito] == []
 
     respuesta = exportacion.pedir("xlsx")
     assert respuesta.status_code == 200, respuesta.text
@@ -373,6 +402,20 @@ def _seguidas(escritas: list[str], buscadas: Sequence[str]) -> bool:
     )
 
 
+def _cifra_tras_su_nombre(escritas: list[str], nombre: str, cifra: str) -> bool:
+    """Si el PDF dibuja la cifra de una medida justo detrás de su nombre, entera.
+
+    La cadena de la cifra es la cifra sola o, si la medida trae advertencias (RF-CAL-10), la cifra
+    seguida de un espacio y de la primera línea de la advertencia, que el PDF escribe en la misma
+    celda. La cifra sigue teniendo que estar entera: «74.1» no vale por «74.125 Hay…».
+    """
+    return any(
+        escritas[inicio] == nombre
+        and (escritas[inicio + 1] == cifra or escritas[inicio + 1].startswith(f"{cifra} "))
+        for inicio in range(len(escritas) - 1)
+    )
+
+
 @pytest.mark.parametrize("decimales", [1, 5])
 def test_con_1_y_con_5_decimales_cada_cifra_exportada_es_la_de_la_tarjeta(
     pantalla: Pantalla, exportacion: Exportacion, decimales: int
@@ -401,7 +444,9 @@ def test_con_1_y_con_5_decimales_cada_cifra_exportada_es_la_de_la_tarjeta(
     assert (measure_info("q3").label, f"{83.5:.{decimales}f}") in datos_de_la_caja
 
     escritas = [linea.strip() for linea in textos(exportacion.pedir("pdf").content)]
-    for par in (*medidas, *datos_de_la_caja):
+    for nombre, cifra in medidas:
+        assert _cifra_tras_su_nombre(escritas, nombre, cifra), (nombre, cifra)
+    for par in datos_de_la_caja:
         assert _seguidas(escritas, par), par
     for fila in tabla:
         assert _seguidas(escritas, fila), fila

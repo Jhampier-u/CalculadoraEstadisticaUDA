@@ -28,6 +28,7 @@ máxima observadas (Anexo A.5).
 
 from __future__ import annotations
 
+import bisect
 import math
 from typing import cast
 
@@ -59,11 +60,12 @@ from core.position import (
     minimum,
     ordinal_frequencies,
     ordinal_median,
+    quantile_value,
     quartile,
     sorted_values,
 )
 
-__all__ = ["box_plot", "not_computable_box", "ordinal_box_plot"]
+__all__ = ["box_plot", "not_computable_box", "ordinal_box_plot", "outlier_count"]
 
 DEFAULT_OPTIONS = CalcOptions()
 
@@ -102,6 +104,36 @@ def _split(
     inside = tuple(value for value in values if lower_fence <= value <= upper_fence)
     outliers = tuple(value for value in values if value < lower_fence or value > upper_fence)
     return inside, outliers
+
+
+def outlier_count(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> int:
+    """Cuántos valores de una variable señala como atípicos el criterio vigente. Anexo A.5.
+
+    Son exactamente los que dibuja :func:`box_plot`: los que quedan fuera de los vallados
+    Q1 − k·RIC y Q3 + k·RIC, con los cuartiles del método de cuantil del convenio. Con la detección
+    desactivada no hay ninguno, y tampoco en una variable ordinal, cuya caja no tiene vallados. Si
+    un vallado no cabe en doble precisión, el exacto queda más allá de cualquier dato y de ese lado
+    no hay atípicos. Lo usan las advertencias de las medidas sensibles a los valores extremos
+    (RF-CAL-10), así que no levanta excepciones: sin datos, cero.
+
+    Referencia: Tukey (1977), criterio de los vallados; Lind, Marchal y Wathen, cap. 4.
+    """
+    factor = options.outlier_factor
+    if factor is None or variable.scale is not Scale.METRIC:
+        return 0
+    values = sorted_values(variable)
+    if not values:
+        return 0
+
+    def count() -> int:
+        q1 = quantile_value(values, 0.25, options.quantile_type)
+        q3 = quantile_value(values, 0.75, options.quantile_type)
+        lower_fence, upper_fence = _fences(q1, q3, factor)
+        below = bisect.bisect_left(values, lower_fence)
+        above = len(values) - bisect.bisect_right(values, upper_fence)
+        return below + above
+
+    return variable.derived(f"outliers:{int(options.quantile_type)}:{factor!r}", count)
 
 
 def _outlier_warning(outliers: tuple[float, ...]) -> tuple[str, ...]:

@@ -241,6 +241,13 @@ def test_b2_medidas_descriptivas_de_puntaje_tabla_36(api: TestClient) -> None:
         assert resultado["tipo"] == "medida", (clave, resultado)
         assert _seis(resultado["valor"]) == _seis(esperado), (clave, resultado["valor"])
         assert resultado["explicacion"]["formulaLatex"] and resultado["explicacion"]["sustitucion"]
+    # RF-CAL-10: el 32 es atípico con 1.5 × RIC (Tabla 37), y la media lo advierte sin dejar de
+    # calcularse; la mediana, que no es sensible a los extremos, no.
+    assert any(
+        "1 valor atípico" in aviso and "1.5 × RIC" in aviso
+        for aviso in medidas["media"]["advertencias"]
+    )
+    assert medidas["mediana"]["advertencias"] == []
 
     poblacional = _analizar(
         api,

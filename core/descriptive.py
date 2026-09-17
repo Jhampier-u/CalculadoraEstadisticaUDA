@@ -70,6 +70,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 
+from core.boxplot import outlier_count
 from core.compatibility import require_measure_scale
 from core.explain import (
     ABOVE_RANGE,
@@ -299,6 +300,29 @@ def _basis_label(basis: VarianceBasis) -> str:
     return "muestral (n − 1)" if basis is VarianceBasis.SAMPLE else "poblacional (n)"
 
 
+def _outlier_warnings(variable: Variable, options: CalcOptions) -> tuple[str, ...]:
+    """Advertencia de RF-CAL-10 en una medida sensible a los valores extremos. No impide el cálculo.
+
+    La llevan la media, la varianza, la desviación típica, el rango, el coeficiente de variación,
+    el error típico, la asimetría y la curtosis, cuando el criterio de atípicos vigente detecta
+    alguno: los mismos que dibuja el diagrama de caja (:func:`core.boxplot.outlier_count`). Con la
+    detección desactivada no se advierte, y en escala ordinal no aplica.
+    """
+    count = outlier_count(variable, options)
+    if count == 0 or options.outlier_factor is None:
+        return ()
+    factor = format_number(options.outlier_factor)
+    if count == 1:
+        return (
+            f"Hay 1 valor atípico según el criterio de Tukey con {factor} × RIC. Esta medida es "
+            "sensible a los valores extremos, así que ese valor influye en el resultado.",
+        )
+    return (
+        f"Hay {count} valores atípicos según el criterio de Tukey con {factor} × RIC. Esta medida "
+        "es sensible a los valores extremos, así que esos valores influyen en el resultado.",
+    )
+
+
 # ─────────────────────────────── recuentos ───────────────────────────────
 
 
@@ -393,7 +417,6 @@ def mean(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
 
     Referencia: Lind, Marchal y Wathen, cap. 3.
     """
-    del options
     values = _metric_values("media", variable)
     formula = r"\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i"
     convention = "Sobre valores válidos, excluyendo los ausentes."
@@ -430,7 +453,7 @@ def mean(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
             abbreviated,
             n,
         ),
-        warnings=size_warnings(n),
+        warnings=size_warnings(n) + _outlier_warnings(variable, options),
     )
 
 
@@ -662,7 +685,7 @@ def variance(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resu
             f"{format_number(result)}"
         ),
         alternative=alternative,
-        warnings=size_warnings(n),
+        warnings=size_warnings(n) + _outlier_warnings(variable, options),
     )
 
 
@@ -740,7 +763,7 @@ def std_dev(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resul
             f"{divisor}) = {root} = {format_number(result)}"
         ),
         alternative=alternative,
-        warnings=size_warnings(n),
+        warnings=size_warnings(n) + _outlier_warnings(variable, options),
     )
 
 
@@ -752,7 +775,6 @@ def value_range(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> R
 
     Referencia: Lind, Marchal y Wathen, cap. 3.
     """
-    del options
     values = _metric_values("rango", variable)
     formula = r"R = x_{\max} - x_{\min}"
     convention = "Sobre valores válidos. Un único valor atípico lo determina por completo."
@@ -787,7 +809,7 @@ def value_range(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> R
         substitution=(
             f"R = {format_number(highest)} − {format_number(lowest)} = {format_number(result)}"
         ),
-        warnings=size_warnings(len(values)),
+        warnings=size_warnings(len(values)) + _outlier_warnings(variable, options),
     )
 
 
@@ -797,6 +819,12 @@ def cv(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
     Se calcula sobre la desviación típica de la base activa. No es calculable
     con media cero, y se advierte cuando supera el 100 %, porque en ese régimen
     la media deja de ser una referencia útil para relativizar la dispersión.
+
+    También se advierte cuando la media está próxima a cero (RF-CAL-10): cuando,
+    en valor absoluto, es menor que su propio error típico, |x̄| < s/√n, con la
+    desviación muestral como en el error típico (Anexo A.2). Entonces la media no
+    se distingue de cero con la precisión de los datos, y el coeficiente, que
+    divide entre ella, puede cambiar mucho con una pequeña variación de los datos.
 
     Referencia: Lind, Marchal y Wathen, cap. 3.
     """
@@ -871,7 +899,18 @@ def cv(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
             else f"Con la desviación en base {other_label} no cabría en doble precisión."
         )
 
-    warnings = size_warnings(n)
+    warnings = size_warnings(n) + _outlier_warnings(variable, options)
+    if n >= 2:
+        sample_deviation, _ = dispersion.std_dev(n - 1)
+        standard = None if sample_deviation is None else sample_deviation / math.sqrt(n)
+        if standard is not None and abs(mean_value) < standard:
+            warnings = (
+                *warnings,
+                f"La media, {format_number(mean_value)}, está próxima a cero: en valor absoluto "
+                f"es menor que su error típico, {format_number(standard)}, así que no se "
+                "distingue de cero con la precisión de los datos, y el coeficiente de variación, "
+                "que divide entre ella, puede cambiar mucho con una pequeña variación de los datos.",
+            )
     if abs(result) > 100:
         warnings = (
             *warnings,
@@ -905,7 +944,6 @@ def standard_error(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -
 
     Referencia: Lind, Marchal y Wathen, cap. 8.
     """
-    del options
     values = _metric_values("error_tipico", variable)
     formula = r"SE = \frac{s}{\sqrt{n}}"
     convention = "Base muestral (n − 1) siempre, sea cual sea el convenio activo. Lind, cap. 8."
@@ -952,7 +990,7 @@ def standard_error(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -
         formula=formula,
         convention=convention,
         substitution=f"SE = {format_number(deviation)} / √{n} = {format_number(result)}",
-        warnings=size_warnings(n),
+        warnings=size_warnings(n) + _outlier_warnings(variable, options),
     )
 
 
@@ -1090,7 +1128,6 @@ def skewness(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resu
     Referencia: Lind, Marchal y Wathen, cap. 4, para el sesgo de una distribución; Joanes y Gill
     (1998), para el estimador g₁; NIST/SEMATECH, e-Handbook of Statistical Methods, 1.3.5.11.
     """
-    del options
     formula = r"g_1 = \frac{m_3}{m_2^{3/2}},\quad m_r = \frac{1}{n}\sum_{i=1}^{n}(x_i - \bar{x})^r"
     outcome = _shape_or_reason("asimetria", variable, formula, _SHAPE_CONVENTION)
     if isinstance(outcome, Result):
@@ -1125,7 +1162,7 @@ def skewness(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resu
             f"g₁ = m₃ / m₂^(3/2) = {m3} / {_base(m2)}^(3/2) = {format_number(result)}"
         ),
         alternative=alternative,
-        warnings=size_warnings(n),
+        warnings=size_warnings(n) + _outlier_warnings(variable, options),
     )
 
 
@@ -1139,7 +1176,6 @@ def kurtosis(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resu
     Referencia: Joanes y Gill (1998), para el estimador g₂; NIST/SEMATECH, e-Handbook of
     Statistical Methods, 1.3.5.11.
     """
-    del options
     formula = (
         r"g_2 = \frac{m_4}{m_2^{2}} - 3,\quad m_r = \frac{1}{n}\sum_{i=1}^{n}(x_i - \bar{x})^r"
     )
@@ -1177,7 +1213,7 @@ def kurtosis(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resu
             f"g₂ = m₄ / m₂² − 3 = {m4} / {_base(m2)}² − 3 = {format_number(result)}"
         ),
         alternative=alternative,
-        warnings=size_warnings(n),
+        warnings=size_warnings(n) + _outlier_warnings(variable, options),
     )
 
 
