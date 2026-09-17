@@ -1,16 +1,24 @@
 # Revisión de conformidad con la ERS (E-28)
 
-Calculadora Estadística UDA · 16 de septiembre de 2026, puesta al día el mismo día tras la fase de corrección y el 17 tras el despliegue sin caché del E-30 · ERS v1.3, apartado 4 completo
+Calculadora Estadística UDA · 16 de septiembre de 2026, puesta al día el mismo día tras la fase de corrección, el 17 tras el despliegue sin caché del E-30 y **el 17 de nuevo tras integrar el motor 1.1.0, el paquete de robustez, la ERS v1.4, el rediseño de la interfaz y las funciones B y C que faltaban** · ERS v1.4, apartado 4 completo
 
 ## Veredicto
 
 De los **113 requisitos de prioridad A** del apartado 4:
 
-| | Revisión (commit `9673074`) | Tras la importación en pantalla (`ce0138c`) | Tras la fase de corrección (master `d0c1828` y su cierre) | Tras el despliegue sin caché (E-30) |
-|---|---:|---:|---:|---:|
-| Cumplidos | 71 | 74 | 109 | **111** |
-| Parciales | 41 | 39 | 4 | **2** |
-| Incumplidos | 1 | 0 | 0 | **0** |
+| | Revisión (commit `9673074`) | Tras la importación en pantalla (`ce0138c`) | Tras la fase de corrección (master `d0c1828` y su cierre) | Tras el despliegue sin caché (E-30) | Tras la tanda del 17 de septiembre (`5dca480`) |
+|---|---:|---:|---:|---:|---:|
+| Cumplidos | 71 | 74 | 109 | 111 | **111** |
+| Parciales | 41 | 39 | 4 | 2 | **2** |
+| Incumplidos | 1 | 0 | 0 | 0 | **0** |
+
+**La tanda del 17 de septiembre no cambia ningún veredicto de prioridad A.** Lo que traía —la
+asimetría y la curtosis, las advertencias de RF-CAL-10, el glosario completo, la robustez de la
+rejilla y de la base de datos, la accesibilidad de los gráficos y de la documentación, el rediseño de
+la interfaz y las funciones B y C que faltaban— cierra requisitos de prioridad B y C, que van en
+[`requisitos-b-y-c.md`](requisitos-b-y-c.md). Sobre los A solo actualiza evidencia; las filas
+afectadas lo dicen, y al final hay un apartado
+[«Lo que cambió con la tanda del 17 de septiembre»](#lo-que-cambió-con-la-tanda-del-17-de-septiembre).
 
 **El criterio 1 del apartado 7.4 («todos los requisitos A verificados y documentados») aún no se
 cumple, por dos requisitos que no dependen del código.** Ninguno está sin hacer. En los dos falta una
@@ -197,7 +205,7 @@ vueltas a verificar se cita la prueba por su nombre, y un script comprobó que c
 | RF-CAL-08 | Cumplido | `core/position.py:139-176, 491-535`. `test_position.py:74-87, 240-269` (NumPy); `test_ordinal.py:116-160, 346-359`; `test_nivel2_referencia.py`. | — |
 | RF-CAL-09 | Cumplido | `core/models.py:749-753, 855-859`. `test_descriptive.py:420-426`; `test_frequency.py:321-326`; `test_lienzo.py:276-284`. | — (la hoja de estadísticos del XLSX no lleva n: véase «Otras discrepancias») |
 | RF-CAL-11 | Cumplido (inspección y prueba) | El redondeo solo está en la presentación (`app/services/presentation.py:28-38`); la API devuelve el valor exacto. `test_descriptive.py:267-270`; `test_esquemas_api.py:85-109`; `test_rutas_lienzo.py:794-803`. | — |
-| RF-CAL-12 | Cumplido | `core/explain.py:226-251`; `core/models.py:775-786`. `test_descriptive.py:436-461`; `test_analisis.py:121-151`; `test_casos_limite.py:64-82`; `test_rutas_lienzo.py:978-984`. | — |
+| RF-CAL-12 | Cumplido | `core/explain.py:224-249`; `core/models.py:768-769, 789-795`. `test_descriptive.py:436-461`; `test_analisis.py:121-151`; `test_casos_limite.py:64-82`; `test_rutas_lienzo.py:978-984`. | — |
 
 ### 4.2.5 Tabla de frecuencias
 
@@ -224,7 +232,7 @@ vueltas a verificar se cita la prueba por su nombre, y un script comprobó que c
 
 | Requisito | Veredicto | Evidencia | Qué falta |
 |---|---|---|---|
-| RF-MUE-01 | Cumplido | `core/sampling.py:308-554`. `test_sampling.py:132` (Tabla 40 al sexto decimal), `:77-122`; `test_rutas_muestreo.py:86, 100`; `test_anexo_b_api.py:317`. | — |
+| RF-MUE-01 | Cumplido | `core/sampling.py:284-524` (M-1 a M-4). `test_sampling.py:132` (Tabla 40 al sexto decimal), `:77-122`; `test_rutas_muestreo.py:86, 100`; `test_anexo_b_api.py:317`. | — |
 | RF-MUE-02 | **Cumplido** (antes parcial) | WP2 (`ad598cc`): el formulario ofrece 80, 85, 90, 95, 98 y 99 % y un valor libre. `tests/unit/test_muestreo_pantalla.py::test_los_seis_niveles_de_confianza_de_rf_mue_02`, `::test_un_nivel_de_confianza_libre_entre_50_y_99_9`; `test_formulario_muestreo.py::test_otro_nivel_de_confianza_abre_su_campo_con_el_rango_admitido`. | — |
 | RF-MUE-03 | Cumplido | `NormalDist().inv_cdf` (`core/sampling.py:69, 82-94`). `test_sampling.py:152` (SciPy, 1e-14), `:161`. | — |
 | RF-MUE-04 | **Cumplido** (antes parcial) | WP2: la tarjeta muestra z junto a n, con seis decimales (1.959964), en la pantalla y en las exportaciones. `test_muestreo_pantalla.py::test_la_z_lleva_siempre_seis_decimales_y_lo_demas_los_del_convenio`; `test_rutas_muestreo_pantalla.py::test_la_tarjeta_presenta_lo_que_da_la_interfaz_de_programacion`, `::test_cambiar_los_decimales_vuelve_a_presentar_la_tarjeta_y_la_z_no_cambia`. | — |
@@ -276,7 +284,7 @@ vueltas a verificar se cita la prueba por su nombre, y un script comprobó que c
 
 | Requisito | Veredicto | Evidencia | Qué falta |
 |---|---|---|---|
-| RNF-USA-01 | Parcial | El flujo se recorre por las rutas (`test_rutas_lienzo.py::test_criterio_de_cierre_las_tarjetas_conviven_y_sus_valores_son_los_de_la_tabla_36`, `::test_el_histograma_de_puntaje_del_lienzo_usa_los_cinco_intervalos_de_la_tabla_38`) y en el navegador (D1). La prueba con usuarios está preparada en `informes/prueba-usuarios/`, con un piloto. | Hacer la prueba con cinco personas de las tres clases de la Tabla 8 y rellenar la hoja de registro. Es también el criterio 7, y la hace el responsable del proyecto. |
+| RNF-USA-01 | Parcial | El flujo se recorre por las rutas (`test_rutas_lienzo.py::test_criterio_de_cierre_las_tarjetas_conviven_y_sus_valores_son_los_de_la_tabla_36`, `::test_el_histograma_de_puntaje_del_lienzo_usa_los_cinco_intervalos_de_la_tabla_38`) y en el navegador (D1). La prueba con usuarios está preparada en `informes/prueba-usuarios/`, con un piloto. **Sigue parcial tras la tanda del 17 de septiembre**, y por lo mismo: nada de lo integrado la sustituye. El rediseño, que reordena la pantalla en una barra de pasos Datos → Análisis → Resultados, debería ayudar a que el flujo básico se complete en menos de tres minutos, pero eso lo dicen las cinco personas, no el repositorio. | Hacer la prueba con cinco personas de las tres clases de la Tabla 8 y rellenar la hoja de registro, **sobre la interfaz rediseñada**, revisando antes el material por si nombra algo que ya no está donde estaba. Es también el criterio 7, y la hace el responsable del proyecto. |
 | RNF-USA-03 | **Cumplido** (antes parcial) | WP6 (`c35157f`): borrar un análisis guardado pide confirmación y dice qué se pierde. `test_rutas_cuenta.py::test_eliminar_un_analisis_guardado_pide_confirmacion_y_sin_ella_no_lo_borra`, `::test_al_confirmar_se_elimina_el_analisis_guardado`. Cerrar una tarjeta del lienzo no se confirma porque no destruye nada: el análisis se vuelve a obtener con «Calcular» sobre los mismos datos. | — |
 | RNF-USA-07 | **Cumplido** (antes parcial) | WP5: página 404 en español y mensajes con causa y acción (`test_pantalla.py::test_una_direccion_que_no_existe_abre_una_pagina_en_espanol_con_el_camino_de_vuelta`). WP3: los 502, 503 y 504 del proxy en español, en HTML para la pantalla y con el cuerpo común para `/api/` y `/fragmentos/` (`test_proxy_en_contenedor.py::test_con_la_aplicacion_parada_la_pantalla_recibe_una_pagina_en_espanol`, `::test_con_la_aplicacion_parada_la_api_y_los_fragmentos_reciben_el_error_comun`, `::test_lo_mismo_por_http2_que_es_lo_que_usan_los_navegadores`, con el Nginx real). | — |
 
@@ -322,18 +330,18 @@ vueltas a verificar se cita la prueba por su nombre, y un script comprobó que c
 |---|---|---|---|
 | RNF-PRI-01 | Cumplido (inspección) | Solo correo y fecha de alta; registros sin datos. `test_documentos.py:125`; `test_despliegue.py:545`; `test_aplicacion.py:356`; `test_correo.py:187`. | — |
 | RNF-PRI-02 | Cumplido | TTL en conjuntos y análisis; las copias excluyen lo que caduca. `test_persistencia.py:139, 167, 651`. | — |
-| RNF-PRI-03 | **Cumplido** (antes parcial) | Decisión 16 (WP6 `c35157f` y copia de lo guardado `92bc3ea`): una cuenta conserva lo guardado con una copia de sus datos, y lo demás caduca a las 24 horas; el aviso lo dice punto por punto. `test_endurecimiento.py::test_el_aviso_dice_lo_que_se_conserva_de_una_cuenta_y_lo_que_caduca`; `test_rutas_cuenta.py::test_guardar_un_analisis_conserva_una_copia_de_sus_datos_y_lo_demas_sigue_caducando`, `::test_en_una_cuenta_caduca_lo_que_no_se_guarda`, `::test_al_entrar_el_trabajo_anonimo_pasa_a_la_cuenta_con_su_caducidad`. | — |
+| RNF-PRI-03 | **Cumplido** (antes parcial) | Decisión 16 (WP6 `c35157f` y copia de lo guardado `92bc3ea`): una cuenta conserva lo guardado con una copia de sus datos, y lo demás caduca a las 24 horas; el aviso lo dice punto por punto. `test_endurecimiento.py::test_el_aviso_dice_lo_que_se_conserva_de_una_cuenta_y_lo_que_caduca`; `test_rutas_cuenta.py::test_guardar_un_analisis_conserva_una_copia_de_sus_datos_y_lo_demas_sigue_caducando`, `::test_en_una_cuenta_caduca_lo_que_no_se_guarda`, `::test_al_entrar_el_trabajo_anonimo_pasa_a_la_cuenta_con_su_caducidad`. **Diferencia conocida con la ERS v1.4, a favor de la aplicación:** el requisito enumera lo que conserva una cuenta —«los análisis guardados con nombre (CU-11) y una copia de los datos con que se calculó cada uno»— y no nombra los **conjuntos de datos guardados con nombre propio**, que WP-B añadió (RF-SES-05) y que la aplicación conserva también. El aviso de la pantalla sí los nombra, y una prueba lo exige (`test_endurecimiento.py::test_el_aviso_dice_desde_donde_se_ven_y_se_borran_los_conjuntos_guardados`), así que el usuario está informado de todo lo que se conserva, que es lo que pide el requisito. El responsable decidió el 17 de septiembre de 2026 corregir la ERS en la **v1.5**; hasta entonces queda anotado aquí. | — · Publicar la corrección en la ERS v1.5 |
 | RNF-PRI-04 | **Cumplido** (antes parcial) | WP6: la descarga trae todo lo que se conserva, guardado o no, también de una sesión anónima. `test_rutas_cuenta.py::test_la_descarga_trae_tambien_lo_que_no_se_ha_guardado`, `::test_una_sesion_anonima_con_datos_se_lleva_sus_conjuntos_y_sus_analisis`, `::test_criterio_de_cierre_el_titular_se_lleva_todos_sus_datos`. | — |
-| RNF-PRI-05 | Cumplido (inspección) | CSP propia; nada de terceros; Chromium sin red. `test_pantalla.py:378`; `test_endurecimiento.py:103`; `test_despliegue.py:289, 668`; `test_imagenes_graficos.py:114`. | — |
+| RNF-PRI-05 | Cumplido (inspección) | CSP propia; nada de terceros; Chromium sin red. `test_pantalla.py:378`; `test_endurecimiento.py:103`; `test_despliegue.py:289, 668`; `test_imagenes_graficos.py:114`. **Sigue cumpliéndose tras el rediseño:** la letra Atkinson Hyperlegible se sirve desde la propia aplicación, en `app/static/fuentes/`, con su licencia OFL al lado, y no desde ningún servicio de terceros. | — |
 | RNF-PRI-06 | Cumplido (inspección) | Sin agregados entre usuarios; la administración no lee datos. `test_rutas_admin.py:186, 200`. | — |
 
 ### 4.7.4 Mantenibilidad
 
 | Requisito | Veredicto | Evidencia | Qué falta |
 |---|---|---|---|
-| RNF-MAN-01 | **Cumplido** (antes parcial) | WP6 (`279290b`): `core/` se mide solo con `tests/unit`, y líneas y ramas se exigen por separado al 90 %. `tests/unit/test_tareas.py::test_el_nucleo_se_mide_solo_con_las_pruebas_unitarias`, `::test_lineas_y_ramas_del_nucleo_se_exigen_por_separado`. Medida del cierre en «Fase de corrección». | — |
+| RNF-MAN-01 | **Cumplido** | WP6 (`279290b`): `core/` se mide solo con `tests/unit`, y líneas y ramas se exigen por separado al 90 %. `tests/unit/test_tareas.py::test_el_nucleo_se_mide_solo_con_las_pruebas_unitarias`, `::test_lineas_y_ramas_del_nucleo_se_exigen_por_separado`. **Medida del 17 de septiembre, sobre `5dca480`: 99,92 % de líneas y 99,41 % de ramas**, con 2822 pruebas unitarias. Deja de ser el 100 % de líneas del cierre —el código del motor 1.1.0 trajo tres puntos sin cubrir—, pero sigue muy por encima del 90 % que exige la ERS. | — · Conviene cubrir esos tres puntos o dejar dicho por qué no ([`cierre-e30.md`](cierre-e30.md), criterio 4) |
 | RNF-MAN-04 | **Cumplido** (antes parcial) | WP6 (`b81ce4b`): las funciones de cálculo del núcleo citan la referencia de su fórmula. `tests/unit/test_referencias_nucleo.py::test_cada_funcion_de_calculo_cita_la_referencia_de_su_formula`, `::test_el_criterio_recoge_las_funciones_senaladas_en_la_revision`. | — |
-| RNF-MAN-05 | Cumplido (inspección) | `ENGINE_VERSION` con la regla escrita (`core/version.py`). `test_version.py:21`. | — |
+| RNF-MAN-05 | Cumplido (inspección) | `ENGINE_VERSION` con la regla escrita (`core/version.py`). `test_version.py:21`. **Ejercido el 17 de septiembre:** la asimetría y la curtosis llevaron el motor de **1.0.0 a 1.1.0**, incremento menor porque ninguna medida existente cambia de valor —lo que cambia es lo que se ofrece, no lo que se calcula—, y la batería de validación se repitió entera. Un análisis guardado con la 1.0.0 lo avisa y se puede recalcular (RF-SES-07). | — |
 
 ### 4.7.5 Portabilidad
 
@@ -405,12 +413,20 @@ Las filas de los 39 requisitos parciales de arriba ya dicen cómo quedó cada un
 | Lector de PDF de las pruebas | Tomaba el final de cada flujo con una expresión y perdía a veces el último byte: un fallo intermitente de la batería, no de la aplicación | `3e7ba50` |
 | Cierre de esta revisión | Solo cifrados fuertes en TLS 1.2 (ASVS V9.1.2), la prueba de la corrección por población finita que no distinguía (RF-MUE-06) y esta puesta al día | el commit de este informe |
 
-**Baterías en el estado final** (master `d0c1828`, con todo lo anterior salvo el cierre): 2875
-pruebas sin servicios, 108 de validación numérica («los tres niveles pasan», motor 1.0.0) y 452 de
-integración, todas en verde; `ruff` y `mypy` limpios. En el cierre, las 19 pruebas del proxy en
-contenedor y las 157 de `test_sampling.py`. Cobertura (`python tasks.py cobertura` sobre `d0c1828`): el núcleo, solo con las pruebas
-unitarias, al 100,00 % de líneas y al 99,80 % de ramas; el resto, con todas las pruebas salvo la
-validación, al 96,23 %.
+**Baterías al cerrar la fase de corrección** (master `d0c1828`): 2875 pruebas sin servicios, 108 de
+validación numérica («los tres niveles pasan», motor 1.0.0) y 452 de integración, todas en verde;
+`ruff` y `mypy` limpios. En el cierre, las 19 pruebas del proxy en contenedor y las 157 de
+`test_sampling.py`. Cobertura sobre `d0c1828`: el núcleo, solo con las pruebas unitarias, al 100,00 %
+de líneas y al 99,80 % de ramas; el resto, con todas las pruebas salvo la validación, al 96,23 %.
+
+**Baterías del 17 de septiembre**, sobre `5dca480`, con el motor **1.1.0** y todo lo integrado
+después: **3484** pruebas sin servicios (77,36 s), **518** de integración (8 min 19 s) y **123** de
+validación numérica (16,12 s), todas en verde; `ruff check`, `ruff format --check` y `mypy` sin un
+solo aviso («no issues found in 207 source files»). Cobertura vuelta a medir: el núcleo, solo con las
+pruebas unitarias (2822), al **99,92 % de líneas y 99,41 % de ramas**; el resto, con todas las
+pruebas salvo la validación (4002), al **96,20 %**. Las dos siguen por encima de lo que exigen
+RNF-MAN-01 y RNF-MAN-02, pero el núcleo deja de estar al 100 % de líneas: el detalle, en
+[`cierre-e30.md`](cierre-e30.md), criterio 4.
 
 ### Demostraciones de la fase de corrección
 
@@ -446,11 +462,37 @@ de las copias a los 122 s de parar MongoDB.
 
 ### Lo que queda
 
-- **RNF-USA-01 y criterio 7:** la prueba con cinco personas, preparada en `informes/prueba-usuarios/`.
+- **RNF-USA-01 y criterio 7:** la prueba con cinco personas, preparada en `informes/prueba-usuarios/`,
+  ahora sobre la interfaz rediseñada.
 - ~~**RNF-POR-01, RNF-POR-04 y criterio 5:** la demostración en una máquina limpia.~~ Hecha el 17 de
   septiembre, sin caché y con permiso del responsable ([`despliegue-limpio.md`](despliegue-limpio.md)).
 - **RNF-SEG-01 y criterio 8:** V2.7.4 (entrega cifrada del correo de la Universidad) y V10.3.3 (DNS),
   con quien los opera, al publicar el servicio.
+
+## Lo que cambió con la tanda del 17 de septiembre
+
+Sobre el cierre del E-30 se integraron, en este orden, el motor **1.1.0**, el paquete de robustez, la
+**ERS v1.4**, el rediseño de la interfaz y las funciones de prioridad B y C que faltaban. El detalle
+está en [`cierre-e30.md`](cierre-e30.md), apartado 3.3, y el estado requisito a requisito de lo B y C,
+en [`requisitos-b-y-c.md`](requisitos-b-y-c.md).
+
+**Ningún requisito de prioridad A cambia de veredicto.** Siguen 111 cumplidos, 2 parciales y 0
+incumplidos, y los dos parciales son los mismos: RNF-USA-01 y RNF-SEG-01, que esperan verificaciones
+que el repositorio no puede hacer por sí solo.
+
+Lo que sí cambia es la evidencia de algunas filas, que se ha anotado en ellas:
+
+| Requisito A | Qué cambia |
+|---|---|
+| RNF-MAN-01 | La cobertura del núcleo pasa de 100,00 % de líneas y 99,80 % de ramas a **99,92 % y 99,41 %**, con 2822 pruebas unitarias en vez de 2295. Sigue muy por encima del 90 % que exige la ERS |
+| RNF-MAN-05 | El motor pasó de **1.0.0 a 1.1.0** al añadir la asimetría y la curtosis: incremento menor, porque ninguna medida existente cambia de valor |
+| RNF-PRI-03 | Diferencia conocida **a favor de la aplicación**: la ERS no nombra los conjuntos de datos guardados con nombre propio, que la aplicación conserva y el aviso de la pantalla sí nombra. Se corrige en la ERS v1.5 |
+| RNF-PRI-05 | El rediseño sirve la letra Atkinson Hyperlegible desde la propia aplicación, no desde un servicio de terceros: el requisito se sigue cumpliendo |
+| RNF-USA-01 | Sigue parcial y por lo mismo. La prueba con cinco personas se hará sobre la interfaz rediseñada |
+
+Además, **CU-11** tiene otra diferencia conocida a favor de la aplicación, también para la v1.5: una
+copia de datos que además está guardada como conjunto no se borra al eliminar el último análisis que
+la usa. No afecta a ningún requisito A.
 
 ## Decisiones que la ERS deja abiertas
 
@@ -508,20 +550,34 @@ tal como la dejó la revisión.
 
 ## Otras discrepancias con la ERS
 
-- **Documentación de la fiabilidad.** `README.md`, el `Dockerfile` y `app/api/health.py` dicen que
+Las de la revisión, con lo que ha pasado con cada una:
+
+- **Documentación de la fiabilidad.** `README.md`, el `Dockerfile` y `app/api/health.py` decían que
   Docker reinicia el contenedor con la comprobación fallida y que el proxy deja de enviarle
-  peticiones. Con docker compose no ocurre ninguna de las dos cosas (RNF-FIA-02).
-- **Botones de `/cuenta`.** «Abrir» y «Recalcular» apuntan a `#tarjetas`, que esa página no tiene:
-  no hacen nada (RF-SES-05 y RF-SES-07, prioridad B).
+  peticiones. Con docker compose no ocurre ninguna de las dos cosas (RNF-FIA-02). ~~Pendiente.~~
+  **Resuelta en WP3**, con los vigilantes que reinician un servicio enfermo.
+- ~~**Botones de `/cuenta`.** «Abrir» y «Recalcular» apuntan a `#tarjetas`, que esa página no tiene:
+  no hacen nada (RF-SES-05 y RF-SES-07, prioridad B).~~ **Resuelta en WP6** (`c35157f`): los dos
+  llevan a la pantalla de trabajo, que es donde está el lienzo.
 - **Recuentos en el XLSX.** La hoja de estadísticos no lleva n ni n omitido (Tabla 16). Escribe
   «Marca de clase» también en las tablas por valores, y la primera columna se titula «Categoría»
-  en una métrica discreta (RF-FRE-01).
+  en una métrica discreta (RF-FRE-01). **Resuelta en WP4.**
 - **Explicación con la regla 2ᵏ.** Cuando el código añade clases, la sustitución sigue diciendo «k =
-  2».
+  2». **Resuelta:** la explicación dice ahora cuántas clases quedan y por qué (errata E-6 de la v1.4).
 - **Coeficiente de variación.** «Variable de razón» no se puede comprobar, porque la Tabla 15 no
-  distingue intervalo de razón (incoherencia de la propia ERS).
-- **Paleta de los gráficos.** El contraste de 3:1 de RF-GRA-08 se cumple contra el borde, no entre
-  series contiguas (prioridad B).
+  distingue intervalo de razón (incoherencia de la propia ERS). **Sigue abierta**, y la definición de
+  la medida lo advierte (`core/es.toml:93`).
+- ~~**Paleta de los gráficos.** El contraste de 3:1 de RF-GRA-08 se cumple contra el borde, no entre
+  series contiguas (prioridad B).~~ **Resuelta en WP-C**: el peor par contiguo queda en 3,22:1, con
+  su análisis de daltonismo en [`paleta-graficos.md`](paleta-graficos.md).
+
+Y dos que aparecieron después, las dos **a favor de la aplicación** y decididas el 17 de septiembre de
+2026 para corregirse en la **ERS v1.5**:
+
+- **RNF-PRI-03** no nombra los conjuntos de datos guardados con nombre propio entre lo que conserva
+  una cuenta; la aplicación los conserva, y el aviso de la pantalla los nombra.
+- **CU-11:** una copia de datos que además está guardada como conjunto no se borra al eliminar el
+  último análisis que la usa.
 
 ## Hecho de más
 
@@ -564,7 +620,9 @@ Nada de esto lo pide la ERS. Ninguno contradice un requisito, salvo lo indicado.
 
 > **Tabla superada.** Es la de la revisión, anterior a la fase de corrección, y algunas etiquetas no
 > corresponden al texto de la ERS. El estado vigente, requisito a requisito y con su evidencia, está en
-> [`requisitos-b-y-c.md`](requisitos-b-y-c.md), revisado para el cierre del E-30.
+> [`requisitos-b-y-c.md`](requisitos-b-y-c.md), revisado para el cierre del E-30 y **puesto al día el
+> 17 de septiembre de 2026**: de 62 filas, **54 implementadas, 4 parciales, ninguna sin implementar y
+> 4 sin verificar**. Se conserva aquí solo para ver de dónde se partía.
 
 | Requisito | Prioridad | Estado |
 |---|---|---|
