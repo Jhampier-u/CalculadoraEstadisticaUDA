@@ -1,27 +1,28 @@
 # Revisión de conformidad con la ERS (E-28)
 
-Calculadora Estadística UDA · 16 de septiembre de 2026, puesta al día el mismo día tras la fase de corrección · ERS v1.3, apartado 4 completo
+Calculadora Estadística UDA · 16 de septiembre de 2026, puesta al día el mismo día tras la fase de corrección y el 17 tras el despliegue sin caché del E-30 · ERS v1.3, apartado 4 completo
 
 ## Veredicto
 
 De los **113 requisitos de prioridad A** del apartado 4:
 
-| | Revisión (commit `9673074`) | Tras la importación en pantalla (`ce0138c`) | Tras la fase de corrección (master `d0c1828` y su cierre) |
-|---|---:|---:|---:|
-| Cumplidos | 71 | 74 | **109** |
-| Parciales | 41 | 39 | **4** |
-| Incumplidos | 1 | 0 | **0** |
+| | Revisión (commit `9673074`) | Tras la importación en pantalla (`ce0138c`) | Tras la fase de corrección (master `d0c1828` y su cierre) | Tras el despliegue sin caché (E-30) |
+|---|---:|---:|---:|---:|
+| Cumplidos | 71 | 74 | 109 | **111** |
+| Parciales | 41 | 39 | 4 | **2** |
+| Incumplidos | 1 | 0 | 0 | **0** |
 
 **El criterio 1 del apartado 7.4 («todos los requisitos A verificados y documentados») aún no se
-cumple, por cuatro requisitos que no dependen del código.** Ninguno está sin hacer. En los cuatro
-falta una verificación que el repositorio no puede hacer por sí solo:
+cumple, por dos requisitos que no dependen del código.** Ninguno está sin hacer. En los dos falta una
+verificación que el repositorio no puede hacer por sí solo:
 
 - **RNF-USA-01**, la prueba con cinco personas (criterio 7), que hace el responsable del proyecto;
-- **RNF-POR-01** y **RNF-POR-04**, la demostración del despliegue en una máquina limpia (criterio 5),
-  que obliga a construir la imagen y, con ello, a descargar su base, los paquetes de Python y
-  Chromium, con el permiso del responsable;
 - **RNF-SEG-01**, dos comprobaciones de ASVS que dependen de quien opera el correo y el DNS de la
   Universidad (V2.7.4 y V10.3.3).
+
+RNF-POR-01 y RNF-POR-04 quedaron cumplidos el 17 de septiembre con su demostración: la imagen 1.0.0
+se construyó sin caché y el sistema se desplegó con un único comando
+([`despliegue-limpio.md`](despliegue-limpio.md)).
 
 La fase de corrección está en [«Fase de corrección»](#fase-de-corrección-16-de-septiembre-de-2026);
 las decisiones que la guiaron, en [`decisiones-e28.md`](decisiones-e28.md).
@@ -72,10 +73,10 @@ no coincidir con la vista previa. Está corregido y probado.
 | 4.7.2 Seguridad | 6 | 5 | 1 | 0 |
 | 4.7.3 Privacidad y protección de datos | 6 | 6 | 0 | 0 |
 | 4.7.4 Mantenibilidad | 3 | 3 | 0 | 0 |
-| 4.7.5 Portabilidad | 3 | 1 | 2 | 0 |
+| 4.7.5 Portabilidad | 3 | 3 | 0 | 0 |
 | 4.7.6 Accesibilidad | 0 | — | — | — |
 | 4.7.7 Internacionalización y formato numérico | 2 | 2 | 0 | 0 |
-| **Total** | **113** | **109** | **4** | **0** |
+| **Total** | **113** | **111** | **2** | **0** |
 
 ## Método
 
@@ -283,7 +284,7 @@ vueltas a verificar se cita la prueba por su nombre, y un script comprobó que c
 
 | Requisito | Veredicto | Evidencia | Qué falta |
 |---|---|---|---|
-| RNF-REN-01 | Cumplido (medición) | `python tasks.py rendimiento`; umbrales de la Tabla 21 fijados por `test_rendimiento.py:143-154`. `informes/rendimiento.json`: 20 usuarios en sesión, 0 errores, las 8 operaciones dentro del p95 y del máximo, medidas en el proxy. | — (el modelo de carga es una decisión anotada: véase la decisión 3) |
+| RNF-REN-01 | Cumplido (medición) | `python tasks.py rendimiento`; umbrales de la Tabla 21 fijados por `test_rendimiento.py:143-154`. `informes/rendimiento.json`, medido de nuevo el 17 de septiembre sobre la versión entregada (imagen 1.0.0 sin caché): 20 usuarios en sesión, 0 errores, las 8 operaciones dentro del p95 y del máximo, medidas en el proxy ([`rendimiento.md`](rendimiento.md)). | — (el modelo de carga es una decisión anotada: véase la decisión 3) |
 | RNF-REN-02 | **Cumplido** (antes parcial) | Decisión 2: 100 000 × 50 por importación (medido); en JSON rige el límite de 10 MB, y la negativa lo dice con el tamaño y cómo cargar un conjunto grande (WP5 `2f866d9`: `test_importacion_archivos.py::test_la_negativa_general_indica_limite_tamano_y_como_cargar_un_conjunto_grande`, `::test_sin_tamano_la_negativa_general_indica_el_limite_y_como_cargar_un_conjunto_grande`; WP3 `d15c1e7` para lo enviado desde la pantalla). | — |
 | RNF-REN-03 | Cumplido (inspección y prueba) | `CE_MAX_MB_ARCHIVO` en la aplicación y en el proxy. `test_despliegue.py:310-374`; `test_importacion_archivos.py:404-420, 538-547`. | — |
 | RNF-REN-04 | Cumplido | Negativas con límite y valor; presupuesto de memoria. `test_importacion_archivos.py:380-420, 521-629`; `test_rutas_conjuntos.py:212-224`; `informes/robustez.json` (sin OOM, sin reinicios, sin errores). | — |
@@ -338,9 +339,9 @@ vueltas a verificar se cita la prueba por su nombre, y un script comprobó que c
 
 | Requisito | Veredicto | Evidencia | Qué falta |
 |---|---|---|---|
-| RNF-POR-01 | Parcial | Todo con valor por defecto; claves, contraseña de MongoDB y certificado generados al arrancar (WP3). `test_despliegue_resuelto.py::test_el_despliegue_base_se_resuelve_sin_ningun_archivo_env`, `::test_la_configuracion_de_la_aplicacion_esta_completa`; `test_mongo_con_autenticacion.py::test_sin_contrasena_en_el_entorno_se_genera_al_azar_en_su_volumen`. | La demostración en una máquina limpia, con solo Docker y sin `.env`: `docker compose up -d --build`, servicios `healthy`, 200 en `/api/v1/health`, 301 a HTTPS, flujo en el navegador y un reinicio. Construir la imagen `ce-uda:1.0.0` descarga la imagen base de Python, los paquetes de Python y Chromium, y eso necesita el permiso del responsable. Es también el criterio 5. |
+| RNF-POR-01 | **Cumplido** (antes parcial) | Todo con valor por defecto; claves, contraseña de MongoDB y certificado generados al arrancar (WP3). `test_despliegue_resuelto.py::test_el_despliegue_base_se_resuelve_sin_ningun_archivo_env`, `::test_la_configuracion_de_la_aplicacion_esta_completa`; `test_mongo_con_autenticacion.py::test_sin_contrasena_en_el_entorno_se_genera_al_azar_en_su_volumen`. **Demostración** del 16 y 17 de septiembre, en la máquina de desarrollo y sin caché, como eligió el responsable ([`despliegue-limpio.md`](despliegue-limpio.md)): imagen 1.0.0 construida desde una exportación de `master`; `docker compose up -d --build` sobre volúmenes nuevos, sin `.env`, sanos a los 21 s; 7 comprobaciones de `comprobar_despliegue.py` (301 a HTTPS, TLS, cabeceras, `/api/v1/health`), 11 comprobaciones funcionales a través del proxy y un reinicio que conserva claves y datos. | Ver la pantalla en un navegador contra el proxy: en esta máquina, el antivirus bloquea el certificado propio. |
 | RNF-POR-02 | **Cumplido** (antes parcial) | WP3: `CE_HOST`, `CE_PUERTO` y `CE_ENTORNO` deciden la dirección, el puerto, la recarga y el reinicio; el proxy toma el puerto de `CE_PUERTO`. `tests/integration/test_arranque_de_la_aplicacion.py::test_la_aplicacion_arranca_en_la_direccion_y_el_puerto_de_sus_variables`, `::test_solo_en_desarrollo_la_aplicacion_se_recarga_al_cambiar_el_codigo`; `test_proxy_en_contenedor.py` con la aplicación en el puerto 8123. | — |
-| RNF-POR-04 | Parcial | Solo volúmenes con nombre o rutas relativas; todo dentro de la imagen. `test_despliegue.py::test_ningun_servicio_depende_de_una_ruta_del_anfitrion`, `::test_el_proxy_habla_con_la_aplicacion_por_su_nombre_de_servicio`. | La parte D, con los mismos pasos que RNF-POR-01. |
+| RNF-POR-04 | **Cumplido** (antes parcial) | Solo volúmenes con nombre o rutas relativas; todo dentro de la imagen. `test_despliegue.py::test_ningun_servicio_depende_de_una_ruta_del_anfitrion`, `::test_el_proxy_habla_con_la_aplicacion_por_su_nombre_de_servicio`. **Demostración** con el despliegue de RNF-POR-01: desde una carpeta temporal fuera del repositorio, con volúmenes con nombre y sin ningún servicio fuera de los contenedores ([`despliegue-limpio.md`](despliegue-limpio.md)). | — |
 
 ### 4.7.7 Internacionalización y formato numérico
 
@@ -446,10 +447,8 @@ de las copias a los 122 s de parar MongoDB.
 ### Lo que queda
 
 - **RNF-USA-01 y criterio 7:** la prueba con cinco personas, preparada en `informes/prueba-usuarios/`.
-- **RNF-POR-01, RNF-POR-04 y criterio 5:** la demostración en una máquina limpia. La imagen cambia con el
-  E-28 (motor 1.0.0, comprobación de estado y orden de arranque), y reconstruirla descarga la imagen base
-  `python:3.12.14-slim-trixie`, los paquetes de Python y el Chromium de Debian: hace falta el permiso del
-  responsable antes de descargarlos.
+- ~~**RNF-POR-01, RNF-POR-04 y criterio 5:** la demostración en una máquina limpia.~~ Hecha el 17 de
+  septiembre, sin caché y con permiso del responsable ([`despliegue-limpio.md`](despliegue-limpio.md)).
 - **RNF-SEG-01 y criterio 8:** V2.7.4 (entrega cifrada del correo de la Universidad) y V10.3.3 (DNS),
   con quien los opera, al publicar el servicio.
 

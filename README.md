@@ -19,7 +19,7 @@ aplicado y de la sustitución numérica que conduce a él.
 | F2 | Interfaz de programación y datos | ✅ E-11 a E-16 completados: el Anexo B entero pasa por la interfaz de programación con los valores esperados, el criterio de salida de la fase |
 | F3 | Interfaz de usuario | ✅ E-17 a E-21 completados: pantalla de trabajo con sus siete zonas, rejilla de datos editable, selector de variables, panel de convenios, lienzo de resultados y servicio de gráficos |
 | F4 | Explicabilidad y salidas | ✅ E-22 a E-24 completados: el panel «¿Cómo se calculó?», la exportación a PDF, XLSX, PNG y SVG, y el tutorial con su glosario y su administración de contenidos |
-| F5 | Cuentas, despliegue y entrega | 🟡 E-25 a E-30 hechos: sesiones anónimas y cuentas institucionales; el despliegue en contenedores con proxy inverso, TLS y copias cifradas programadas; la auditoría de seguridad y privacidad; la revisión de conformidad con su fase de corrección; y la documentación de soporte. Faltan por demostrar el despliegue en una máquina limpia y el rendimiento de la versión entregada, la prueba con cinco usuarios y dos comprobaciones de ASVS del despliegue: ver [`informes/cierre-e30.md`](informes/cierre-e30.md) |
+| F5 | Cuentas, despliegue y entrega | 🟡 E-25 a E-30 hechos: sesiones anónimas y cuentas institucionales; el despliegue en contenedores con proxy inverso, TLS y copias cifradas programadas; la auditoría de seguridad y privacidad; la revisión de conformidad con su fase de corrección; y la documentación de soporte. El despliegue con un único comando y el rendimiento están demostrados con la imagen 1.0.0 construida sin caché. Faltan la prueba con cinco usuarios y dos comprobaciones de ASVS del despliegue: ver [`informes/cierre-e30.md`](informes/cierre-e30.md) |
 
 ## Documentación de soporte
 
@@ -996,10 +996,12 @@ instalación por defecto. Sin R, el nivel 2 falla en lugar de omitirse.
 ## Rendimiento
 
 [`informes/rendimiento.md`](informes/rendimiento.md) recoge la medida del criterio de aceptación 6:
-cómo se mide, en qué entorno, los resultados antes y después, lo que se cambió para cumplir y los
-riesgos que quedan. Con 20 usuarios en sesión sobre los límites de la Tabla 25, las ocho operaciones
-de la Tabla 21 cumplen su objetivo; en el peor caso, con los 20 a la vez en la misma operación, nada
-se cae ni se queda sin memoria.
+cómo se mide, en qué entorno, los resultados, lo que se cambió para cumplir y los riesgos que quedan.
+Medida sobre la versión entregada, la imagen 1.0.0 construida sin caché: con 20 usuarios en sesión
+sobre los límites de la Tabla 25, las ocho operaciones de la Tabla 21 cumplen su objetivo. En el peor
+caso, con los 20 a la vez en la misma operación, nada se cae ni se queda sin memoria.
+[`informes/despliegue-limpio.md`](informes/despliegue-limpio.md) recoge la construcción sin caché y el
+despliegue con un único comando (criterio 5).
 
 Para repetirla, con el despliegue en marcha y el límite de peticiones por dirección levantado (todas
 las peticiones de la prueba salen de la misma máquina):
@@ -1025,10 +1027,10 @@ prioridad A del apartado 4, uno por uno, con su veredicto, la prueba o la inspec
 y lo que falta. También lista las decisiones que la ERS deja abiertas, lo implementado de más y el
 estado de los requisitos B y C.
 
-Tras la fase de corrección del E-28 quedan **109 cumplidos, 4 parciales y ningún incumplido**. Los
-cuatro parciales esperan verificaciones que el repositorio no puede hacer por sí solo: la prueba con
-cinco usuarios, el despliegue en una máquina limpia y dos comprobaciones de ASVS con quien opera el
-correo y el DNS de la Universidad. Lo acompañan:
+Tras la fase de corrección del E-28 y el despliegue sin caché del E-30 quedan **111 cumplidos, 2
+parciales y ningún incumplido**. Los dos parciales esperan verificaciones que el repositorio no puede
+hacer por sí solo: la prueba con cinco usuarios y dos comprobaciones de ASVS con quien opera el correo y
+el DNS de la Universidad. Lo acompañan:
 
 - [`informes/decisiones-e28.md`](informes/decisiones-e28.md): las 16 decisiones sobre lo que la ERS
   deja abierto, las salvedades de ASVS y las erratas propuestas;

@@ -1,7 +1,7 @@
 # Cierre del proyecto (E-30)
 
-Calculadora Estadística UDA · 16 de septiembre de 2026 · motor 1.0.0 · código de `master` `4cd32f4`
-con las dos correcciones de este cierre · ERS v1.3, apartados 4.8 y 7.4
+Calculadora Estadística UDA · 16 de septiembre de 2026, con el despliegue y el rendimiento del 17 · motor
+1.0.0 · código de `master` `6b8e8e6`, imagen `ce-uda:1.0.0` · ERS v1.3, apartados 4.8 y 7.4
 
 Este informe prepara la entrega:
 
@@ -17,14 +17,14 @@ que se dice expresamente.
 
 **El producto aún no es aceptable según el apartado 7.4**, que exige los nueve criterios a la vez:
 
-- **se cumplen cuatro**, el 2, el 3 (con una salvedad de prioridad C), el 4 y el 9;
-- **no se cumplen aún cinco**, y ninguno por un defecto conocido del código:
-  - el 5 y el 6 esperan a construir la imagen de la versión entregada, lo que exige descargar
-    software;
+- **se cumplen seis**: el 2, el 3 (con una salvedad de prioridad C), el 4, el 5, el 6 y el 9. El 5 y
+  el 6 se demostraron el 17 de septiembre con la imagen 1.0.0 construida sin caché, con permiso del
+  responsable;
+- **no se cumplen aún tres**, y ninguno por un defecto conocido del código:
   - el 7 es la prueba con cinco personas, que hace el responsable del proyecto;
   - el 8 espera dos comprobaciones de ASVS que dependen de quien opera el correo y el DNS de la
     Universidad;
-  - el 1 depende de esos tres: sus cuatro requisitos parciales son esas mismas verificaciones.
+  - el 1 depende de esos dos: sus dos requisitos parciales son esas mismas verificaciones.
 
 **El cierre encontró y corrigió dos defectos** (apartado 4):
 
@@ -36,12 +36,12 @@ Los dos tienen ya prueba, y las baterías completas pasan con ellos corregidos.
 
 | # | Criterio (apartado 7.4) | Veredicto | Evidencia principal | Qué falta |
 |---|---|---|---|---|
-| 1 | Todos los requisitos A verificados y documentados | **No se cumple aún** | [`conformidad.md`](conformidad.md): 109 cumplidos, 4 parciales y 0 incumplidos de 113 | RNF-USA-01 (criterio 7), RNF-POR-01 y RNF-POR-04 (criterio 5), RNF-SEG-01 (criterio 8) |
+| 1 | Todos los requisitos A verificados y documentados | **No se cumple aún** | [`conformidad.md`](conformidad.md): 111 cumplidos, 2 parciales y 0 incumplidos de 113 | RNF-USA-01 (criterio 7) y RNF-SEG-01 (criterio 8) |
 | 2 | Batería de validación completa, sin fallos, con su informe | **Se cumple** | 108 pruebas en verde hoy a las 23:27, sobre el código final; [`validacion-numerica.md`](validacion-numerica.md): «Los tres niveles pasan» | — |
 | 3 | El Anexo B, por la interfaz de programación, devuelve exactamente los valores esperados | **Se cumple, con una salvedad** | `test_anexo_b_api.py`: 7 de 7 (B.2 a B.8), hoy a las 22:34 y de nuevo con la batería de integración sobre el código final | La asimetría y la curtosis de la Tabla 36 son de prioridad C, no están implementadas y la API rechaza pedirlas |
 | 4 | Cobertura del núcleo ≥ 90 % de líneas y de ramas | **Se cumple** | Hoy a las 23:28, sobre el código final: **100,00 % de líneas y 99,80 % de ramas**, con 2295 pruebas unitarias | — |
-| 5 | Despliegue en una máquina limpia con un único comando, operativo | **No demostrado** | El comando existe (`docker compose up -d --build`) y el WP3 levantó el despliegue completo en esta máquina de desarrollo | Construir la imagen `ce-uda:1.0.0` y levantarla en una máquina limpia |
-| 6 | Tabla 21 con 20 usuarios concurrentes sobre la Tabla 25 | **Cumplido en `ba991af`; sin repetir sobre la versión entregada** | [`rendimiento.md`](rendimiento.md): las 8 operaciones dentro de objetivo con 20 usuarios en sesión | Repetir la medida con la imagen 1.0.0: desde `ba991af` han cambiado 100 archivos de la aplicación, el núcleo y el despliegue |
+| 5 | Despliegue en una máquina limpia con un único comando, operativo | **Se cumple, demostrado en esta máquina sin caché** | [`despliegue-limpio.md`](despliegue-limpio.md): imagen 1.0.0 sin caché; el único comando, sanos a los 21 s; 7 comprobaciones de comunicaciones y 11 funcionales a través del proxy; copias, recuperación y reinicio | Verlo en un navegador: aquí, el antivirus bloquea el certificado propio |
+| 6 | Tabla 21 con 20 usuarios concurrentes sobre la Tabla 25 | **Se cumple** | [`rendimiento.md`](rendimiento.md), sobre la imagen 1.0.0: las 8 operaciones dentro de su p95 y de su máximo, 0 errores; el peor caso resiste | — (conviene repetirlo en el servidor de la Universidad) |
 | 7 | Cinco usuarios de las tres clases, flujo básico en menos de 3 minutos sin ayuda | **No realizado** | Material listo en [`prueba-usuarios/`](prueba-usuarios/) | Hacer la prueba con cinco personas |
 | 8 | Ninguna revisión de seguridad detecta incumplimientos de ASVS nivel 1 | **No cerrado** | [`asvs-nivel-1.md`](asvs-nivel-1.md): 125 controles, 0 incumplimientos conocidos, 2 pendientes | V2.7.4 (entrega cifrada del correo) y V10.3.3 (DNS), con quien los opera |
 | 9 | Documentación de soporte del apartado 4.8 completa | **Se cumple** | Los cinco documentos, en el apartado siguiente | — |
@@ -50,11 +50,11 @@ Los dos tienen ya prueba, y las baterías completas pasan con ellos corregidos.
 
 | Documento que pide la ERS | Dónde está | Comprobado hoy |
 |---|---|---|
-| Manual de instalación y despliegue: requisitos previos, variables de entorno, arranque, parada y actualización | [`docs/manual-instalacion-y-despliegue.md`](../docs/manual-instalacion-y-despliegue.md) | Sus variables de entorno coinciden con las que leen `app/config.py`, `docker-compose.yml`, `scripts/entrada.sh`, `mongo/` y `nginx/`: no nombra ninguna que no exista, y solo omite las internas que fija el propio compose (directorios de volúmenes y límites calculados). Sus órdenes de despliegue no se han ejecutado hoy: son las del criterio 5 |
+| Manual de instalación y despliegue: requisitos previos, variables de entorno, arranque, parada y actualización | [`docs/manual-instalacion-y-despliegue.md`](../docs/manual-instalacion-y-despliegue.md) | Sus variables de entorno coinciden con las que leen `app/config.py`, `docker-compose.yml`, `scripts/entrada.sh`, `mongo/` y `nginx/`: no nombra ninguna que no exista, y solo omite las internas que fija el propio compose (directorios de volúmenes y límites calculados). Sus órdenes de arranque, parada con `down`, comprobación y registro se ejecutaron en el despliegue sin caché ([`despliegue-limpio.md`](despliegue-limpio.md)); la de actualización (`git pull`) no |
 | Manual de administración del catálogo y del contenido del tutorial | [`docs/manual-administracion-de-contenidos.md`](../docs/manual-administracion-de-contenidos.md) | La prueba de restauración siguió su flujo: entrada con los dos factores y edición de una medida del catálogo (200) |
 | Documentación de la interfaz de programación, generada y publicada por el propio sistema | `/api/v1/docs` y `/api/v1/openapi.json`, con la guía de uso [`docs/interfaz-de-programacion.md`](../docs/interfaz-de-programacion.md) | Hoy a las 22:15, contra la aplicación en marcha: `/api/v1/docs` 200; la especificación publicada es idéntica a `contratos/openapi-v1.json` (OpenAPI 3.1.0, 12 operaciones); el ejemplo del documento responde 200 con n = 385 |
 | Informe de ejecución de la batería de validación numérica, con sus resultados | [`informes/validacion-numerica.md`](validacion-numerica.md) | Regenerado hoy a las 23:27 por la propia batería |
-| Procedimiento de copia de seguridad y restauración, con constancia de una prueba de restauración efectiva | [`docs/copia-de-seguridad-y-restauracion.md`](../docs/copia-de-seguridad-y-restauracion.md) y [`informes/prueba-restauracion.md`](prueba-restauracion.md) | Prueba ejecutada hoy de 22:24 a 22:25, con la salida literal de cada orden |
+| Procedimiento de copia de seguridad y restauración, con constancia de una prueba de restauración efectiva | [`docs/copia-de-seguridad-y-restauracion.md`](../docs/copia-de-seguridad-y-restauracion.md) y [`informes/prueba-restauracion.md`](prueba-restauracion.md) | Prueba ejecutada de 22:24 a 22:25, con la salida literal de cada orden; y las órdenes del procedimiento, dentro de los contenedores de la imagen 1.0.0 ([`despliegue-limpio.md`](despliegue-limpio.md)) |
 
 ## 2. Los nueve criterios, uno por uno
 
@@ -62,17 +62,17 @@ Los dos tienen ya prueba, y las baterías completas pasan con ellos corregidos.
 
 **Evidencia.** [`informes/conformidad.md`](conformidad.md) recorre los 113 requisitos A del apartado 4, con
 el método de verificación que les asigna la ERS, la prueba o la inspección que sostiene cada veredicto
-y lo que falta. Tras la fase de corrección quedan **109 cumplidos, 4 parciales y 0 incumplidos**. Las
+y lo que falta. Tras la fase de corrección y el despliegue sin caché quedan **111 cumplidos, 2 parciales y
+0 incumplidos**. Las
 baterías que sostienen esos veredictos pasan hoy sobre el código que se entrega (apartado 3).
 
-**Qué falta.** Los cuatro parciales no esperan código, sino verificaciones que el repositorio no puede
-hacer solo:
+**Qué falta.** Los dos parciales no esperan código, sino verificaciones que el repositorio no puede hacer
+solo. RNF-POR-01 y RNF-POR-04, que también lo eran, quedaron cumplidos con el despliegue sin caché
+(criterio 5).
 
 | Requisito | Qué falta | Criterio |
 |---|---|---|
 | RNF-USA-01 · flujo básico en menos de 3 minutos | La prueba con cinco personas | 7 |
-| RNF-POR-01 · despliegue en una máquina limpia con un único comando | Demostrarlo con la imagen 1.0.0 | 5 |
-| RNF-POR-04 · sin rutas absolutas del anfitrión ni servicios fuera de los contenedores | Su parte de demostración, con ese mismo despliegue | 5 |
 | RNF-SEG-01 · ASVS nivel 1 | V2.7.4 y V10.3.3, del correo y el DNS de la Universidad | 8 |
 
 ### Criterio 2 · Batería de validación numérica — se cumple
@@ -90,8 +90,8 @@ in 13.12s**, a las 23:27. La última ejecución regeneró
 
 **A tener en cuenta.** La batería se ejecutó con el Python de la máquina de desarrollo, **3.14.5**. La
 imagen del despliegue lleva Python 3.12.14 con las mismas versiones fijadas de NumPy (2.4.6) y SciPy
-(1.17.1), que son las que calculan. Repetirla dentro de la imagen exige construirla (criterio 5) e
-instalar en ella las herramientas de prueba.
+(1.17.1), que son las que calculan (comprobado en la imagen 1.0.0). Repetirla dentro de la imagen exigiría
+instalar en ella las herramientas de prueba y R, que la imagen de producción no lleva a propósito.
 
 ### Criterio 3 · El Anexo B por la interfaz de programación — se cumple, con una salvedad
 
@@ -129,60 +129,70 @@ a las 22:35 y sobre el código final a las 23:28, con el mismo resultado:
 El resto del sistema, que la ERS pide al 70 % (RNF-MAN-02, prioridad B), se midió al 96,23 % sobre
 `d0c1828`, con todas las pruebas salvo la validación. No se ha repetido hoy.
 
-### Criterio 5 · Despliegue en una máquina limpia con un único comando — no demostrado
+### Criterio 5 · Despliegue en una máquina limpia con un único comando — se cumple, demostrado en esta máquina sin caché
 
-**Lo que hay.**
+**Evidencia, ejecutada el 16 y 17 de septiembre**, con permiso del responsable, que eligió hacerlo aquí
+y sin caché. Está en [`informes/despliegue-limpio.md`](despliegue-limpio.md), con la salida literal:
 
-- **Un único comando**, sin crear antes ningún archivo: `docker compose up -d --build` (manual de
-  despliegue, apartado 4).
-- **El arranque genera** las claves, la contraseña de MongoDB y un certificado propio
-  (`scripts/entrada.sh`, `mongo/arranque.sh`).
-- **El WP3 levantó el despliegue completo en esta máquina** (proyecto `ce-uda-wp3`):
-  - los cuatro servicios quedaron sanos en 13 s;
-  - `comprobar_despliegue.py` dio 7 comprobaciones correctas;
-  - MongoDB rechaza a quien no se autentica;
-  - los servicios se reiniciaron solos tras parar MongoDB.
+- **La imagen `ce-uda:1.0.0`**, construida sin caché desde una exportación de `master`, sin nada de la
+  copia de trabajo. Tardó 1 min 23 s y descargó 168 paquetes de Debian (208 MB) y 86 de PyPI (83 MB).
+  Lleva Python 3.12.14, las versiones fijadas y Chromium 152, y no lleva `pytest`.
+- **El único comando**, `docker compose up -d --build`, en un proyecto nuevo, sin `.env` y con
+  volúmenes nuevos: termina en 15 s, y los tres servicios están sanos a los 21 s. El arranque generó
+  solo las claves, la contraseña y el usuario de MongoDB y el certificado.
+- **Operativo:**
+  - `comprobar_despliegue.py`, 7 correctas y 0 fallidas;
+  - 11 comprobaciones funcionales a través del proxy: pantalla, muestreo, Anexo B.1 con los valores de
+    la Tabla 36, PNG a 300 ppp dibujado por Chromium dentro del contenedor, PDF, XLSX y documentación
+    de la API.
+- **Copias y recuperación en los contenedores:** las órdenes del procedimiento de copias, y la vuelta
+  al servicio con la base restaurada y una clave de sesión nueva.
+- **Reinicio** con `down` y `up -d`: los volúmenes, las claves y los datos se conservan, y todo vuelve
+  a pasar.
 
-**Por qué no basta.**
+**Diferencias con una máquina limpia de verdad**, dichas en el informe:
 
-- Esta no es una máquina limpia: tiene cachés de construcción e imágenes anteriores.
-- Esa demostración es anterior a cambios que llegaron después: WP4 con el motor 1.0.0, S-2 y los
-  avisos de error.
-- La única imagen de la aplicación que hay en la máquina, `ce-uda:0.1.0`, es anterior incluso al WP3:
-  no lleva su orden de arranque ni su comprobación de estado.
+- la imagen base de Python no se volvió a descargar: sus capas ya estaban, con el mismo resumen que
+  publica el registro;
+- las imágenes de Nginx y MongoDB ya estaban;
+- los puertos fueron el 18080 y el 18443, porque el 80 y el 443 los ocupa otro proyecto.
 
-**Qué falta.** Construir la imagen `ce-uda:1.0.0` y levantarla en una máquina limpia. La construcción
-descarga:
+**Lo que no se pudo comprobar aquí:** la pantalla en un navegador contra el proxy. Kaspersky Premium
+intercepta el HTTPS de los navegadores de esta máquina y bloquea el certificado propio antes de llegar
+al despliegue; saltarse esa protección no es decisión del equipo de desarrollo.
 
-- la imagen base `python:3.12.14-slim-trixie` de Docker Hub;
-- los paquetes de Python de PyPI;
-- Chromium y OpenSSL de los repositorios de Debian.
+### Criterio 6 · Rendimiento con 20 usuarios — se cumple
 
-Estimación a partir de las capas de la imagen anterior: unos 400 MB de descarga, que ocupan unos 1,3 GB
-construidos. Hace falta el permiso del responsable antes de descargarlos.
+**Evidencia, ejecutada del 16 de septiembre a las 23:57 al 17 a las 00:14**, sobre el despliegue sin
+caché de la imagen 1.0.0 con los límites de la Tabla 25. Está en [`informes/rendimiento.md`](rendimiento.md)
+y en `informes/rendimiento.json`.
 
-### Criterio 6 · Rendimiento con 20 usuarios — cumplido en `ba991af`, sin repetir sobre la versión entregada
+- **Modelo de sesiones** (el que eligió el responsable): 20 usuarios durante 10 minutos, con 138 a 144
+  medidas por operación. **Las ocho operaciones de la Tabla 21 quedan dentro de su p95 y de su máximo,
+  sin un error.**
 
-**Evidencia.** [`informes/rendimiento.md`](rendimiento.md), medido el 16 de septiembre de 2026 sobre
-`ba991af`:
+  | Operación | p95 / máximo (ms) | Objetivo |
+  |---|---:|---:|
+  | Carga inicial de la pantalla | 579 / 2897 | 2000 / 4000 |
+  | Importación de 10 MB | 3028 / 5341 | 5000 / 15 000 |
+  | Medidas, 10 000 filas | 213 / 375 | 300 / 1000 |
+  | Medidas, 100 000 filas | 540 / 1113 | 1500 / 4000 |
+  | Especificación de un gráfico | 140 / 280 | 500 / 2000 |
+  | PNG a 300 ppp | 542 / 1540 | 1500 / 4000 |
+  | PDF, 10 resultados y 5 gráficos | 2273 / 3258 | 3000 / 8000 |
+  | Tamaño de muestra | 32 / 137 | 50 / 200 |
 
-- el despliegue completo con los límites de la Tabla 25 y el modelo de carga que eligió el responsable
-  (20 usuarios en sesión, con pausas, durante 10 minutos);
-- las ocho operaciones de la Tabla 21 dentro de su objetivo p95 y de su máximo, sin un error;
-- el peor caso, como prueba de robustez, sin caídas ni intercambio.
+- **Memoria:** 529 MB de pico del proceso y 744 MB del contenedor sin caché, sin intercambio.
+- **Peor caso**, como prueba de robustez: los 20 a la vez en cada operación. Resiste, con 0 errores, 0
+  muertes por memoria y 0 reinicios. El pico sin caché llegó a 899 MB, de 1024.
+- **Límites y sin bloqueo:** se cumplen.
 
-**Por qué no se da por cumplido para la entrega.** Entre `ba991af` y el código que se entrega hay 57
-commits, que cambian 100 archivos de `app/`, `core/`, el `Dockerfile`, `docker-compose.yml`, `nginx/` y
-`pyproject.toml` (6579 líneas añadidas y 828 quitadas). Entre esos cambios hay algunos que pueden mover
-los tiempos:
+**A tener en cuenta** (riesgos del informe):
 
-- la protección contra CSRF en cada petición;
-- MongoDB con autenticación;
-- el motor 1.0.0;
-- la copia de los datos al guardar.
-
-**Qué falta.** Repetir `python tasks.py rendimiento` y `python tasks.py robustez` con la imagen 1.0.0,
-que depende del mismo permiso que el criterio 5.
+- lo más justo es el PDF (2273 ms para 3000) y las medidas de 10 000 filas (213 ms para 300);
+- el peor caso salió entre un 10 y un 45 % más lento que en `ba991af`, sin investigar;
+- se midió en la máquina de desarrollo, con otros proyectos en marcha: conviene repetirlo en el
+  servidor de la Universidad.
 
 ### Criterio 7 · Prueba con cinco usuarios — no realizada
 
@@ -254,6 +264,21 @@ tal como llegó al cierre. Después, sobre el código final, con las dos correcc
 
 **Pasan las 3446 pruebas del repositorio**: 2876 sin servicios, 462 de integración y 108 de
 validación.
+
+**Sobre la imagen `ce-uda:1.0.0`, construida sin caché** ([`despliegue-limpio.md`](despliegue-limpio.md))
+
+| Hora | Qué | Resultado |
+|---|---|---|
+| 23:51 | `docker compose build --no-cache --pull app`, desde una exportación de `master` `6b8e8e6` | Imagen en 1 min 23 s |
+| 23:53 | `docker compose up -d --build`, proyecto y volúmenes nuevos | Código 0 a los 15 s; tres servicios sanos a los 21 s |
+| 23:53 | `comprobar_despliegue.py` | 7 correctas, 0 fallidas |
+| 23:54 | Comprobación funcional a través del proxy | 11 de 11 |
+| 23:54 | Copias dentro de los contenedores | Copia, comprobación, restauración y negativa sobre datos; la copia sacada no es un ZIP legible |
+| 23:55 | Recuperación con `CE_MONGO_BD` y clave de sesión nueva | Sanos a los 25 s; 7 y 11 correctas |
+| 23:57 a 00:08 | `scripts/rendimiento.py --sesiones 10 --limites --bloqueo` | Las 8 operaciones cumplen; límites y sin bloqueo, correctos |
+| 00:08 a 00:14 | `scripts/rendimiento.py`, peor caso | Resiste: 0 errores, 0 muertes, 0 intercambio |
+| 00:14 | `down` y `up -d` con los volúmenes | Sanos a los 21 s, sin regenerar claves; 7 y 11 correctas |
+| 00:16 | La pantalla en dos navegadores | Bloqueada por el antivirus de la máquina antes de llegar al despliegue |
 
 ## 4. Lo que se corrigió en el cierre
 
@@ -360,8 +385,8 @@ implementar, pero 17 lo están solo en parte y 4 no se pueden verificar desde el
 
 | Qué | Para qué | Quién |
 |---|---|---|
-| Permiso para descargar lo que construye la imagen 1.0.0 (≈ 400 MB estimados: imagen base de Docker Hub, paquetes de PyPI y Chromium de Debian) | Criterios 5 y 6 | El responsable del proyecto |
-| Construir la imagen, levantar el despliegue en una máquina limpia, comprobarlo y repetir las medidas de rendimiento | Criterios 5 y 6, RNF-POR-01 y RNF-POR-04 | El equipo de desarrollo, con el permiso; la máquina limpia la puede aportar el responsable |
+| Ver la pantalla en un navegador contra el despliegue con proxy (`https://localhost:18443/`, que sigue en marcha): aquí el antivirus bloquea el certificado propio | Completar la demostración del criterio 5 | El responsable, que decide cómo tratar el aviso del antivirus |
+| Repetir el despliegue y las medidas de rendimiento en el servidor de la Universidad | Confirmar los criterios 5 y 6 en el entorno real | Quien opera el servicio |
 | La prueba con cinco personas | Criterio 7 y RNF-USA-01 | El responsable del proyecto |
 | V2.7.4 y V10.3.3 de ASVS | Criterio 8 y RNF-SEG-01 | Quienes operan el correo y el DNS de la Universidad |
 | Crear el repositorio remoto | Publicar el código | El responsable, con sus credenciales |

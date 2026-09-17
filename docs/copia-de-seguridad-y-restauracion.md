@@ -7,6 +7,9 @@ cómo se programan las copias diarias y **cómo se recupera el servicio a partir
 constancia de una restauración efectiva está en
 [`informes/prueba-restauracion.md`](../informes/prueba-restauracion.md).
 
+> En Git Bash de Windows, anteponga `MSYS_NO_PATHCONV=1` a las órdenes con rutas del contenedor
+> (`/copias/…`, `/estado/…`), o Git Bash las convierte en rutas de Windows.
+
 Todo lo hace una sola herramienta, [`scripts/copia_seguridad.py`](../scripts/copia_seguridad.py), con
 cuatro órdenes:
 
@@ -100,6 +103,7 @@ docker compose logs copias
 Con líneas como estas (las cifras son de ejemplo):
 
 ```text
+Copias programadas: cada día a las 03:00 UTC en /copias, cifradas y conservadas 7 días.
 Siguiente copia: 2026-09-17 03:00 UTC.
 Copia hecha en /copias/ce_uda-20260917-0300.zip.cifrada: 6 colecciones, 108 documentos.
 Copia caducada borrada: ce_uda-20260910-0300.zip.cifrada.
@@ -253,8 +257,14 @@ comprueba y se apunta la aplicación a ella. La base anterior queda intacta por 
   - `tests/unit/test_programador_de_copias.py`: el latido y la espera;
   - `tests/integration/test_copia_seguridad.py`: copiar y restaurar en una base vacía con la integridad
     comprobada, y ninguna copia sin contraseña.
-- **Lo que no se ha ejecutado:** las órdenes de este documento **dentro de los contenedores**
-  (`docker compose … run … copias`). Son las mismas órdenes que la prueba ejecutó fuera de ellos, sobre
-  el mismo código. Ejecutarlas exige construir la imagen 1.0.0, pendiente con el criterio 5 del
-  apartado 7.4. El servicio `copias` sí se vio en marcha y sano en la demostración de despliegue del
-  WP3, reiniciándose tras parar MongoDB.
+- **Dentro de los contenedores, el 16 de septiembre de 2026,** sobre la imagen 1.0.0 construida sin
+  caché. Se ejecutaron las órdenes de los apartados 2 a 6:
+  - el servicio `copias`, sano y programado;
+  - la clave generada en `ce-estado`;
+  - copia manual, comprobación, lista y restauración en una base nueva;
+  - la negativa a restaurar sobre datos;
+  - la copia sacada con `docker compose cp`, que sin la contraseña no es un ZIP legible;
+  - la recuperación del paso 5, con `CE_MONGO_BD` y una clave de sesión nueva en el `.env`, y la
+    comprobación del paso 6.
+
+  La salida está en [`informes/despliegue-limpio.md`](../informes/despliegue-limpio.md).

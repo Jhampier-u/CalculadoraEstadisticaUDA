@@ -194,11 +194,14 @@ El conjunto de trabajo abierto tiene 24 filas; la primera es [62, 'Administraci�
 
 ## Lo que esta prueba no cubre
 
-- **Las órdenes dentro de los contenedores** (`docker compose … run … copias`) y la copia diaria del
-  servicio `copias`. Es el mismo código, pero ejecutarlo en la imagen 1.0.0 exige construirla, lo que
-  queda pendiente con el criterio 5 del apartado 7.4. La programación y el latido los cubren
-  `tests/unit/test_programador_de_copias.py` y `tests/unit/test_copias.py`. El servicio se vio en marcha
-  y sano en la demostración de despliegue del WP3.
+- **Las órdenes dentro de los contenedores.** Se ejecutaron después, el mismo día, sobre la imagen
+  1.0.0 construida sin caché: copia, comprobación, restauración, negativa sobre datos, copia sacada del
+  servidor y recuperación con la base restaurada ([`despliegue-limpio.md`](despliegue-limpio.md)). En
+  esa base recién desplegada no había cuentas, así que la recuperación de lo guardado es la de esta
+  prueba.
+- **La copia diaria del servicio `copias`**, que se programa para las 03:00 UTC. Se vio el servicio
+  sano y programado, pero no llegar esa hora. La programación y el latido los cubren
+  `tests/unit/test_programador_de_copias.py` y `tests/unit/test_copias.py`.
 - **Una restauración en otra máquina.** Se restauró en otra base del mismo servidor de MongoDB, que es
   lo que manda el procedimiento. En otra máquina cambian las claves, y la prueba ya trata ese caso: la
   docente vuelve a entrar con un enlace nuevo.

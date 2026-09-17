@@ -221,3 +221,4 @@ medio y se reinicia a los dos minutos.
 | `mongo` no llega a `healthy` | `docker compose logs mongo`: cada paso de su arranque lleva el prefijo `arranque de mongo:` |
 | No llegan los enlaces de acceso | `CE_SMTP_URL`, y que el servidor de correo acepte el envío desde este servidor |
 | Muchos 429 | `CE_PETICIONES_POR_MINUTO`: todas las peticiones salen de la misma dirección detrás de otro proxy |
+| El navegador muestra un aviso del antivirus en lugar de la pantalla (por ejemplo, «Se evitó la visita a un sitio web no confiable») | El antivirus analiza el HTTPS y no acepta el certificado propio del primer arranque. Monte el certificado de la Universidad (apartado 4), o añada una excepción para esa dirección si quien administra el equipo lo permite |

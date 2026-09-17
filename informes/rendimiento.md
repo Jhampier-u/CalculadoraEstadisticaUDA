@@ -2,20 +2,20 @@
 
 **Calculadora Estadística UDA** · ERS v1.3, apartado 4.4 (Tabla 21, RNF-REN-01 a RNF-REN-06) y criterio de aceptación 6 del apartado 7.4.
 
-Medido el 16 de septiembre de 2026 sobre el commit `ba991af` con `scripts/rendimiento.py`. Los datos completos de las medidas finales están en [`rendimiento.json`](rendimiento.json) (modelo de sesiones, límites y sin bloqueo) y [`robustez.json`](robustez.json) (peor caso).
+**Medido sobre la versión entregada** del 16 de septiembre de 2026 a las 23:57 al 17 de septiembre a las 00:14 (UTC−05:00), con `scripts/rendimiento.py`: `master` `6b8e8e6`, imagen `ce-uda:1.0.0` construida sin caché y desplegada con un único comando ([`despliegue-limpio.md`](despliegue-limpio.md)). Los datos completos están en [`rendimiento.json`](rendimiento.json) (modelo de sesiones, límites y sin bloqueo) y [`robustez.json`](robustez.json) (peor caso). La medida anterior, del 16 de septiembre sobre `ba991af`, antes de la fase de corrección del E-28, se conserva al final para comparar.
 
 ## Veredicto
 
-**El criterio de aceptación 6 se cumple.** Con 20 usuarios concurrentes trabajando en sesión durante 10 minutos sobre los límites de la Tabla 25, las ocho operaciones de la Tabla 21 quedan dentro de su objetivo p95 y de su máximo admisible, sin un solo error.
+**El criterio de aceptación 6 se cumple sobre la versión entregada.** Con 20 usuarios concurrentes trabajando en sesión durante 10 minutos sobre los límites de la Tabla 25, las ocho operaciones de la Tabla 21 quedan dentro de su objetivo p95 y de su máximo admisible, sin un solo error.
 
 | Requisito | Resultado |
 |---|---|
-| RNF-REN-01 · Tabla 21 con 20 usuarios | **Cumple.** Las 8 operaciones, en dos medidas seguidas de 10 minutos. |
-| RNF-REN-02 · 100 000 filas × 50 columnas | **Cumple por importación de archivo** (vista previa 0,95 s, confirmación 3,8 s, seis medidas de las 50 variables 1,7 s). Por la interfaz en JSON, ese tamaño con decimales ocupa 24 MB y se rechaza por el límite general de envío: ver *Riesgos*. |
+| RNF-REN-01 · Tabla 21 con 20 usuarios | **Cumple.** Las 8 operaciones, con 0 errores; la más justa es el PDF, con 2273 ms de p95 para un objetivo de 3000. |
+| RNF-REN-02 · 100 000 filas × 50 columnas | **Cumple por importación de archivo** (vista previa 1,0 s, confirmación 4,0 s, seis medidas de las 50 variables 1,8 s). Por la interfaz en JSON, ese tamaño con decimales ocupa 24 MB y se rechaza con un mensaje que dice cómo cargarlo: ver *Riesgos*. |
 | RNF-REN-03 · 10 MB configurables | **Cumple.** `CE_MAX_MB_ARCHIVO`; el límite lo aplica el proxy (Tabla 24) con el mensaje de la aplicación. |
 | RNF-REN-04 · rechazo explícito, sin agotar la memoria | **Cumple.** Cada exceso responde con el límite y el valor recibido; en el peor caso nada muere, nada se queda sin memoria y nada intercambia. |
-| RNF-REN-05 · proceso ≤ 1 GB | **Cumple.** Pico del proceso: 534 MB en sesión, 651 MB en el peor caso. |
-| RNF-REN-06 · lo largo no bloquea | **Cumple.** Con 4 análisis de 100 000 filas en curso, el cálculo del tamaño de muestra responde en 152 ms de p95 (3 ms sin carga). |
+| RNF-REN-05 · proceso ≤ 1 GB | **Cumple.** Pico del proceso: 529 MB en sesión y 680 MB en el peor caso. |
+| RNF-REN-06 · lo largo no bloquea | **Cumple.** Con 4 análisis de 100 000 filas en curso, el cálculo del tamaño de muestra responde en 190 ms de p95 (1 ms sin carga). |
 
 ## Cómo se mide
 
@@ -51,8 +51,9 @@ El apartado 4.4 manda medir «en el servidor, desde la recepción de la petició
 | Máquina | Intel Core i7-14700 (28 hilos), 31,6 GB, Windows 11 Pro |
 | Contenedores | Docker Desktop 29.5.3 y Compose 5.1.4 sobre WSL2 (núcleo 6.18.33.1), 15,4 GB para la máquina virtual |
 | Límites (Tabla 25) | proxy 0,5 vCPU y 256 MB; aplicación 2 vCPU y 1 GB; MongoDB 1 vCPU y 1 GB |
-| Imagen | Python 3.12.14, Chromium 152.0.7977.82, MongoDB 8.0.30 |
+| Imagen | `ce-uda:1.0.0` construida sin caché desde `master` `6b8e8e6` ([`despliegue-limpio.md`](despliegue-limpio.md)): Python 3.12.14, Chromium 152.0.7977.82; MongoDB 8.0.30 |
 | Configuración | la de `docker-compose.yml`, con `CE_PETICIONES_POR_MINUTO=1000000`: los 20 usuarios salen de la misma dirección y el límite de RF-API-05 los frenaría |
+| Otros contenedores | la máquina es de desarrollo: durante la medida de la versión entregada había otros 27 contenedores de otros proyectos en marcha |
 
 Docker da a cada contenedor, además de su límite de memoria, otro tanto de intercambio. La prueba mide también cuánto usa: **cero** en las medidas finales.
 
@@ -64,9 +65,83 @@ python tasks.py rendimiento   # sesiones, límites y sin bloqueo → informes/re
 python tasks.py robustez      # peor caso → informes/robustez.json
 ```
 
-En la máquina de medida los puertos 80 y 443 estaban ocupados: se publicaron en 8080 y 8443 y se pasó `--base https://127.0.0.1:8443` a `scripts/rendimiento.py`.
+`tasks.py` usa los nombres de contenedor del proyecto por defecto y el puerto 443. En la máquina de medida, los puertos 80 y 443 estaban ocupados y el despliegue era el proyecto `ce-uda-limpio`, así que se llamó directamente al programa:
 
-## Resultados
+```bash
+python scripts/rendimiento.py --base https://127.0.0.1:18443 --aplicacion ce-uda-limpio-app-1 --proxy ce-uda-limpio-proxy-1 --sesiones 10 --limites --bloqueo --salida informes/rendimiento.json
+python scripts/rendimiento.py --base https://127.0.0.1:18443 --aplicacion ce-uda-limpio-app-1 --proxy ce-uda-limpio-proxy-1 --salida informes/robustez.json
+```
+
+## Resultados de la versión entregada
+
+### Modelo de sesiones: criterio 6
+
+Tiempos en milisegundos, medidos en el proxy. La última columna es la medida de `ba991af`, para comparar.
+
+| Operación | Volumen | Medidas | p50 | **p95** | Máximo | Objetivo p95 / máximo | Veredicto | *`ba991af`: p95 / máximo* |
+|---|---|---:|---:|---:|---:|---:|---|---|
+| Carga inicial de la pantalla | – | 140 | 200 | **579** | 2897 | 2000 / 4000 | cumple | *526 / 1757* |
+| Importación y validación | 10 MB | 141 | 1401 | **3028** | 5341 | 5000 / 15 000 | cumple | *2274 / 4155* |
+| Conjunto completo de medidas | 10 000 filas | 143 | 16 | **213** | 375 | 300 / 1000 | cumple | *189 / 668* |
+| Conjunto completo de medidas | 100 000 filas | 144 | 188 | **540** | 1113 | 1500 / 4000 | cumple | *419 / 722* |
+| Especificación de un gráfico | 10 000 filas | 144 | 12 | **140** | 280 | 500 / 2000 | cumple | *144 / 284* |
+| Gráfico en PNG a 300 ppp | – | 143 | 173 | **542** | 1540 | 1500 / 4000 | cumple | *455 / 791* |
+| Exportación a PDF | 10 resultados y 5 gráficos | 143 | 1118 | **2273** | 3258 | 3000 / 8000 | cumple | *2511 / 3066* |
+| Cálculo del tamaño de muestra | – | 138 | 1 | **32** | 137 | 50 / 200 | cumple | *37 / 118* |
+
+Sin errores, sin muertes por memoria y sin reinicios. Memoria del contenedor de la aplicación: 529 MB de pico del proceso, 744 MB sin caché, 834 MB con caché, 0 MB de intercambio.
+
+### Peor caso: robustez
+
+Los 20 usuarios a la vez en cada operación, 100 medidas por operación. No se juzga contra la Tabla 21.
+
+| Operación | p95 / máximo (ms) | Errores | Pico del proceso / sin caché / intercambio (MB) | Robustez | *`ba991af`: p95 / máximo* |
+|---|---:|---|---:|---|---|
+| Medidas, 10 000 filas | 603 / 767 | – | 358 / 543 / 0 | resiste | *421 / 465* |
+| Medidas, 100 000 filas | 6067 / 7823 | – | 680 / 866 / 0 | resiste | *5020 / 7220* |
+| Especificación de un gráfico | 314 / 315 | – | 485 / 672 / 0 | resiste | *250 / 261* |
+| PNG a 300 ppp | 2759 / 2990 | – | 453 / 707 / 0 | resiste | *2460 / 2515* |
+| Importación de 10 MB | 24 794 / 25 729 | – | 568 / 753 / 0 | resiste | *21 511 / 22 876* |
+| PDF | 15 986 / 16 583 | – | 427 / 697 / 0 | resiste | *14 113 / 14 191* |
+| Tamaño de muestra | 20 / 31 | – | 427 / 651 / 0 | resiste | *9 / 9* |
+| Carga inicial de la pantalla | 6431 / 6825 | – | 678 / 899 / 0 | resiste | *5016 / 5751* |
+
+Ninguna muerte por memoria, ningún reinicio y ningún error. El pico sin caché llegó a 899 MB, de 1024.
+
+### Límites: RNF-REN-02, RNF-REN-03 y RNF-REN-04
+
+Un solo usuario; tiempos del cliente.
+
+| Caso | Versión entregada | *`ba991af`* |
+|---|---|---|
+| 100 000 × 50 por importación: vista previa | 200 en 1011 ms | *200 en 948 ms* |
+| 100 000 × 50 por importación: confirmar | 201 en 3961 ms | *201 en 3766 ms* |
+| 100 000 × 50: seis medidas de las 50 variables | 201 en 1827 ms | *201 en 1654 ms* |
+| 100 000 × 50 decimales en JSON (24 MB) | 413: «El envío ocupa 24.02 MB y no puede superar 10 MB. Para cargar un conjunto de datos grande, impórtelo como archivo CSV, TSV o XLSX, que ocupa menos que en JSON.» | *413, sin la sugerencia de importar* |
+| 100 001 filas | 422: «El archivo tiene 100 001 filas de datos y el máximo admitido es 100 000.» | *igual* |
+| 51 columnas | 422: «El archivo tiene 51 columnas y el máximo admitido es 50.» | *igual* |
+| Archivo de 10 MB y 100 KB | 413: «El envío ocupa 10.10 MB y el archivo no puede superar 10 MB.» | *igual* |
+
+### Sin bloqueo: RNF-REN-06
+
+Una sonda pide el tamaño de muestra cada 100 ms, primero sola y después con cuatro usuarios calculando sin parar el conjunto completo de medidas de 100 000 filas. Tiempos en el proxy.
+
+| | p50 | p95 | Máximo | *`ba991af`: p95* |
+|---|---:|---:|---:|---:|
+| Sonda sola | 1 ms | 1 ms | 1 ms | *3 ms* |
+| Sonda con los cuatro cálculos en curso | 58 ms | 190 ms | 222 ms | *152 ms* |
+| Cada cálculo de 100 000 filas, cuatro a la vez | 821 ms | 1041 ms | 1063 ms | *954 ms* |
+
+### Comparación con `ba991af`
+
+- **Modelo de sesiones.** Sigue cumpliendo todo. El PDF mejora (p95 de 2511 a 2273 ms) y el resto sube algo: la importación, de 2274 a 3028 ms de p95, y las medidas de 10 000 filas, de 189 a 213 ms, con un objetivo de 300.
+- **Peor caso.** Es entre un 10 y un 45 % más lento, y la muestra pasa de 9 a 20 ms. No se ha investigado la causa. Entre las dos medidas cambió lo siguiente:
+  - llegó la fase de corrección del E-28: la protección contra CSRF, la autenticación de MongoDB, el motor 1.0.0 y la copia de los datos al guardar;
+  - la máquina, que es de desarrollo, tenía otros contenedores en marcha.
+
+## Medida anterior, sobre `ba991af`
+
+Medida el 16 de septiembre de 2026, al cerrar los bloques de rendimiento y antes de la fase de corrección del E-28. *Antes* es aquí la medida de partida, sobre el código anterior a esos bloques.
 
 ### Modelo de sesiones: criterio 6
 
@@ -165,10 +240,14 @@ Descartado tras medirlo: una segunda pestaña de Chromium, que da un 14 % más d
 
 ## Riesgos y pendientes
 
-1. **El PDF es lo que antes dejaría de cumplir.** Su p95 fue 2,51 s y 2,89 s en las dos medidas finales, con un objetivo de 3 s. Depende de un único Chromium: con más usuarios, o PDF con más gráficos, es lo primero que se saldría de la Tabla 21.
-2. **Margen de memoria.** Pico sin caché: 756 MB en sesión y 875 MB en el peor caso, de 1024. El contenedor puede además intercambiar hasta 1 GB, porque es lo que Docker da por defecto. Si se prefiere un límite estricto, habría que añadir `memswap_limit: 1g` al servicio: es una decisión de despliegue, no se ha cambiado.
-3. **RNF-REN-02 por la interfaz en JSON.** 100 000 × 50 decimales ocupan 24 MB y superan el límite general de envío del proxy, 10 MB, que protege la memoria: leer un conjunto en JSON ocupa unas 45 veces lo que pesa. Se rechaza con mensaje explícito. Por importación de archivo, el mismo tamaño sí se admite. Admitirlo también en JSON exigiría reducir antes la memoria de esa ruta.
-4. **Medido en una máquina de desarrollo.** Docker Desktop sobre WSL2; los vCPU de la Tabla 25 son hilos de un i7-14700. Conviene repetir `tasks.py rendimiento` y `tasks.py robustez` en el servidor de la Universidad antes de la entrega.
+1. **El PDF y las medidas de 10 000 filas son lo que antes dejaría de cumplir.**
+   - El PDF da 2273 ms de p95 para un objetivo de 3000 y depende de un único Chromium: con más usuarios o con PDF de más gráficos, es lo primero que se saldría de la Tabla 21.
+   - Las medidas de 10 000 filas dan 213 ms para un objetivo de 300.
+2. **Margen de memoria.**
+   - El pico sin caché fue de 744 MB en sesión y de 899 MB en el peor caso, de 1024.
+   - Además, el contenedor puede intercambiar hasta 1 GB, porque es lo que Docker da por defecto. Si se prefiere un límite estricto, habría que añadir `memswap_limit: 1g` al servicio. Es una decisión de despliegue, y no se ha cambiado.
+3. **RNF-REN-02 por la interfaz en JSON.** 100 000 × 50 decimales ocupan 24 MB y superan el límite general de envío del proxy, 10 MB, que protege la memoria: leer un conjunto en JSON ocupa unas 45 veces lo que pesa. Se rechaza con un mensaje que explica cómo cargarlo, y por importación de archivo el mismo tamaño sí se admite. Admitirlo también en JSON exigiría reducir antes la memoria de esa ruta.
+4. **Medido en una máquina de desarrollo**, con Docker Desktop sobre WSL2 y otros proyectos en marcha; los vCPU de la Tabla 25 son hilos de un i7-14700. Conviene repetir `tasks.py rendimiento` y `tasks.py robustez` en el servidor de la Universidad antes de la entrega.
 5. **RF-API-05 desactivado durante la medida**, porque todas las peticiones salen de la misma dirección. El límite por dirección no forma parte de lo medido.
 6. **Piezas internas de dos bibliotecas.** La escritura de imágenes del PDF usa atributos internos de reportlab 5.0.1, y el dibujante usa la función con la que choreographer mata un navegador. Las versiones están fijadas y hay pruebas que lo cubren, pero al actualizar cualquiera de las dos hay que revisarlo.
 7. **`gc()` depende del lanzador de la imagen** (`scripts/chromium`; lo comprueba `tests/unit/test_despliegue.py`). Fuera de la imagen, por ejemplo al desarrollar en Windows, la basura no se recoge y Chromium crece hasta que se renueva, cada 500 dibujos.
