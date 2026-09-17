@@ -589,9 +589,9 @@ Tres servicios, los de la Tabla 25 de la ERS, y un cuarto opcional para las copi
 
 | Servicio | Qué hace | Puertos | Recursos |
 |---|---|---|---|
-| `proxy` | Nginx: TLS, cabeceras de seguridad y límite de subida | 443 publicado, 80 redirige | 0,5 vCPU, 256 MB |
-| `app` | La aplicación FastAPI | 8000, solo en la red interna | 2 vCPU, 1 GB |
-| `mongo` | La base de datos | 27017, solo en la red interna | 1 vCPU, 1 GB, volumen persistente |
+| `proxy` | Nginx: TLS, cabeceras de seguridad, límite de subida y páginas de error en español | 443 publicado, 80 redirige (`CE_PUERTO_HTTPS`, `CE_PUERTO_HTTP`) | 0,5 vCPU, 256 MB |
+| `app` | La aplicación FastAPI | `CE_PUERTO` (8000), solo en la red interna | 2 vCPU, 1 GB |
+| `mongo` | La base de datos, con autenticación | 27017, solo en la red interna | 1 vCPU, 1 GB, volumen persistente |
 | `copias` | Copias cifradas diarias (perfil `copias`) | ninguno | 0,5 vCPU, 512 MB |
 
 Ningún servicio salvo el proxy publica un puerto (RF-COM-02). `mongo` y `copias` viven en una red
@@ -608,25 +608,40 @@ docker compose up -d --build
 No hay que crear ningún archivo antes. Cada variable trae su valor por defecto en el
 `docker-compose.yml`, y las tres claves —sesión, administración y copias— las genera el arranque
 de la imagen al azar y las guarda en el volumen `ce-estado`, nunca en la imagen ni en el
-repositorio. El primer arranque genera también un certificado propio para que el proxy hable TLS
+repositorio. La contraseña de la aplicación en MongoDB la genera, del mismo modo, el arranque de la
+base, en su volumen `ce-clave-mongo` (ver [Base de datos con autenticación](#base-de-datos-con-autenticación)).
+El primer arranque genera también un certificado propio para que el proxy hable TLS
 desde el principio; la pantalla queda en `https://localhost/` y el navegador avisará de que el
 certificado no lo firma nadie conocido, que es exactamente lo que debe hacer.
 
 Para el despliegue de la Universidad se escribe un `.env` al lado del `docker-compose.yml`, que
-docker compose lee por su cuenta, con al menos el nombre del servidor, la dirección pública y las
-tres claves propias; y se monta el certificado de la Universidad sobre el volumen del proxy:
+docker compose lee por su cuenta, **solo con lo que cambia**: al menos el nombre del servidor, la
+dirección pública y las tres claves propias, y si se quiere, la contraseña de MongoDB. Y se monta el
+certificado de la Universidad sobre el volumen del proxy:
 
 ```bash
-cp .env.example .env                         # y cambie CE_CLAVE_*, CE_URL_BASE y CE_SERVIDOR_NOMBRE
+# .env
+CE_SERVIDOR_NOMBRE=estadistica.uazuay.edu.ec
+CE_URL_BASE=https://estadistica.uazuay.edu.ec
+CE_CLAVE_SESION=…
+CE_CLAVE_ADMIN=…
+CE_CLAVE_COPIAS=…
+```
+
+```bash
 docker compose --profile copias up -d --build
 ```
+
+No copie `.env.example` tal cual: es la configuración de la máquina de desarrollo, con
+`CE_ENTORNO=desarrollo` —que en los contenedores activa la recarga automática y apaga el reinicio
+ante fallos— y un MongoDB en `localhost`.
 
 ### Parada
 
 ```bash
 docker compose stop            # para los contenedores; los datos y las copias siguen ahí
 docker compose down            # los para y los borra; los volúmenes se conservan igualmente
-docker compose down --volumes  # borra también los datos, las copias y el certificado
+docker compose down --volumes  # borra también los datos, las copias, las claves y el certificado
 ```
 
 `down --volumes` es irreversible: hágalo solo cuando quiera empezar de cero.
@@ -648,7 +663,8 @@ por la versión del proyecto, y el contenido de los volúmenes no depende de ell
 
 ### Entornos
 
-Los tres entornos de la Tabla 26 son **la misma imagen** con distinta configuración:
+Los tres entornos de la Tabla 26 son **la misma imagen, con la misma orden**, y distinta
+configuración, aportada solo por variables de entorno (apartado 6.4):
 
 ```bash
 # Desarrollo: recarga automática, registro detallado, sin TLS, en http://127.0.0.1:8000/
@@ -661,20 +677,139 @@ docker compose -f docker-compose.yml -f docker-compose.pruebas.yml up -d
 docker compose --profile copias up -d
 ```
 
-En desarrollo se monta el código del repositorio sobre el de la imagen, así que un cambio en
-`app/` o en `core/` recarga la aplicación sin reconstruir nada.
+La orden de la imagen es `aplicacion`, y su arranque ([`scripts/entrada.sh`](scripts/entrada.sh)) la
+convierte en la de uvicorn con la dirección y el puerto de `CE_HOST` y `CE_PUERTO`. Lo que
+distingue a los entornos lo decide `CE_ENTORNO`:
+
+| `CE_ENTORNO` | Recarga al cambiar el código | Reinicio ante un fallo persistente |
+|---|---|---|
+| `desarrollo` | Sí | No: el contenedor se marca enfermo, y ya está |
+| `pruebas` | No | No |
+| `produccion` | No | Sí |
+
+Las superposiciones cambian variables, los servicios que se levantan y los montajes: en desarrollo
+se monta el código del repositorio sobre el de la imagen, así que un cambio en `app/` o en `core/`
+recarga la aplicación sin reconstruir nada; en pruebas, la base vive en memoria.
+
+### Base de datos con autenticación
+
+MongoDB exige usuario y contraseña (RNF-BDD-05). Ni el usuario ni la contraseña están en el código,
+en la imagen ni en `docker-compose.yml`:
+
+- **El usuario** es `CE_MONGO_USUARIO`, `calculadora` si no se da otro. No es un secreto.
+- **La contraseña** es `CE_MONGO_CLAVE` si llega del entorno. Si no, el arranque de la base
+  ([`mongo/arranque.sh`](mongo/arranque.sh)) genera una al azar la primera vez y la guarda en el
+  volumen `ce-clave-mongo`. La aplicación y las copias la leen de ahí, en solo lectura; MongoDB no
+  monta el volumen de los secretos de la aplicación.
+- **El usuario se prepara en cada arranque** de `mongo`: antes de arrancar la base de verdad, un
+  `mongod` provisional sin autenticación, que solo escucha dentro del contenedor y en otro puerto,
+  crea el usuario si no existe o le pone la contraseña vigente. Así, cambiar la contraseña es
+  escribirla en el `.env` y volver a levantar el despliegue.
+- **El papel** del usuario es `readWriteAnyDatabase`: lee y escribe las bases de la aplicación
+  —también la base nueva en la que se restaura una copia— y no puede crear usuarios, ver los de
+  otros ni apagar el servidor.
+- Sin `--auth` en la orden, o sin usuario, `mongo` no arranca: dice por qué en su registro.
+
+La comprobación de estado de la aplicación y la de las copias entran con esas credenciales, y la de
+MongoDB también: responder a `ping` no basta, porque MongoDB lo contesta sin credenciales.
+
+#### Un volumen de datos creado antes sin autenticación
+
+Los despliegues anteriores a la E-28 tienen su volumen `ce-datos` sin ningún usuario. **No hay que
+hacer nada**: al levantar esta versión, el arranque de `mongo` crea el usuario de la aplicación
+sobre los datos que ya hay, y desde ese momento la base exige credenciales. Lo comprueba
+`tests/integration/test_mongo_con_autenticacion.py` con un volumen escrito por un MongoDB sin
+autenticación. Como antes de cualquier actualización, conviene tener una copia reciente
+([Copia de seguridad](#copia-de-seguridad)).
+
+```bash
+git pull
+docker compose --profile copias up -d --build
+docker compose logs mongo | grep "usuario de la aplicación"     # «creado el usuario de la aplicación: calculadora»
+```
+
+Si `mongo` no llega a `healthy`, `docker compose logs mongo` dice por qué: su arranque escribe cada
+paso con el prefijo `arranque de mongo:`.
+
+### Comprobación de estado y reinicio automático
+
+Cada servicio se comprueba a sí mismo y a sus dependencias (RNF-FIA-02):
+
+| Servicio | Qué comprueba | Cómo |
+|---|---|---|
+| `app` | La aplicación, el motor de cálculo y MongoDB, con sus credenciales | `/api/v1/health` responde 200 ([`scripts/vigilante.py`](scripts/vigilante.py)) |
+| `copias` | Que su programador sigue vivo y que MongoDB le responde | El latido que deja el programador cada 30 s mientras espera la hora de la copia |
+| `mongo` | Que responde y que admite a la aplicación en su base | [`mongo/salud.sh`](mongo/salud.sh) |
+| `proxy` | Que Nginx responde y que la aplicación le responde a él | `/estado-del-proxy`, que pasa a `/api/v1/health`: basta con que la aplicación responda, aunque sea para decir que le falla MongoDB, porque eso lo vigila ella |
+
+**Con docker compose, `restart` solo actúa si el proceso termina**: un contenedor `unhealthy` sigue
+en marcha indefinidamente, y el proxy le sigue enviando peticiones. Por eso la comprobación de cada
+servicio es también su vigilante: Docker lo marca `unhealthy` tras `retries` fallos seguidos (3, o
+5 en `mongo`), y si la comprobación siguiente también falla, el vigilante termina su proceso
+principal y `restart: unless-stopped` lo vuelve a arrancar. Si el proceso no acaba —uvicorn espera
+sin plazo a las peticiones en curso—, en la comprobación siguiente mata a todos los procesos del
+contenedor. Los fallos del periodo de arranque no cuentan, y la cuenta empieza de cero en cada
+reinicio. Todos los servicios arrancan con `init: true`, que es quien recibe la señal.
+
+Con los plazos de `docker-compose.yml`, un servicio que deja de funcionar se ve enfermo al minuto y
+medio y se reinicia a los dos minutos. Si lo que falla es MongoDB, la aplicación se reinicia cada
+pocos minutos hasta que la base vuelve, y en cuanto vuelve, todo pasa a `healthy`. El reinicio queda
+en el registro del contenedor (`vigilante_termina_el_proceso` en la aplicación, `vigilante:` en
+MongoDB y en el proxy).
+
+El vigilante solo termina procesos con `CE_ENTORNO=produccion` (Tabla 26). En los otros entornos,
+la comprobación es la misma y el contenedor se marca enfermo, pero nadie lo reinicia.
+
+### Errores del proxy
+
+Cuando la aplicación no responde, el que contesta es Nginx, y antes lo hacía con su página en
+inglés y el código como único contenido (RNF-USA-07). Ahora contesta con las de
+[`nginx/errores`](nginx/errores), en español, con la causa y lo que se puede hacer:
+
+- a `/api/` y a `/fragmentos/`, el cuerpo de error común de la interfaz, `{codigo, mensaje, detalles}`,
+  que la rejilla enseña en pantalla;
+- a lo demás, una página HTML sin nada que cargar: con la aplicación parada no hay `/static`.
+
+| Código | Cuándo | `codigo` |
+|---|---|---|
+| 502 | La aplicación no responde: parada o reiniciándose | `aplicacion_no_disponible` |
+| 504 | La aplicación tarda más de 120 s en responder. Si ni siquiera se pudo conectar con ella, la explicación es la del 502 | `respuesta_demasiado_lenta` |
+| 503 | Nginx no puede atender la petición. La configuración actual no lo produce: la página está por si cambia | `servicio_no_disponible` |
+| 404 | Alguien pide desde fuera una ruta interna del proxy | `no_encontrado` |
+
+Los errores que escribe la aplicación pasan tal cual: el proxy solo sustituye los suyos.
 
 ### Qué mirar cuando algo va mal
 
 ```bash
-docker compose ps                      # estado y salud de cada contenedor
-docker compose logs -f app             # registro estructurado, una línea JSON por evento
-docker compose exec app python -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8000/api/v1/health').read())"
+docker compose ps                                          # estado y salud de cada contenedor
+docker compose logs -f app                                 # registro estructurado, una línea JSON por evento
+docker inspect --format '{{json .State.Health}}' $(docker compose ps -q app)   # las últimas comprobaciones, con su motivo
+docker inspect --format '{{.RestartCount}}' $(docker compose ps -q app)        # cuántas veces se ha reiniciado
+python tasks.py comunicaciones                             # HTTPS, TLS, cabeceras y estado, desde fuera
 ```
 
-Cada servicio se comprueba a sí mismo y se reinicia solo ante un fallo persistente (RNF-FIA-02).
-La comprobación de la aplicación mira también MongoDB: si la base no responde, el contenedor se
-marca enfermo, el proxy deja de enviarle peticiones nuevas y Docker lo reinicia.
+### Comprobación en vivo de las comunicaciones
+
+[`scripts/comprobar_despliegue.py`](scripts/comprobar_despliegue.py) comprueba un despliegue en
+marcha desde fuera, como llega un navegador (RF-COM-01, verificación por prueba):
+
+1. el HTTP responde 301 hacia la misma ruta, con su consulta, en el puerto HTTPS publicado;
+2. TLS 1.2 y TLS 1.3 conectan;
+3. TLS 1.1 se rechaza; si el OpenSSL de la máquina que comprueba no puede ni ofrecerlo, lo dice y no
+   lo da por rechazado;
+4. llegan las cuatro cabeceras de RF-COM-03, en `/` y en `/api/v1/health`;
+5. `/api/v1/health` responde 200 con MongoDB operativa.
+
+```bash
+python tasks.py comunicaciones                                        # localhost, 80 y 443
+CE_PUERTO_HTTP=18080 CE_PUERTO_HTTPS=18443 python tasks.py comunicaciones
+python scripts/comprobar_despliegue.py --servidor estadistica.uazuay.edu.ec --ca autoridad.pem
+```
+
+Toma el servidor y los puertos de `CE_SERVIDOR_NOMBRE`, `CE_PUERTO_HTTP` y `CE_PUERTO_HTTPS`, como
+compose, o de sus argumentos. El certificado propio del primer arranque no lo firma nadie conocido,
+así que por defecto no se verifica; con `--ca`, sí. Sale con 1 si algo falla.
 
 ## Tareas
 
@@ -695,6 +830,7 @@ marca enfermo, el proxy deja de enviarle peticiones nuevas y Docker lo reinicia.
 | `todo` | `revisar` + `probar` + `integracion` + `vulnerabilidades`: lo que debe pasar antes de cerrar una tarea, y lo que ejecuta la comprobación continua en cada envío |
 | `rendimiento` | Mide un despliegue en marcha contra la Tabla 21: 20 usuarios en sesión durante 10 minutos, los límites de RNF-REN-02 a RNF-REN-04 y el no bloqueo de RNF-REN-06. Deja los datos en `informes/rendimiento.json` |
 | `robustez` | El peor caso sobre un despliegue en marcha: los 20 usuarios a la vez en cada operación. Deja los datos en `informes/robustez.json` |
+| `comunicaciones` | Comprueba en vivo un despliegue en marcha: el 301 de HTTP a HTTPS, TLS 1.2 y 1.3 aceptados y TLS 1.1 rechazado, las cabeceras de RF-COM-03 y `/api/v1/health` con MongoDB operativa. Ver [Comprobación en vivo](#comprobación-en-vivo-de-las-comunicaciones) |
 
 ## Validación numérica
 
@@ -750,8 +886,9 @@ estado de los requisitos B y C.
 core/     biblioteca pura de cálculo: sin red, sin base de datos, sin marco web
 app/      capa de aplicación: API, presentación, servicios y repositorios
 tests/    unit · integration · property · validation
-scripts/  copia de seguridad y arranque de los contenedores
-nginx/    plantilla del proxy inverso: TLS, cabeceras y límite de subida
+scripts/  copia de seguridad, arranque y vigilantes de los contenedores, medidas y comprobaciones
+nginx/    plantilla del proxy inverso: TLS, cabeceras, límite de subida y páginas de error
+mongo/    arranque con autenticación y comprobación de estado de la base de datos
 ```
 
 El despliegue son cuatro archivos en la raíz: `Dockerfile`, `.dockerignore`,
