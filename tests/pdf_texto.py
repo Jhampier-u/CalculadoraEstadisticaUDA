@@ -40,6 +40,7 @@ __all__ = [
 
 _OBJETO = re.compile(rb"(\d+)\s+0\s+obj\b(.*?)\bendobj", re.DOTALL)
 _FLUJO = re.compile(rb"stream\r?\n(.*?)(?:\r?\n)?endstream", re.DOTALL)
+_INICIO_DE_FLUJO = re.compile(rb">>\s*stream\r?\n")
 _REFERENCIA = re.compile(rb"/%s\s+(\d+)\s+0\s+R")
 _BFCHAR = re.compile(rb"beginbfchar(.*?)endbfchar", re.DOTALL)
 _BFRANGE = re.compile(rb"beginbfrange(.*?)endbfrange", re.DOTALL)
@@ -76,12 +77,22 @@ class _Documento:
         }
 
     def flujo(self, numero: int) -> bytes:
-        """El contenido de un flujo, con sus filtros deshechos en el orden en que se aplicaron."""
+        """El contenido de un flujo, con sus filtros deshechos en el orden en que se aplicaron.
+
+        Los datos se toman por su longitud, ``/Length``, y no buscando dónde acaban: los datos
+        comprimidos pueden terminar en un salto de línea, y el generador escribe ``endstream``
+        justo detrás de ellos, así que ese último byte se confundía con el final del renglón.
+        """
         cuerpo = self.objetos[numero]
-        encontrado = _FLUJO.search(cuerpo)
-        if encontrado is None:
+        inicio = _INICIO_DE_FLUJO.search(cuerpo)
+        if inicio is None:
             return b""
-        datos = encontrado.group(1)
+        longitud = self._longitud(cuerpo[: inicio.start()])
+        if longitud is None:
+            encontrado = _FLUJO.search(cuerpo)
+            datos = b"" if encontrado is None else encontrado.group(1)
+        else:
+            datos = cuerpo[inicio.end() : inicio.end() + longitud]
         filtros = _FILTRO.search(cuerpo)
         for nombre in [] if filtros is None else re.findall(rb"/(\w+)", filtros.group(1)):
             deshacer = _FILTROS.get(nombre)
@@ -89,6 +100,14 @@ class _Documento:
                 return b""
             datos = deshacer(datos)
         return datos
+
+    def _longitud(self, diccionario: bytes) -> int | None:
+        """El ``/Length`` del diccionario de un flujo, directo o en otro objeto."""
+        referencia = self.referencia(diccionario, b"Length")
+        if referencia is not None:
+            valor = self.objetos.get(referencia, b"").strip()
+            return int(valor) if valor.isdigit() else None
+        return self.entero(diccionario, b"Length")
 
     def referencia(self, cuerpo: bytes, clave: bytes) -> int | None:
         encontrado = re.search(_REFERENCIA.pattern % clave, cuerpo)
