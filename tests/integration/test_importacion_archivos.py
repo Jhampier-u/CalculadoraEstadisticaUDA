@@ -683,9 +683,10 @@ NEGATIVA_GENERAL_DEL_PROXY = "/interno/envio-demasiado-grande"
 """Donde el proxy pide el mensaje de cualquier otro envío que no cabe."""
 
 
-def test_la_negativa_general_del_proxy_indica_el_limite_y_el_tamano_recibido() -> None:
+def test_la_negativa_general_indica_limite_tamano_y_como_cargar_un_conjunto_grande() -> None:
     """Medido: un conjunto de 100 000 × 50 decimales en JSON (24 MB) recibía la página de Nginx.
-    No es un archivo: el mensaje habla del envío."""
+    No es un archivo: el mensaje habla del envío. Y dice cómo se carga un conjunto de ese tamaño,
+    que por JSON no cabe: importándolo como archivo (decisión 2 tras la revisión E-28, RNF-REN-02)."""
     with _cliente() as cliente:
         respuesta = cliente.get(
             NEGATIVA_GENERAL_DEL_PROXY,
@@ -694,17 +695,21 @@ def test_la_negativa_general_del_proxy_indica_el_limite_y_el_tamano_recibido() -
     assert respuesta.status_code == 413
     assert respuesta.json() == {
         "codigo": "envio_demasiado_grande",
-        "mensaje": "El envío ocupa 24.25 MB y no puede superar 10 MB.",
+        "mensaje": (
+            "El envío ocupa 24.25 MB y no puede superar 10 MB. Para cargar un conjunto de datos "
+            "grande, impórtelo como archivo CSV, TSV o XLSX, que ocupa menos que en JSON."
+        ),
         "detalles": [],
     }
 
 
-def test_sin_tamano_declarado_la_negativa_general_indica_el_limite() -> None:
+def test_sin_tamano_la_negativa_general_indica_el_limite_y_como_cargar_un_conjunto_grande() -> None:
     with _cliente(CE_MAX_MB_ARCHIVO=3) as cliente:
         respuesta = cliente.get(NEGATIVA_GENERAL_DEL_PROXY)
     assert (respuesta.status_code, respuesta.json()["mensaje"]) == (
         413,
-        "El envío supera el máximo de 3 MB.",
+        "El envío supera el máximo de 3 MB. Para cargar un conjunto de datos grande, impórtelo "
+        "como archivo CSV, TSV o XLSX, que ocupa menos que en JSON.",
     )
 
 
