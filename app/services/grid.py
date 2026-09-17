@@ -414,11 +414,16 @@ def categories_in_order(content: GridContent, column: int) -> tuple[str, ...]:
 
 
 def move_category(order: Sequence[str], index: int, offset: int) -> tuple[str, ...]:
-    """El orden con una categoría movida un puesto arriba (``-1``) o abajo (``1``)."""
+    """El orden con una categoría movida ``offset`` puestos: hacia arriba si es negativo.
+
+    Los botones ↑ y ↓ la mueven uno (RF-TIP-03); el arrastre, los que se haya llevado al soltarla
+    (RF-TIP-05). La categoría deja su puesto y ocupa el nuevo, y las que quedan entre los dos se
+    corren uno. Un puesto fuera de la lista no cambia nada.
+    """
     moved = list(order)
     target = index + offset
     if 0 <= index < len(moved) and 0 <= target < len(moved):
-        moved[index], moved[target] = moved[target], moved[index]
+        moved.insert(target, moved.pop(index))
     return tuple(moved)
 
 

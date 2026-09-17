@@ -3297,6 +3297,63 @@ select.campo__control {
   outline-offset: -3px;
 }
 
+/* ────────────── WP-A · ordenar por arrastre las categorías de una ordinal (RF-TIP-05) ────────────── */
+
+/* La lista es el marco de las posiciones con que orden.js coloca la categoría que se arrastra. */
+.orden__lista[data-arrastre-ruta] {
+  position: relative;
+}
+
+/* El asa, delante del número: se agarra con el ratón, el lápiz o el dedo. Arrastrarla con el dedo no
+   desplaza la página; fuera de ella, sí. Los botones ↑ y ↓ siguen detrás, como alternativa. */
+.orden__asa {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--alto-compacto);
+  min-height: var(--alto-compacto);
+  color: var(--color-tinta-suave);
+  border-radius: var(--radio-control);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.orden__asa:hover {
+  color: var(--color-tinta);
+  background: var(--color-superficie-alterna);
+}
+
+.orden__elemento:has(> .orden__asa) {
+  padding-left: var(--espacio-1);
+}
+
+.orden__asa ~ .orden__nombre {
+  flex: 1 1 auto;
+}
+
+/* Si la fila no cabe, los botones bajan a la línea siguiente, pero siguen a la derecha. */
+.orden__asa ~ .orden__botones {
+  margin-left: auto;
+}
+
+/* Mientras se arrastra, toda la lista enseña la mano cerrada y nada se selecciona. */
+.orden__lista--arrastrando,
+.orden__lista--arrastrando .orden__asa {
+  cursor: grabbing;
+  user-select: none;
+}
+
+/* La categoría que se arrastra marca el hueco donde caerá: el fondo de lo elegido y un contorno
+   discontinuo del acento, que la distingue también sin color (RNF-ACC-03). El contorno no ocupa sitio,
+   así que la lista no salta al empezar. Ella cambia de puesto con el puntero, sin animación; las demás
+   se corren con una corta, que orden.js no hace con movimiento reducido. */
+.orden__elemento--arrastrado {
+  background: var(--color-seleccion);
+  outline: 2px dashed var(--color-acento);
+  outline-offset: -1px;
+}
+
 /* ─────────────────────────────── adaptación al ancho (RF-IUS-06) ─────────────────────────────── */
 
 /* Hasta 40rem, lo que acompaña a los iconos de la cabecera se queda para los lectores de pantalla:

@@ -362,6 +362,17 @@ def test_mover_una_categoria_arriba_o_abajo() -> None:
     assert move_category(orden, 2, 1) == orden
 
 
+def test_soltar_una_categoria_arrastrada_la_lleva_a_su_puesto_y_corre_las_de_en_medio() -> None:
+    """RF-TIP-05: arrastrada varios puestos, la categoría deja el suyo y ocupa el nuevo, y las que
+    quedan entre los dos se corren uno. Un puesto fuera de la lista no cambia nada."""
+    orden = ("Alta", "Media", "Muy alta", "Baja", "Muy baja")
+    assert move_category(orden, 4, -4) == ("Muy baja", "Alta", "Media", "Muy alta", "Baja")
+    assert move_category(orden, 0, 2) == ("Media", "Muy alta", "Alta", "Baja", "Muy baja")
+    assert move_category(orden, 1, 4) == orden
+    assert move_category(orden, 3, -4) == orden
+    assert move_category(orden, 2, 0) == orden
+
+
 # ─────────────────────────────── filas y columnas ───────────────────────────────
 
 

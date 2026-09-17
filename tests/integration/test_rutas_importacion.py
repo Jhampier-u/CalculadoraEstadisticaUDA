@@ -660,6 +660,57 @@ def test_declarar_ordinal_una_columna_pide_su_orden_y_lo_conserva_al_importar(
     )
 
 
+def test_el_orden_de_la_vista_previa_se_arrastra_y_lo_soltado_vuelve_movido_y_anunciado(
+    navegador: TestClient,
+) -> None:
+    """RF-TIP-05, también al importar. Cada categoría se agarra por un asa que solo sirve al puntero,
+    con sus botones ↑ y ↓ como alternativa, y la lista declara la ruta y el formulario de esos botones.
+    Lo soltado vuelve con el orden nuevo, que viaja en el campo «orden» del formulario, y con su anuncio
+    en la región de estado de la rejilla. La vista previa entera no anuncia nada."""
+    pantalla = Pantalla(navegador)
+    panel = _panel(pantalla.elegir("satisfaccion.csv", B8))
+    ordinal = _panel(
+        pantalla.importar(
+            "satisfaccion.csv", B8, _con_escala(_campos(panel), "Satisfacción", "ordinal")
+        )
+    )
+    assert not ordinal.buscar(lambda n: n.get("id") == "rejilla-mensaje")
+    orden = _orden(ordinal)
+    (lista,) = orden.buscar(lambda n: n.etiqueta == "ol")
+    boton = _boton(orden, _t("rejilla_bajar", categoria="Alta"))
+    assert lista.get("data-arrastre-ruta") == boton.get("hx-post") == ORDEN
+    assert (boton.get("hx-target"), lista.get("data-arrastre-destino")) == (
+        "closest form",
+        f"#{orden.get('id')}",
+    )
+    for elemento in lista.buscar(lambda n: n.etiqueta == "li"):
+        (asa,) = elemento.buscar(lambda n: "orden__asa" in str(n.get("class")).split())
+        assert (asa.get("aria-hidden"), asa.texto()) == ("true", "")
+        assert len(elemento.buscar(lambda n: n.etiqueta == "button")) == 2
+    assert _t("rejilla_orden_arrastre") in orden.texto()
+
+    # Lo que envía el arrastre al soltar: los campos del formulario del orden, con lo movido.
+    campos: Campos = [
+        (str(n.get("name")), str(n.get("value") or ""))
+        for n in orden.buscar(lambda n: n.etiqueta == "input")
+    ]
+    respuesta = pantalla.cliente.post(
+        ORDEN, data=_agrupar([*campos, ("mover", "4"), ("desplazamiento", "-4")]), headers=HX
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    raiz = analizar(respuesta.text)
+    movido = por_id(raiz, str(orden.get("id")))
+    esperado = ["Muy baja", "Alta", "Media", "Muy alta", "Baja"]
+    assert _categorias(movido) == esperado
+    (valor,) = movido.buscar(lambda n: n.get("name") == "orden")
+    assert json.loads(str(valor.get("value")))["categorias"] == esperado
+    mensaje = por_id(raiz, "rejilla-mensaje")
+    assert (mensaje.get("hx-swap-oob"), mensaje.texto()) == (
+        "innerHTML",
+        _t("rejilla_orden_movida", categoria="Muy baja", puesto=1, total=5),
+    )
+
+
 def test_declarar_metrica_una_columna_de_texto_cuenta_lo_que_no_encaja(
     navegador: TestClient,
 ) -> None:

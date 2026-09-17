@@ -459,6 +459,96 @@ def test_declarar_una_ordinal_pide_el_orden_de_sus_categorias(navegador: TestCli
     assert _escalas(rejilla.recargar())[:1] == ["ordinal"]
 
 
+SATISFACCION_TSV = "Satisfacción\n" + "".join(f"{s or ''}\n" for s in anexo_b.B8_SATISFACCION)
+"""El Anexo B.8 pegado con su nombre: sus categorías aparecen en otro orden que el suyo."""
+
+PROPUESTO = ["Alta", "Media", "Muy alta", "Baja", "Muy baja"]
+"""El orden en que el panel propone las categorías del Anexo B.8: el de aparición."""
+
+
+def _categorias_del_panel(raiz: Nodo) -> list[str]:
+    return [
+        str(n.get("data-categoria"))
+        for n in raiz.buscar(lambda n: n.get("data-categoria") is not None)
+    ]
+
+
+def test_el_orden_se_arrastra_por_un_asa_y_conserva_los_botones_como_alternativa(
+    navegador: TestClient,
+) -> None:
+    """RF-TIP-05 y WCAG 2.5.7. Cada categoría se agarra por un asa que solo sirve al puntero y que un
+    lector de pantalla no anuncia, y conserva sus botones ↑ y ↓. La lista declara adónde envía el
+    arrastre lo que se suelta: a la misma ruta y al mismo panel que los botones."""
+    rejilla = Rejilla(navegador)
+    rejilla.pegar(SATISFACCION_TSV, destino="nombres")
+    panel = analizar(rejilla.enviar("/fragmentos/rejilla/escala", columna=1, escala="ordinal").text)
+    (lista,) = panel.buscar(lambda n: n.etiqueta == "ol")
+    botones = [
+        b
+        for b in panel.buscar(lambda n: n.etiqueta == "button")
+        if b.get("hx-post") == "/fragmentos/rejilla/orden"
+    ]
+    assert len(botones) == 2 * len(PROPUESTO)
+    assert {(b.get("hx-post"), b.get("hx-target")) for b in botones} == {
+        (lista.get("data-arrastre-ruta"), lista.get("data-arrastre-destino"))
+    }
+    elementos = lista.buscar(lambda n: n.etiqueta == "li")
+    assert len(elementos) == len(PROPUESTO)
+    for elemento in elementos:
+        (asa,) = elemento.buscar(lambda n: "orden__asa" in str(n.get("class")).split())
+        assert (asa.get("aria-hidden"), asa.get("tabindex"), asa.texto()) == ("true", None, "")
+        assert len(elemento.buscar(lambda n: n.etiqueta == "button")) == 2
+    assert _t("rejilla_orden_arrastre") in panel.texto()
+
+
+def test_soltar_una_categoria_la_mueve_varios_puestos_y_lo_anuncia_sin_guardar_nada(
+    navegador: TestClient,
+) -> None:
+    """RF-TIP-05. Al soltarla se envía a la ruta de los botones el orden que había, la categoría y
+    cuántos puestos se ha movido. El panel vuelve con el orden nuevo y el foco en esa categoría, y la
+    región de estado de la rejilla anuncia su puesto. Nada se guarda hasta declarar la ordinal."""
+    rejilla = Rejilla(navegador)
+    rejilla.pegar(SATISFACCION_TSV, destino="nombres")
+    rejilla.enviar("/fragmentos/rejilla/escala", columna=1, escala="ordinal")
+
+    soltada = rejilla.enviar(
+        "/fragmentos/rejilla/orden", columna=1, categoria=PROPUESTO, mover=4, desplazamiento=-4
+    )
+    assert soltada.status_code == 200, soltada.text
+    assert (soltada.headers["hx-retarget"], soltada.headers["hx-reswap"]) == (
+        "#rejilla-panel",
+        "outerHTML",
+    )
+    assert "hx-trigger" not in soltada.headers
+    raiz = analizar(soltada.text)
+    movido = ["Muy baja", "Alta", "Media", "Muy alta", "Baja"]
+    assert _categorias_del_panel(raiz) == movido
+    mensaje = por_id(raiz, "rejilla-mensaje")
+    assert (mensaje.get("hx-swap-oob"), mensaje.texto()) == (
+        "innerHTML",
+        _t("rejilla_orden_movida", categoria="Muy baja", puesto=1, total=5),
+    )
+    (enfocado,) = raiz.buscar(lambda n: n.etiqueta == "button" and "autofocus" in n.atributos)
+    assert nombre_accesible(raiz, enfocado) == _t("rejilla_bajar", categoria="Muy baja")
+    assert _variable(rejilla.conjunto(), "Satisfacción")["escala"] == "nominal"
+
+    # Los botones ↑ y ↓ van por la misma ruta, y su movimiento también se anuncia.
+    bajada = rejilla.enviar(
+        "/fragmentos/rejilla/orden", columna=1, categoria=movido, mover=1, desplazamiento=1
+    )
+    assert _mensaje(analizar(bajada.text)) == _t(
+        "rejilla_orden_movida", categoria="Alta", puesto=3, total=5
+    )
+
+    # Lo que no mueve nada no anuncia nada.
+    quieta = rejilla.enviar(
+        "/fragmentos/rejilla/orden", columna=1, categoria=PROPUESTO, mover=0, desplazamiento=-1
+    )
+    assert quieta.status_code == 200, quieta.text
+    assert _categorias_del_panel(analizar(quieta.text)) == PROPUESTO
+    assert not analizar(quieta.text).buscar(lambda n: n.get("id") == "rejilla-mensaje")
+
+
 def test_cancelar_el_orden_deja_la_escala_como_estaba(navegador: TestClient) -> None:
     """Cancelar el panel no declara nada, y la cabecera vuelve a su escala guardada."""
     rejilla = Rejilla(navegador)

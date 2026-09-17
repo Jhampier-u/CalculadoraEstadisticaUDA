@@ -784,6 +784,11 @@ rejilla_discreta = "Discreta"
 rejilla_discreta_declarada = "«{columna}» es ahora una métrica discreta: su tabla de frecuencias va por valores."
 rejilla_continua_declarada = "«{columna}» es ahora una métrica continua: su tabla de frecuencias va por intervalos."
 rejilla_discreta_no_metrica = "Solo una variable métrica se declara discreta o continua, y esta columna no lo es. Si hace falta, cambie antes su escala a métrica."
+# WP-A · Ordenar por arrastre las categorías de una ordinal, en la rejilla y al importar (RF-TIP-05). Los
+# botones ↑ y ↓ se quedan como alternativa (WCAG 2.5.7), y cada movimiento anuncia el puesto nuevo en la
+# región de estado de la rejilla. La categoría es un valor de los datos del usuario.
+rejilla_orden_arrastre = "Arrastre cada categoría por su asa hasta su puesto, o muévala con los botones ↑ y ↓."
+rejilla_orden_movida = "«{categoria}» ocupa ahora el puesto {puesto} de {total}."
 
 [graficos]
 titulo_histograma = "Histograma de {variable}"

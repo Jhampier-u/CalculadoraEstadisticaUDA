@@ -88,6 +88,7 @@ CUENTA_JS = "/static/js/cuenta.js"
 AVISOS_JS = "/static/js/avisos.js"
 TEMA_JS = "/static/js/tema.js"
 PASOS_JS = "/static/js/pasos.js"
+ORDEN_JS = "/static/js/orden.js"
 PLOTLY_JS = "/static/js/plotly-4.0.0.min.js"
 HTMX_SHA256 = "cepnGFv6jJjDnTFxfG/OXYUjcPzf0SnbRUN3TTFFwN4="
 """Huella publicada del archivo de htmx.org 2.0.10 que se sirve (dist/htmx.min.js)."""
@@ -488,9 +489,10 @@ def test_estilos_y_htmx_se_sirven_desde_la_propia_aplicacion(
         AVISOS_JS,
         TEMA_JS,
         PASOS_JS,
+        ORDEN_JS,
     ]
     assert all("defer" in s.atributos for s in scripts)
-    for ruta in (GRAFICOS_JS, PLOTLY_JS):
+    for ruta in (GRAFICOS_JS, PLOTLY_JS, ORDEN_JS):
         servido = cliente.get(ruta)
         assert (servido.status_code, servido.headers["content-type"]) == (
             200,
@@ -681,7 +683,7 @@ def _sin_comentarios(script: str) -> str:
     return re.sub(r"/\*.*?\*/|//[^\n]*", "", codigo, flags=re.DOTALL)
 
 
-@pytest.mark.parametrize("script", ["rejilla.js", "graficos.js", "tema.js", "pasos.js"])
+@pytest.mark.parametrize("script", ["rejilla.js", "graficos.js", "tema.js", "pasos.js", "orden.js"])
 def test_los_scripts_propios_no_evaluan_codigo_ni_incrustan_textos(script: str) -> None:
     """RF-COM-03 y RNF-I18N-01: los mensajes que muestran llegan en el HTML del servidor."""
     sin_comentarios = _sin_comentarios(script)
@@ -929,6 +931,31 @@ def test_el_script_de_los_avisos_atiende_lo_que_no_atiende_la_rejilla() -> None:
     assert posiciones == sorted(posiciones)
     # Los textos los declara la página: el script no lleva ninguno.
     assert not re.search(r"[\"'`][A-ZÁÉÍÓÚ][a-záéíóúñ]+ [a-záéíóúñ]+", codigo)
+
+
+def test_el_arrastre_del_orden_usa_el_puntero_y_la_ruta_de_los_botones() -> None:
+    """RF-TIP-05. ``orden.js`` arrastra con Pointer Events, que sirven al ratón, al lápiz y al dedo, y
+    captura el puntero en la lista, que no se mueve mientras se arrastra. Al soltar envía por HTMX, a
+    la ruta y al panel que declara la lista, el orden que había y cuántos puestos se ha movido la
+    categoría: el orden nuevo lo decide el servidor, como con los botones. Esc o un gesto que cancela
+    el navegador la devuelven a su sitio. No escribe estilos en línea (RF-COM-03): lo que se ve lo
+    dicen las clases, y el desplazamiento de las demás categorías se anima con la interfaz de
+    animaciones, y solo sin la preferencia de movimiento reducido."""
+    codigo = _sin_comentarios("orden.js")
+    for evento in ("pointerdown", "pointermove", "pointerup", "pointercancel", "keydown"):
+        assert f'addEventListener("{evento}"' in codigo, evento
+    assert "lista.setPointerCapture(" in codigo and "releasePointerCapture(" in codigo
+    assert "dataset.arrastreRuta" in codigo and "dataset.arrastreDestino" in codigo
+    assert codigo.count("htmx.ajax(") == 1
+    for campo in ("categoria", "mover", "desplazamiento"):
+        assert re.search(rf"\b{campo}\s*:", codigo), campo
+    assert '"Escape"' in codigo
+    assert re.search(r"matchMedia\(\s*\"\(prefers-reduced-motion: reduce\)\"\s*\)", codigo)
+    assert ".animate(" in codigo
+    assert not re.search(r"\.style\b|[\"']style[\"']|cssText", codigo)
+    assert not re.search(
+        r"\b(mousedown|mousemove|touchstart|touchmove|dragstart|draggable)\b", codigo
+    )
 
 
 def test_el_script_de_graficos_dibuja_la_especificacion_del_servidor_tal_cual() -> None:
