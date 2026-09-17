@@ -29,6 +29,7 @@ from contextlib import contextmanager
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from bson import ObjectId
@@ -116,15 +117,32 @@ def _entrar(pantalla: Pantalla, buzon: Correo, correo: str = CORREO) -> str:
     assert respuesta.status_code == 200, respuesta.text
     assert _t("cuenta_revise_su_correo") in respuesta.text
     enlace = buzon.ultimo_enlace
-    visita = pantalla.cliente.get(_ruta(enlace))
+    visita = _usar_enlace(pantalla.cliente, enlace)
     assert visita.status_code == 200, visita.text
     assert pantalla.cliente.cookies.get(ACCOUNT_COOKIE)
     return enlace
 
 
 def _ruta(enlace: str) -> str:
-    """La parte del enlace que se pide al servidor de pruebas."""
-    return enlace.split("8000", 1)[-1] if "8000" in enlace else enlace
+    """La parte del enlace que el navegador pide al servidor: sin el fragmento, que no envía."""
+    sin_fragmento = enlace.split("#", 1)[0]
+    return sin_fragmento.split("8000", 1)[-1] if "8000" in sin_fragmento else sin_fragmento
+
+
+def _usar_enlace(cliente: TestClient, enlace: str, *, follow_redirects: bool = True) -> Any:
+    """Lo que hace el navegador con el enlace del correo (ASVS 4.0.3 V8.3.1, E-28).
+
+    Pide la página sin el fragmento, y su script envía el testigo del fragmento en el cuerpo del
+    formulario de la página.
+    """
+    pagina = cliente.get(_ruta(enlace))
+    assert pagina.status_code == 200, pagina.text
+    (formulario,) = analizar(pagina.text).buscar(lambda n: n.get("id") == "cuenta-verificar")
+    assert (formulario.get("method"), formulario.get("action")) == ("post", "/cuenta/verificar")
+    testigo = parse_qs(urlsplit(enlace).fragment).get("testigo", [""])[0]
+    return cliente.post(
+        "/cuenta/verificar", data={"testigo": testigo}, follow_redirects=follow_redirects
+    )
 
 
 def _cuenta(pantalla: Pantalla) -> Nodo:
@@ -193,7 +211,7 @@ def test_el_enlace_de_un_solo_uso_abre_la_sesion(pantalla: Pantalla, buzon: Corr
 
     # De un solo uso: el mismo enlace ya no vale.
     pantalla.cliente.cookies.delete(ACCOUNT_COOKIE)
-    otra = pantalla.cliente.get(_ruta(enlace))
+    otra = _usar_enlace(pantalla.cliente, enlace)
     assert _t("cuenta_enlace_no_valido") in otra.text
     assert not pantalla.cliente.cookies.get(ACCOUNT_COOKIE)
 
@@ -209,9 +227,60 @@ def test_un_correo_que_no_es_institucional_se_rechaza(pantalla: Pantalla, buzon:
 
 
 def test_un_enlace_inventado_no_abre_nada(pantalla: Pantalla) -> None:
-    respuesta = pantalla.cliente.get("/cuenta/verificar", params={"testigo": "a" * 43})
+    respuesta = pantalla.cliente.post("/cuenta/verificar", data={"testigo": "a" * 43})
+    assert respuesta.status_code == 400
     assert _t("cuenta_enlace_no_valido") in respuesta.text
     assert not pantalla.cliente.cookies.get(ACCOUNT_COOKIE)
+
+
+def test_el_testigo_del_enlace_no_viaja_en_la_direccion(pantalla: Pantalla, buzon: Correo) -> None:
+    """ASVS 4.0.3 V8.3.1 (salvedad S-2 del E-28): nada delicado en la consulta.
+
+    El testigo va en el fragmento del enlace (``#testigo=…``), que el navegador no envía al
+    servidor, y la página lo manda en el cuerpo de un POST. Hasta el E-28 iba en la consulta
+    (``/cuenta/verificar?testigo=…``), y lo usaba la propia petición GET.
+    """
+    pantalla.cliente.post("/fragmentos/cuenta/entrar", data={"correo": CORREO}, headers=HX)
+    enlace = urlsplit(buzon.ultimo_enlace)
+    testigo = parse_qs(enlace.fragment)["testigo"][0]
+    assert (enlace.path, enlace.query, len(testigo) >= 43) == ("/cuenta/verificar", "", True)
+
+    pagina = pantalla.cliente.get("/cuenta/verificar")
+    assert pagina.status_code == 200
+    raiz = analizar(pagina.text)
+    (formulario,) = raiz.buscar(lambda n: n.get("id") == "cuenta-verificar")
+    assert _campos_de(formulario) == {"testigo": ""}
+    assert raiz.buscar(lambda n: n.etiqueta == "script" and n.get("src") == "/static/js/enlace.js")
+
+    # Con el testigo en la consulta no se entra, no se repite en la página y no se gasta.
+    en_la_consulta = pantalla.cliente.get("/cuenta/verificar", params={"testigo": testigo})
+    assert testigo not in en_la_consulta.text
+    assert not pantalla.cliente.cookies.get(ACCOUNT_COOKIE)
+
+    entrada = pantalla.cliente.post(
+        "/cuenta/verificar", data={"testigo": testigo}, follow_redirects=False
+    )
+    assert (entrada.status_code, entrada.headers["location"]) == (303, "/")
+    assert pantalla.cliente.cookies.get(ACCOUNT_COOKIE)
+
+
+def test_el_script_del_enlace_lee_el_fragmento_lo_borra_de_la_direccion_y_lo_envia() -> None:
+    """Lo que el cliente de pruebas no ejecuta; la demostración en el navegador lo recorre entero."""
+    raiz = Path(__file__).resolve().parents[2]
+    script = (raiz / "app/static/js/enlace.js").read_text(encoding="utf-8")
+    for pieza in ("cuenta-verificar", "location.hash", "history.replaceState", "requestSubmit"):
+        assert pieza in script, pieza
+
+
+def test_el_correo_y_el_formulario_dicen_que_el_enlace_solo_vale_en_este_navegador(
+    pantalla: Pantalla, buzon: Correo
+) -> None:
+    """ASVS 4.0.3 V2.2.2 (salvedad S-1 del E-28): el correo es el único autenticador, con las
+    medidas que limitan su riesgo; quien lo usa tiene que saber la que le afecta."""
+    assert _t("cuenta_entrar_ayuda") in _cuenta(pantalla).texto()
+    assert "navegador" in _t("cuenta_entrar_ayuda")
+    pantalla.cliente.post("/fragmentos/cuenta/entrar", data={"correo": CORREO}, headers=HX)
+    assert "mismo navegador" in buzon.enviados[-1]["cuerpo"]
 
 
 def test_mi_cuenta_se_abre_en_otra_pestana_y_da_acceso_al_tutorial(
@@ -1043,9 +1112,9 @@ def test_pedir_el_enlace_dos_veces_invalida_el_anterior(
     segundo = buzon.ultimo_enlace
     assert primero != segundo
 
-    viejo = pantalla.cliente.get(_ruta(primero))
+    viejo = _usar_enlace(pantalla.cliente, primero)
     assert _t("cuenta_enlace_no_valido") in viejo.text
-    nuevo = pantalla.cliente.get(_ruta(segundo))
+    nuevo = _usar_enlace(pantalla.cliente, segundo)
     assert nuevo.status_code == 200
     assert pantalla.cliente.cookies.get(ACCOUNT_COOKIE)
 
@@ -1192,7 +1261,7 @@ def test_un_enlace_abierto_en_otro_navegador_no_entra_ni_se_lleva_el_trabajo_de_
     # Otra persona, en su navegador, con su trabajo sin guardar.
     pantalla.cliente.cookies.clear()
     pantalla.cargar_ejemplo("anexo_b1")
-    victima = pantalla.cliente.get(_ruta(enlace))
+    victima = _usar_enlace(pantalla.cliente, enlace)
 
     assert victima.status_code == 400
     assert _t("cuenta_enlace_otro_navegador") in victima.text
@@ -1210,7 +1279,7 @@ def test_un_enlace_abierto_en_otro_navegador_no_entra_ni_se_lleva_el_trabajo_de_
     pantalla.cliente.cookies.clear()
     for nombre, valor in galletas_del_atacante.items():
         pantalla.cliente.cookies.set(nombre, valor)
-    propio = pantalla.cliente.get(_ruta(enlace))
+    propio = _usar_enlace(pantalla.cliente, enlace)
     assert propio.status_code == 200
     assert pantalla.cliente.cookies.get(ACCOUNT_COOKIE)
 
@@ -1314,7 +1383,7 @@ def test_no_se_puede_pedir_otro_enlace_para_la_misma_direccion_antes_de_un_minut
     assert len(buzon.enviados) == 1
 
     # El enlace que ya se envió sigue valiendo.
-    assert pantalla.cliente.get(_ruta(enlace)).status_code == 200
+    assert _usar_enlace(pantalla.cliente, enlace).status_code == 200
     assert pantalla.cliente.cookies.get(ACCOUNT_COOKIE)
 
 

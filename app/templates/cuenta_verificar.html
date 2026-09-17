@@ -1,0 +1,13 @@
+{# La página del enlace de acceso (RF-SES-04). El testigo va en el fragmento de la dirección, que el navegador no envía: enlace.js lo lee, lo borra de la dirección y lo manda con este formulario, en el cuerpo (ASVS 4.0.3 V8.3.1, E-28). #}
+{% extends "base.html" %}
+{% block guiones %}<script src="/static/js/enlace.js" defer></script>{% endblock %}
+{% block cuerpo %}
+<main class="cuenta-pagina">
+  <h1 class="zona__titulo">{{ t('cuenta_titulo') }}</h1>
+  <form id="cuenta-verificar" method="post" action="/cuenta/verificar">
+    <input type="hidden" name="testigo" value="">
+    <p class="vacio__ayuda" role="status">{{ t('cuenta_verificando') }}</p>
+  </form>
+  <noscript><p class="tarjeta__retirada">{{ t('cuenta_verificar_sin_javascript') }}</p></noscript>
+</main>
+{% endblock %}

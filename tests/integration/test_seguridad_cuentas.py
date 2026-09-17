@@ -24,7 +24,7 @@ from typing import Any
 import pytest
 from pymongo import MongoClient
 from pymongo.errors import ConnectionFailure
-from test_rutas_cuenta import CORREO, Correo, _cuenta, _entrar, _pasa_el_tiempo, _ruta
+from test_rutas_cuenta import CORREO, Correo, _cuenta, _entrar, _pasa_el_tiempo, _usar_enlace
 from test_rutas_cuenta import buzon as buzon
 from test_rutas_cuenta import navegador_con_correo as navegador_con_correo
 from test_rutas_cuenta import pantalla as pantalla
@@ -62,7 +62,7 @@ def _set_cookie(respuesta: Any, nombre: str) -> str:
 def _entrar_viendo_la_cookie(pantalla: Pantalla, buzon: Correo) -> dict[str, str]:
     """Entra como ``_entrar`` y devuelve los atributos con que se puso la cookie de la cuenta."""
     pantalla.cliente.post("/fragmentos/cuenta/entrar", data={"correo": CORREO}, headers=HX)
-    visita = pantalla.cliente.get(_ruta(buzon.ultimo_enlace), follow_redirects=False)
+    visita = _usar_enlace(pantalla.cliente, buzon.ultimo_enlace, follow_redirects=False)
     assert visita.status_code == 303, visita.text
     atributos = _atributos(_set_cookie(visita, ACCOUNT_COOKIE))
     pantalla.cliente.get("/")
@@ -199,7 +199,7 @@ def test_el_enlace_de_acceso_caduca_a_los_diez_minutos(
     pantalla.cliente.post("/fragmentos/cuenta/entrar", data={"correo": CORREO}, headers=HX)
     assert "10 minutos" in buzon.enviados[-1]["cuerpo"]
     _pasa_el_tiempo(monkeypatch, minutos=11)
-    tarde = pantalla.cliente.get(_ruta(buzon.ultimo_enlace))
+    tarde = _usar_enlace(pantalla.cliente, buzon.ultimo_enlace)
     assert _t("cuenta_enlace_no_valido") in tarde.text
     assert not pantalla.cliente.cookies.get(ACCOUNT_COOKIE)
 
@@ -209,7 +209,7 @@ def test_el_enlace_de_acceso_vale_antes_de_los_diez_minutos(
 ) -> None:
     pantalla.cliente.post("/fragmentos/cuenta/entrar", data={"correo": CORREO}, headers=HX)
     _pasa_el_tiempo(monkeypatch, minutos=9)
-    a_tiempo = pantalla.cliente.get(_ruta(buzon.ultimo_enlace))
+    a_tiempo = _usar_enlace(pantalla.cliente, buzon.ultimo_enlace)
     assert a_tiempo.status_code == 200
     assert pantalla.cliente.cookies.get(ACCOUNT_COOKIE)
 

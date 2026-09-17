@@ -127,7 +127,9 @@ RNF-PRI-01 (A) y RNF-FIA-04 (A).
 
 - **Encontrado.** El formato de registro de serie de Nginx empieza por la dirección del cliente y
   sigue con la línea de la petición, que lleva el enlace de acceso en la consulta
-  (`/cuenta/verificar?testigo=…`) y los nombres que el usuario da a sus variables en la ruta.
+  (`/cuenta/verificar?testigo=…`) y los nombres que el usuario da a sus variables en la ruta. Desde
+  el E-28 el testigo ya no va en la consulta, sino en el fragmento del enlace, que el navegador no
+  envía (ASVS 4.0.3 V8.3.1).
 - **Corregido.** Formato propio en JSON con el momento, el código, la duración y el identificador
   de correlación, que el proxy pasa a la aplicación como `X-Request-ID`; `error_log` a nivel `crit`,
   porque por debajo Nginx añade a cada error la dirección y la línea de la petición.
