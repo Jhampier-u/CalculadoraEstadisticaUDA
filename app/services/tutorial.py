@@ -12,6 +12,10 @@ calculó?» del E-22, y aquí no se duplica.
 - **Una medida nueva se ilustra sola** (RNF-MAN-06). Su entrada sale del catálogo del núcleo, y su
   ejemplo, de la primera variable de los ejemplos cuya escala la admite según la matriz: el
   Puntaje del Anexo B.1, la Satisfacción del B.8 o la Facultad del B.1.
+- **Ninguna entrada se queda sin ejemplo** (RF-TUT-04). Los conceptos del cálculo del Anexo D,
+  como «Convenio de cálculo» o «Variable nominal», se ilustran con lo que calcula el motor; los de
+  coma flotante, como «Suma exactamente redondeada», con la aritmética de doble precisión de la
+  propia máquina. Los términos técnicos que no nombran ningún cálculo traen su ejemplo escrito.
 - **Se consulta por orden alfabético** (:func:`glossary_order`), el del español, aunque se siembre
   con el Anexo D primero: así una base ya sembrada recibe las entradas nuevas sin reordenar las
   que tenía, y una entrada que el administrador renombra sigue en su sitio.
@@ -23,11 +27,14 @@ calculó?» del E-22, y aquí no se duplica.
 
 from __future__ import annotations
 
+import math
+import operator
 import re
 import unicodedata
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from functools import partial
+from fractions import Fraction
+from functools import partial, reduce
 from typing import Final
 
 from markupsafe import Markup
@@ -49,8 +56,8 @@ from app.services.formulas import formula_mathml
 from app.services.selection import measure_groups
 from core.analysis import Computed, request_measure
 from core.catalog import MeasureFamily, measure_info
-from core.compatibility import Rejection, measure_scales
-from core.explain import format_number
+from core.compatibility import Rejection, admitted_measures, measure_scales
+from core.explain import format_category_order, format_number
 from core.models import (
     BinningRule,
     CalcOptions,
@@ -152,6 +159,18 @@ _SCENARIOS: Final[Mapping[str, _Scenario]] = {
 _NO_DATASET: Final = "0" * 24
 """El conjunto de las peticiones de gráfico de los ejemplos, que el servicio no consulta."""
 
+_CANCELLATION_VALUES: Final = (1_000_000_004, 1_000_000_007, 1_000_000_013, 1_000_000_016)
+"""Valores grandes y muy próximos entre sí, como los de NumAcc3 y NumAcc4 del NIST, pero cuatro."""
+
+_NUMACC1: Final = (10_000_001, 10_000_003, 10_000_002)
+"""Los tres valores de NumAcc1, del StRD del NIST, en su orden (tests/validation/datos/nist)."""
+
+_NUMACC1_CERTIFIED: Final = (10_000_002, 1)
+"""La media y la desviación típica que el NIST certifica para NumAcc1, exactas."""
+
+_ROUNDING_TERMS: Final = (1e16, 1.0, -1e16)
+"""10¹⁶ + 1 − 10¹⁶: de izquierda a derecha, el 1 no cabe en la doble precisión de 10¹⁶ + 1."""
+
 _STEP: Final = re.compile(r"paso:(\d+)")
 _DONE: Final = "hecho"
 
@@ -192,11 +211,15 @@ class GlossaryView:
 
 @dataclass(frozen=True, slots=True)
 class _Illustration:
-    """Lo que el motor añade a una entrada: fórmula, si la tiene, ejemplo y referencia."""
+    """Lo que el motor añade a una entrada: fórmula, si la tiene, ejemplo y referencia.
+
+    Sin referencia cuando la del término no es la de una medida del catálogo: la escribe su
+    entrada (:mod:`app.resources.anexo_d`).
+    """
 
     formula: str | None
     example: str
-    reference: str
+    reference: str | None = None
 
 
 def _computed(scenario: _Scenario) -> Computed:
@@ -376,12 +399,191 @@ def _family_example(family: MeasureFamily) -> _Illustration:
     return _Illustration(None, example, measure_info(measures[0]).reference)
 
 
+# ──────────────── los conceptos del Anexo D que no son una medida ────────────────
+# No tienen fórmula propia, y su referencia la escribe su entrada: aquí solo se calcula el ejemplo.
+
+
+def _metric(name: str, values: Iterable[float]) -> Variable:
+    return Variable(name=name, scale=Scale.METRIC, values=tuple(float(value) for value in values))
+
+
+def _enumeration(items: Sequence[object]) -> str:
+    """«1, 2 y 3»: los elementos separados por comas, con la conjunción de los textos."""
+    *first, last = (str(item) for item in items)
+    return text("tutorial", "ejemplo_enumeracion", primeros=", ".join(first), ultimo=last)
+
+
+def _value(measure: str, variable: Variable, options: CalcOptions) -> str:
+    """El valor de una medida sobre una variable, como lo escribe la explicación."""
+    result = _computed(_Scenario(measure, variable, options))
+    assert isinstance(result, Result), measure
+    return _shown(result.value)
+
+
+def _substitution(measure: str, variable: Variable) -> str:
+    """La sustitución numérica que escribe el motor para una medida, con los convenios por defecto."""
+    return _computed(_Scenario(measure, variable)).explanation.substitution
+
+
+def _cancellation_example() -> _Illustration:
+    """Cancelación catastrófica: la resta que el motor no hace, frente a su doble pasada corregida.
+
+    La suma de los cuadrados menos el cuadrado de la suma se calcula aquí solo para enseñar cómo
+    falla (Anexo A.2), y con sumas exactamente redondeadas, para que lo que falle sea la resta. El
+    valor exacto sale de enteros y fracciones, sin coma flotante.
+    """
+    values = [float(value) for value in _CANCELLATION_VALUES]
+    naive = math.fsum(value * value for value in values) - math.fsum(values) ** 2 / len(values)
+    exact = sum(value * value for value in _CANCELLATION_VALUES) - Fraction(
+        sum(_CANCELLATION_VALUES) ** 2, len(_CANCELLATION_VALUES)
+    )
+    example = text(
+        "tutorial",
+        "ejemplo_cancelacion",
+        valores=_enumeration(_CANCELLATION_VALUES),
+        ingenua=format_number(naive),
+        exacta=format_number(float(exact)),
+        sustitucion=_substitution("varianza", _metric("x", values)),
+    )
+    return _Illustration(None, example)
+
+
+def _convention_example() -> _Illustration:
+    """Convenio de cálculo: la varianza y el tercer cuartil del Puntaje con cada convenio."""
+    puntaje = _REFERENCE_VARIABLE
+    example = text(
+        "tutorial",
+        "ejemplo_convenio",
+        casos=len(puntaje.values),
+        muestral=_value("varianza", puntaje, CalcOptions(variance_basis=VarianceBasis.SAMPLE)),
+        poblacional=_value(
+            "varianza", puntaje, CalcOptions(variance_basis=VarianceBasis.POPULATION)
+        ),
+        tipo7=_value("q3", puntaje, CalcOptions(quantile_type=QuantileType.TYPE_7)),
+        tipo6=_value("q3", puntaje, CalcOptions(quantile_type=QuantileType.TYPE_6)),
+    )
+    return _Illustration(None, example)
+
+
+def _determinism_example() -> _Illustration:
+    """Determinismo: la varianza del Puntaje con los datos en su orden y en el orden inverso.
+
+    Con todas sus cifras (``repr``), y no con las de la explicación: no basta con que se parezcan.
+    """
+    puntaje = _REFERENCE_VARIABLE
+    backwards = Variable(name=puntaje.name, scale=puntaje.scale, values=puntaje.values[::-1])
+    variances = []
+    for variable in (puntaje, backwards):
+        result = _computed(_Scenario("varianza", variable))
+        assert isinstance(result, Result)
+        variances.append(repr(result.value))
+    in_order, reversed_order = variances
+    example = text(
+        "tutorial",
+        "ejemplo_determinismo",
+        casos=len(puntaje.values),
+        en_orden=in_order,
+        al_reves=reversed_order,
+    )
+    return _Illustration(None, example)
+
+
+def _scale_example() -> _Illustration:
+    """Escala de medida: cuántos cálculos del motor admite la variable de los ejemplos de cada una."""
+    admitted = {
+        variable.scale: len(admitted_measures(variable.scale)) for variable in _EXAMPLE_VARIABLES
+    }
+    example = text(
+        "tutorial",
+        "ejemplo_escala",
+        metrica=admitted[Scale.METRIC],
+        ordinal=admitted[Scale.ORDINAL],
+        nominal=admitted[Scale.NOMINAL],
+    )
+    return _Illustration(None, example)
+
+
+def _strd_example() -> _Illustration:
+    """StRD: la media y la desviación típica de NumAcc1, certificadas por el NIST y calculadas."""
+    numacc1 = _metric("NumAcc1", _NUMACC1)
+    mean, std_dev = _NUMACC1_CERTIFIED
+    example = text(
+        "tutorial",
+        "ejemplo_strd",
+        casos=len(_NUMACC1),
+        valores=_enumeration(_NUMACC1),
+        media_certificada=mean,
+        desviacion_certificada=std_dev,
+        media=_substitution("media", numacc1),
+        desviacion=_value("desv_tipica", numacc1, CalcOptions()),
+    )
+    return _Illustration(None, example)
+
+
+def _exact_sum_example() -> _Illustration:
+    """Suma exactamente redondeada: 10¹⁶ + 1 − 10¹⁶, de izquierda a derecha y con ``math.fsum``.
+
+    De izquierda a derecha es sumando de dos en dos con el operador: ``sum`` no sirve para
+    enseñarlo, porque desde Python 3.12 compensa el error de redondeo.
+    """
+    example = text(
+        "tutorial",
+        "ejemplo_suma_exacta",
+        secuencial=format_number(reduce(operator.add, _ROUNDING_TERMS)),
+        exacta=format_number(math.fsum(_ROUNDING_TERMS)),
+    )
+    return _Illustration(None, example)
+
+
+def _metric_variable_example() -> _Illustration:
+    """Variable métrica: el rango y la media del Puntaje, que solo tienen sentido con números."""
+    puntaje = _REFERENCE_VARIABLE
+    example = text(
+        "tutorial",
+        "ejemplo_variable_metrica",
+        rango=_substitution("rango", puntaje),
+        media=_value("media", puntaje, CalcOptions()),
+    )
+    return _Illustration(None, example)
+
+
+def _nominal_variable_example() -> _Illustration:
+    """Variable nominal: las categorías de la Facultad y su moda, lo que se puede contar."""
+    example = text(
+        "tutorial",
+        "ejemplo_variable_nominal",
+        categorias=len(_table(_FACULTY).classes),
+        moda=_substitution("moda", _FACULTY),
+    )
+    return _Illustration(None, example)
+
+
+def _ordinal_variable_example() -> _Illustration:
+    """Variable ordinal: el orden de la Satisfacción y su mediana, que no resta categorías."""
+    example = text(
+        "tutorial",
+        "ejemplo_variable_ordinal",
+        orden=format_category_order(B8_SATISFACCION_ORDER),
+        sustitucion=_substitution("mediana", _SATISFACTION),
+    )
+    return _Illustration(None, example)
+
+
 _ILLUSTRATIONS: Final[Mapping[str, Callable[[], _Illustration]]] = {
     "frecuencias_absolutas_acumuladas": partial(_cumulative_example, relative=False),
     "frecuencias_relativas_acumuladas": partial(_cumulative_example, relative=True),
     "intervalos_de_clase": _classes_example,
     **{key: partial(_chart_example, key) for key in _CHARTS},
     **{family.value: partial(_family_example, family) for family in MeasureFamily},
+    "cancelacion_catastrofica": _cancellation_example,
+    "convenio_de_calculo": _convention_example,
+    "determinismo": _determinism_example,
+    "escala_de_medida": _scale_example,
+    "strd": _strd_example,
+    "suma_exactamente_redondeada": _exact_sum_example,
+    "variable_metrica": _metric_variable_example,
+    "variable_nominal": _nominal_variable_example,
+    "variable_ordinal": _ordinal_variable_example,
 }
 """Las ilustraciones que no son la explicación de una sola medida. Las familias son las del núcleo."""
 
@@ -396,7 +598,14 @@ def _illustration(key: str) -> _Illustration:
 
 def _seed_entry(term: GlossaryTerm) -> GlossaryEntry:
     if term.measure is None:
-        return GlossaryEntry(key=term.key, term=term.term, definition=term.definition)
+        # Un término que no nombra ningún cálculo trae escritos su ejemplo y su referencia.
+        return GlossaryEntry(
+            key=term.key,
+            term=term.term,
+            definition=term.definition,
+            example=term.example,
+            reference=term.reference,
+        )
     illustration = _illustration(term.measure)
     return GlossaryEntry(
         key=term.key,

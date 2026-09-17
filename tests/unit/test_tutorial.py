@@ -6,7 +6,10 @@ Son dos de las tres piezas de la Tabla 20; la tercera, la ayuda contextual, es e
 - **El glosario** son los términos del Anexo D, copiados de la ERS. Lo que la ERS no da —la
   fórmula y el ejemplo numérico que pide RF-TUT-04— **lo escribe el motor** sobre el Anexo B.1
   al sembrar: un ejemplo transcrito a mano es un ejemplo que puede dejar de ser cierto. Aquí se
-  comprueba contra los valores de la Tabla 36, transcritos de la ERS.
+  comprueba contra los valores de la Tabla 36, transcritos de la ERS. Desde el WP-N **ninguna
+  entrada se queda sin ejemplo ni referencia**, tampoco los trece términos del Anexo D que no son
+  una medida; los cuatro que no nombran ningún cálculo llevan un ejemplo escrito, que se contrasta
+  con el repositorio.
 - **El recorrido** cubre las cinco etapas de RF-TUT-01 y señala zonas que existen (Tabla 13).
   Su estado —dónde va, si se descartó o si se completó— es lo que hace que sea interrumpible y
   reanudable y que no vuelva solo (RF-TUT-02).
@@ -16,13 +19,17 @@ Escritas antes que la implementación.
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 from test_referencias_nucleo import cita_una_obra
 
+from app.repositories.collections import DATASETS, INDEXES, TTL_INDEX
 from app.repositories.documents import TutorialContentDocument
+from app.resources import anexo_b
 from app.resources.anexo_d import (
     ANEXO_D,
     GlossaryTerm,
@@ -42,6 +49,8 @@ from app.services.tutorial import (
     tour_position,
 )
 from core.catalog import CATALOG
+from core.compatibility import check_measure
+from core.models import Scale, Variable
 
 GLOSSARY = glossary()
 INTERFACE_TERMS = interface_terms()
@@ -72,13 +81,41 @@ ETAPAS = ("datos", "tipificar", "seleccionar", "interpretar", "exportar")
 # ─────────────────────────────── el glosario ───────────────────────────────
 
 
+_FAMILIA = "una familia de medidas no tiene fórmula: cada medida tiene la suya"
+_CONCEPTO = "un concepto del cálculo, no una medida: se ilustra con un cálculo, no con una fórmula"
+_TECNICO = "un término técnico, que no nombra ningún cálculo"
+
 SIN_FORMULA = {
-    "tendencia_central": "una familia de medidas no tiene fórmula: cada medida tiene la suya",
-    "dispersion": "una familia de medidas no tiene fórmula: cada medida tiene la suya",
-    "posicion": "una familia de medidas no tiene fórmula: cada medida tiene la suya",
-    "forma": "una familia de medidas no tiene fórmula: cada medida tiene la suya",
+    "tendencia_central": _FAMILIA,
+    "dispersion": _FAMILIA,
+    "posicion": _FAMILIA,
+    "forma": _FAMILIA,
+    "cancelacion_catastrofica": _CONCEPTO,
+    "convenio_de_calculo": _CONCEPTO,
+    "determinismo": _CONCEPTO,
+    "escala_de_medida": _CONCEPTO,
+    "strd": _CONCEPTO,
+    "suma_exactamente_redondeada": _CONCEPTO,
+    "variable_metrica": _CONCEPTO,
+    "variable_nominal": _CONCEPTO,
+    "variable_ordinal": _CONCEPTO,
+    "contenedor": _TECNICO,
+    "indice_ttl": _TECNICO,
+    "openapi": _TECNICO,
+    "trazabilidad": _TECNICO,
 }
-"""Los términos que nombran un cálculo sin tener una fórmula propia («cuando proceda»)."""
+"""Los términos sin una fórmula propia («cuando proceda»). Todos llevan ejemplo y referencia."""
+
+FUENTES_TECNICAS = {
+    "contenedor": "Docker",
+    "determinismo": "IEEE 754",
+    "indice_ttl": "MongoDB",
+    "openapi": "OpenAPI Specification 3.1",
+    "suma_exactamente_redondeada": "math.fsum",
+    "trazabilidad": "ISO/IEC/IEEE 29148",
+}
+"""Los términos técnicos del Anexo D: no citan una obra de estadística, sino su norma o su
+documentación, y la referencia tiene que nombrarla."""
 
 
 def test_el_glosario_tiene_los_terminos_del_anexo_d() -> None:
@@ -166,36 +203,35 @@ def test_las_definiciones_son_las_de_la_ers() -> None:
     )
 
 
-def test_cada_entrada_lleva_definicion_y_las_que_nombran_un_calculo_formula_y_ejemplo() -> None:
-    """RF-TUT-04, con «cuando proceda»: un término como «Contenedor» no tiene fórmula.
-
-    Tampoco una familia de medidas, como «Tendencia central», que llega con el E-28: tiene
-    ejemplo y referencia, pero cada una de sus medidas tiene su propia fórmula.
-    """
-    entradas = {entrada.key: entrada for entrada in glossary_seed()}
-    assert len(entradas) == len(GLOSSARY)
-    for entrada in entradas.values():
-        assert entrada.definition
-    con_calculo = [e for e in GLOSSARY if e.measure is not None]
-    assert len(con_calculo) >= 15
-    for termino in con_calculo:
-        entrada = entradas[termino.key]
-        assert bool(entrada.formula_latex) is (termino.key not in SIN_FORMULA), termino.key
-        assert entrada.example, termino.key
-        assert entrada.reference, termino.key
+def test_la_semilla_tiene_todas_las_entradas_y_las_excepciones_existen() -> None:
+    """Una clave de ``SIN_FORMULA`` o de ``FUENTES_TECNICAS`` que se renombra no puede dejar sin
+    comprobar la entrada que eximía."""
+    claves = [entrada.key for entrada in glossary_seed()]
+    assert claves == [termino.key for termino in GLOSSARY]
+    assert set(SIN_FORMULA) | set(FUENTES_TECNICAS) <= set(claves)
 
 
-@pytest.mark.parametrize("termino", INTERFACE_TERMS, ids=[t.key for t in INTERFACE_TERMS])
-def test_cada_entrada_nueva_lleva_ejemplo_numerico_y_referencia_bibliografica(
+@pytest.mark.parametrize("termino", GLOSSARY, ids=[t.key for t in GLOSSARY])
+def test_cada_entrada_lleva_ejemplo_numerico_y_referencia_bibliografica(
     termino: GlossaryTerm,
 ) -> None:
-    """RF-TUT-04 en las entradas del E-28: definición, fórmula cuando procede, ejemplo numérico
-    y una referencia a una obra del apartado 2.2 de la ERS, como la del núcleo."""
+    """RF-TUT-04 en todas las entradas: definición, fórmula cuando procede, ejemplo numérico y
+    referencia bibliográfica.
+
+    También en los trece términos del Anexo D que no son una medida, que hasta el WP-N no tenían
+    ejemplo ni referencia. La referencia es una obra del apartado 2.2 de la ERS, como la del
+    núcleo, salvo en los términos técnicos, que citan su norma o su documentación. «Cuando
+    proceda»: una familia de medidas, un concepto como «Determinismo» o un término técnico como
+    «Contenedor» no tienen una fórmula propia.
+    """
     (entrada,) = glossary_seed([termino])
     assert entrada.definition
-    assert termino.measure is not None
     assert entrada.example and re.search(r"\d", entrada.example), termino.key
-    assert entrada.reference and cita_una_obra(f"Referencia: {entrada.reference}"), termino.key
+    assert entrada.reference, termino.key
+    if termino.key in FUENTES_TECNICAS:
+        assert FUENTES_TECNICAS[termino.key] in entrada.reference, termino.key
+    else:
+        assert cita_una_obra(f"Referencia: {entrada.reference}"), termino.key
     assert bool(entrada.formula_latex) is (termino.key not in SIN_FORMULA), termino.key
 
 
@@ -241,6 +277,92 @@ def test_el_ejemplo_de_las_entradas_nuevas_lo_calcula_el_motor(
         assert esperado in str(entrada.example), (clave, esperado, entrada.example)
 
 
+@pytest.mark.parametrize(
+    ("clave", "esperados"),
+    [
+        (
+            "cancelacion_catastrofica",
+            (
+                "1000000004, 1000000007, 1000000013 y 1000000016,",
+                "da 0 en doble precisión",
+                "el valor exacto es 90",
+                "s² = 90 / 3 = 30",
+            ),
+        ),
+        (
+            "convenio_de_calculo",
+            (
+                "175.418478 con base muestral",
+                "168.109375 con base poblacional",
+                "83.5 con el tipo 7",
+                "84.5 con el tipo 6",
+            ),
+        ),
+        (
+            "determinismo",
+            ("175.41847826086956 con los datos en su orden y 175.41847826086956 con los datos en",),
+        ),
+        ("escala_de_medida", ("admite 22", "admite 12", "solo 4")),
+        (
+            "strd",
+            (
+                "3 valores: 10000001, 10000003 y 10000002.",
+                "su media es 10000002",
+                "desviación típica, 1, y el motor",
+                "= 30000006 / 3 = 10000002",
+                "s = 1.",
+            ),
+        ),
+        ("suma_exactamente_redondeada", ("10¹⁶ + 1 − 10¹⁶ da 0:", "y da 1.")),
+        ("variable_metrica", ("R = 95 − 32 = 63", "su media, 74.125")),
+        ("variable_nominal", ("sus 5 categorías", "Administración aparece 8 veces")),
+        ("variable_ordinal", ("Muy baja < Baja < Media < Alta < Muy alta", "Q = «Media»")),
+    ],
+)
+def test_el_ejemplo_de_los_terminos_del_anexo_d_que_no_son_medidas_lo_calcula_la_maquina(
+    clave: str, esperados: tuple[str, ...]
+) -> None:
+    """RF-TUT-04 en los términos del Anexo D que no tenían ejemplo: lo calcula el motor o, en los
+    de coma flotante, la propia aritmética de doble precisión.
+
+    Transcritos por su cuenta: las Tablas 36 y 43 de la ERS, la Tabla 16 contada con la tabla de
+    frecuencias y el diagrama de caja, los valores certificados de NumAcc1 del NIST y la suma
+    exacta de 10¹⁶ + 1 − 10¹⁶. La varianza de determinismo lleva sus 17 cifras significativas:
+    las dos tienen que ser la misma, no solo parecerse.
+    """
+    (termino,) = [t for t in ANEXO_D if t.key == clave]
+    (entrada,) = glossary_seed([termino])
+    for esperado in esperados:
+        assert esperado in str(entrada.example), (clave, esperado, entrada.example)
+
+
+def test_lo_que_dicen_de_las_escalas_los_ejemplos_es_lo_que_admite_la_matriz() -> None:
+    """«No tiene mediana ni media» y «no tiene media, pero sí mediana»: lo confirma el núcleo."""
+    facultad = Variable(name="Facultad", scale=Scale.NOMINAL, values=anexo_b.B1_FACULTAD)
+    satisfaccion = Variable(
+        name="Satisfacción",
+        scale=Scale.ORDINAL,
+        values=anexo_b.B8_SATISFACCION,
+        categories=anexo_b.B8_SATISFACCION_ORDER,
+    )
+    assert check_measure("media", facultad) is not None
+    assert check_measure("mediana", facultad) is not None
+    assert check_measure("media", satisfaccion) is not None
+    assert check_measure("mediana", satisfaccion) is None
+
+
+def test_el_factor_de_correccion_habla_de_error_tipico_como_el_resto_de_la_aplicacion() -> None:
+    """La definición del Anexo D decía «error estándar»; la aplicación dice «error típico»."""
+    textos = [
+        texto.casefold()
+        for entrada in glossary_seed()
+        for texto in (entrada.term, entrada.definition, entrada.example or "")
+    ]
+    assert not any("error estándar" in texto for texto in textos)
+    (factor,) = [t for t in ANEXO_D if t.key == "factor_de_correccion_de_poblacion_finita"]
+    assert "reduce el error típico" in factor.definition
+
+
 def test_la_pagina_presenta_el_glosario_por_orden_alfabetico() -> None:
     """Se siembra con el Anexo D primero, para no reordenar una base ya sembrada; se consulta
     por orden alfabético del español, sin distinguir tildes ni mayúsculas y con la ñ tras la n."""
@@ -269,11 +391,52 @@ def test_la_pagina_presenta_el_glosario_por_orden_alfabetico() -> None:
     ]
 
 
-def test_un_termino_que_no_nombra_ningun_calculo_no_inventa_formula_ni_ejemplo() -> None:
+def test_un_termino_que_no_nombra_ningun_calculo_no_inventa_formula() -> None:
+    """Pero sí lleva ejemplo, escrito, y la referencia de su norma o su documentación."""
     entradas = {entrada.key: entrada for entrada in glossary_seed()}
     for clave in ("contenedor", "openapi", "trazabilidad", "indice_ttl"):
-        assert entradas[clave].formula_latex is None
-        assert entradas[clave].example is None
+        (termino,) = [t for t in ANEXO_D if t.key == clave]
+        assert termino.measure is None, clave
+        assert entradas[clave].formula_latex is None, clave
+        assert entradas[clave].example == termino.example, clave
+        assert entradas[clave].reference == termino.reference, clave
+
+
+def test_los_ejemplos_escritos_dicen_lo_que_hace_la_aplicacion(raiz_repositorio: Path) -> None:
+    """Un ejemplo escrito a mano puede dejar de ser cierto sin que se note: lo que cuentan de la
+    aplicación los de Contenedor, Índice TTL, OpenAPI y Trazabilidad se contrasta con el
+    repositorio."""
+    ejemplos = {entrada.key: str(entrada.example) for entrada in glossary_seed()}
+
+    contrato = json.loads(
+        (raiz_repositorio / "contratos" / "openapi-v1.json").read_text(encoding="utf-8")
+    )
+    assert contrato["openapi"].startswith("3.1.")
+    assert {"201", "422"} <= set(contrato["paths"]["/api/v1/analyses"]["post"]["responses"])
+    for dicho in ("OpenAPI 3.1", "/api/v1/openapi.json", "/api/v1/docs", "POST /api/v1/analyses"):
+        assert dicho in ejemplos["openapi"], dicho
+    assert "201" in ejemplos["openapi"] and "422" in ejemplos["openapi"]
+
+    compose = (raiz_repositorio / "docker-compose.yml").read_text(encoding="utf-8")
+    servicios = compose.split("\nservices:\n", 1)[1].split("\nnetworks:\n", 1)[0]
+    nombres = re.findall(r"^  ([a-z]+):$", servicios, flags=re.MULTILINE)
+    siempre = [n for n in nombres if f'profiles: ["{n}"]' not in servicios]
+    assert siempre == ["proxy", "app", "mongo"]
+    assert re.search(r"image: mongo:8\.0\.\d+", servicios)
+    for dicho in ("docker compose up -d --build", "3 contenedores", "nginx", "MongoDB 8.0"):
+        assert dicho in ejemplos["contenedor"], dicho
+
+    (ttl,) = [i.document for i in INDEXES[DATASETS] if i.document["name"] == TTL_INDEX]
+    assert (list(ttl["key"]), ttl["expireAfterSeconds"]) == (["expiraEn"], 0)
+    entorno = (raiz_repositorio / ".env.example").read_text(encoding="utf-8")
+    assert "\nCE_HORAS_CADUCIDAD_SESION=24\n" in entorno
+    for dicho in (DATASETS, "expiraEn", "expireAfterSeconds a 0", "24 horas", "60 segundos"):
+        assert dicho in ejemplos["indice_ttl"], dicho
+
+    nist = sorted(p.stem for p in (raiz_repositorio / "tests/validation/datos/nist").glob("*.dat"))
+    assert len(nist) == 8
+    for dicho in ("RF-CAL-06", "los 8 conjuntos del NIST"):
+        assert dicho in ejemplos["trazabilidad"], dicho
 
 
 @pytest.mark.parametrize(

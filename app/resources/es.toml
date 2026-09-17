@@ -858,3 +858,15 @@ ejemplo_valor = "{medida} = {valor}"
 # WP-N · RNF-MAN-06: el ejemplo de una medida del catálogo que solo admite la escala nominal, que se
 # calcula sobre la Facultad del Anexo B.1 sin tocar la aplicación.
 ejemplo_anexo_b1_facultad = "Con las facultades de los {casos} estudiantes del Anexo B.1 de la especificación: {sustitucion}"
+# WP-N · RF-TUT-04: los ejemplos de los términos del Anexo D que no son una medida. Los números los
+# calcula el motor o, en los de coma flotante, la aritmética de doble precisión de la máquina.
+ejemplo_enumeracion = "{primeros} y {ultimo}"
+ejemplo_cancelacion = "Con los valores {valores}, la suma de los cuadrados menos el cuadrado de la suma entre n, Σxᵢ² − (Σxᵢ)²/n, da {ingenua} en doble precisión, cuando el valor exacto es {exacta}: los dos términos de la resta son enormes y casi iguales, y al restarlos no queda ninguna cifra correcta. Con la doble pasada corregida, el motor obtiene: {sustitucion}"
+ejemplo_convenio = "Con los {casos} puntajes del Anexo B.1 de la especificación, la varianza vale {muestral} con base muestral y {poblacional} con base poblacional, y el tercer cuartil, {tipo7} con el tipo 7 y {tipo6} con el tipo 6: con otro convenio, los mismos datos dan otra cifra, igual de correcta."
+ejemplo_determinismo = "Con los {casos} puntajes del Anexo B.1 de la especificación, la varianza vale {en_orden} con los datos en su orden y {al_reves} con los datos en el orden inverso, cifra a cifra: el motor suma con sumas exactamente redondeadas, cuyo resultado no depende del orden de los sumandos."
+ejemplo_escala = "En el Anexo B de la especificación, el Puntaje es una variable métrica y admite {metrica} de los cálculos del motor; la Satisfacción, ordinal, admite {ordinal}, y la Facultad, nominal, solo {nominal}."
+ejemplo_strd = "El conjunto NumAcc1 del StRD tiene {casos} valores: {valores}. El NIST certifica que su media es {media_certificada} y su desviación típica, {desviacion_certificada}, y el motor obtiene {media} y s = {desviacion}."
+ejemplo_suma_exacta = "Sumando de izquierda a derecha en doble precisión, 10¹⁶ + 1 − 10¹⁶ da {secuencial}: 10¹⁶ + 1 no es representable, se redondea a 10¹⁶ y el 1 se pierde. math.fsum redondea una sola vez, sobre la suma exacta, y da {exacta}."
+ejemplo_variable_metrica = "El Puntaje del Anexo B.1 de la especificación es una variable métrica: la diferencia entre dos puntajes es una cantidad de puntos, así que tienen sentido su rango, {rango}, y su media, {media}."
+ejemplo_variable_nominal = "La Facultad del Anexo B.1 de la especificación es una variable nominal: sus {categorias} categorías se cuentan, pero no se ordenan ni se suman, así que no tiene mediana ni media, aunque sí moda. {moda}"
+ejemplo_variable_ordinal = "La Satisfacción del Anexo B.8 de la especificación es una variable ordinal, con el orden {orden}: no tiene media, porque la distancia entre dos categorías no es un número, pero sí mediana, que solo necesita el orden: {sustitucion}"

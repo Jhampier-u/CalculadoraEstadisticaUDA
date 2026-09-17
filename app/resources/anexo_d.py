@@ -3,7 +3,9 @@
 Dos partes, con dos orígenes:
 
 - :data:`ANEXO_D`, los 31 términos del Anexo D de la ERS. Los términos y sus definiciones se
-  copian de la ERS tal cual, sin reescribirlos.
+  copian de la ERS tal cual, sin reescribirlos, con una salvedad: la del factor de corrección de
+  población finita dice «error típico», como el resto de la aplicación, donde la ERS dice «error
+  estándar».
 - :func:`interface_terms`, los demás términos estadísticos que muestra la interfaz (decisión 10
   del E-28): las medidas del catálogo, los gráficos, las tablas de frecuencias, el diagrama de
   caja, los convenios de la Tabla 17, el muestreo y la explicación. Las entradas de las medidas
@@ -16,6 +18,13 @@ un cálculo, su fórmula y su ejemplo numérico los escribe el propio motor sobr
 Anexo B al sembrar el glosario (:mod:`app.services.tutorial`), en lugar de transcribirse a mano,
 que es como un ejemplo deja de coincidir con lo que calcula el programa. La referencia es la de
 la medida en el catálogo, salvo cuando el término sale de otra obra del Anexo A.
+
+Todas las entradas llevan ejemplo y referencia (RF-TUT-04), también los trece términos del Anexo D
+que no son una medida. Los conceptos del cálculo, como «Determinismo» o «Variable nominal», se
+ilustran con un cálculo del motor o de la aritmética de coma flotante; su referencia se escribe
+aquí. Los cuatro términos técnicos que no nombran ningún cálculo, «Contenedor», «Índice TTL»,
+«OpenAPI» y «Trazabilidad», llevan aquí escritos su ejemplo, que cuenta cómo lo usa esta
+aplicación, y la referencia de su norma o su documentación.
 
 El glosario vive en la base de datos y lo edita el administrador (RF-TUT-05): esto es solo la
 semilla. Se siembra en este orden, primero el Anexo D, así que una base ya sembrada solo recibe
@@ -60,6 +69,9 @@ class GlossaryTerm:
     formula: str | None = None
     """La fórmula en LaTeX, cuando el motor no la escribe en la explicación que lo ilustra."""
 
+    example: str | None = None
+    """El ejemplo, escrito, de un término que no nombra ningún cálculo (``measure`` es ``None``)."""
+
 
 ANEXO_D: Final[tuple[GlossaryTerm, ...]] = (
     GlossaryTerm(
@@ -72,7 +84,8 @@ ANEXO_D: Final[tuple[GlossaryTerm, ...]] = (
         key="cancelacion_catastrofica",
         term="Cancelación catastrófica",
         definition="Pérdida grave de precisión que se produce al restar dos números en coma flotante muy próximos entre sí. Es la razón por la que la varianza no debe calcularse restando el cuadrado de la suma.",
-        measure=None,
+        measure="cancelacion_catastrofica",
+        reference="Goldberg (1991), What Every Computer Scientist Should Know About Floating-Point Arithmetic; NIST, Statistical Reference Datasets, NumAcc3 y NumAcc4.",
     ),
     GlossaryTerm(
         key="coeficiente_de_variacion",
@@ -85,12 +98,15 @@ ANEXO_D: Final[tuple[GlossaryTerm, ...]] = (
         term="Contenedor",
         definition="Unidad de empaquetado que agrupa una aplicación con todas sus dependencias, de modo que se ejecute igual en cualquier máquina que disponga del motor correspondiente.",
         measure=None,
+        reference="Docker, documentación oficial: «What is a container?».",
+        example="Esta aplicación se despliega con «docker compose up -d --build», que arranca 3 contenedores: el proxy nginx, la aplicación y MongoDB 8.0. Cada uno lleva dentro todo lo que necesita, así que el mismo despliegue funciona igual en cualquier servidor que tenga Docker.",
     ),
     GlossaryTerm(
         key="convenio_de_calculo",
         term="Convenio de cálculo",
         definition="Decisión metodológica que, siendo válidas varias alternativas, determina el valor concreto que devuelve una medida. En este documento se refiere a la base de la varianza, el método de cuantil, la regla de intervalos y el criterio de valores atípicos.",
-        measure=None,
+        measure="convenio_de_calculo",
+        reference="Lind, Marchal y Wathen, cap. 3 y 4; Hyndman y Fan (1996).",
     ),
     GlossaryTerm(
         key="cuantil",
@@ -108,7 +124,8 @@ ANEXO_D: Final[tuple[GlossaryTerm, ...]] = (
         key="determinismo",
         term="Determinismo",
         definition="Propiedad de un sistema que devuelve siempre el mismo resultado ante las mismas entradas. Es el criterio central de este proyecto.",
-        measure=None,
+        measure="determinismo",
+        reference="IEEE 754-2019, apartado 11: Reproducible floating-point results.",
     ),
     GlossaryTerm(
         key="doble_pasada_corregida",
@@ -120,12 +137,13 @@ ANEXO_D: Final[tuple[GlossaryTerm, ...]] = (
         key="escala_de_medida",
         term="Escala de medida",
         definition="Clasificación de una variable según el tipo de operación que admite: métrica, ordinal o nominal.",
-        measure=None,
+        measure="escala_de_medida",
+        reference="Stevens (1946); Lind, Marchal y Wathen, cap. 1.",
     ),
     GlossaryTerm(
         key="factor_de_correccion_de_poblacion_finita",
         term="Factor de corrección de población finita",
-        definition="Ajuste que reduce el error estándar, y con él el tamaño de muestra necesario, cuando la muestra representa una fracción apreciable de la población.",
+        definition="Ajuste que reduce el error típico, y con él el tamaño de muestra necesario, cuando la muestra representa una fracción apreciable de la población.",
         measure="tamano_muestra",
     ),
     GlossaryTerm(
@@ -151,6 +169,8 @@ ANEXO_D: Final[tuple[GlossaryTerm, ...]] = (
         term="Índice TTL",
         definition="Índice de base de datos que elimina automáticamente los documentos una vez transcurrido un plazo. Es el mecanismo que hace efectiva la caducidad de las sesiones anónimas.",
         measure=None,
+        reference="MongoDB, manual de MongoDB 8.0: «TTL Indexes».",
+        example="Un conjunto de datos de una sesión anónima modificado por última vez a las 10:00 guarda en su campo expiraEn las 10:00 del día siguiente, 24 horas después. El índice TTL de la colección conjuntos_datos, con expireAfterSeconds a 0, hace que MongoDB lo borre en la primera de sus pasadas de limpieza tras esa hora, que se repiten cada 60 segundos.",
     ),
     GlossaryTerm(
         key="marca_de_clase",
@@ -181,6 +201,8 @@ ANEXO_D: Final[tuple[GlossaryTerm, ...]] = (
         term="OpenAPI",
         definition="Formato estándar de descripción de interfaces REST, legible por personas y por máquinas.",
         measure=None,
+        reference="OpenAPI Initiative, OpenAPI Specification 3.1.0 (2021).",
+        example="Esta aplicación describe su interfaz de programación con OpenAPI 3.1 en /api/v1/openapi.json y la presenta navegable en /api/v1/docs. La descripción dice, por ejemplo, que POST /api/v1/analyses recibe el conjunto, las variables y las medidas, y que responde 201 con los resultados o 422 si la petición no es válida.",
     ),
     GlossaryTerm(
         key="rango_intercuartilico",
@@ -198,19 +220,23 @@ ANEXO_D: Final[tuple[GlossaryTerm, ...]] = (
         key="strd",
         term="StRD",
         definition="Statistical Reference Datasets. Colección de conjuntos de datos publicada por el NIST con valores certificados, empleada para acreditar la exactitud numérica de un programa estadístico.",
-        measure=None,
+        measure="strd",
+        reference="NIST, Statistical Reference Datasets: Univariate Summary Statistics, NumAcc1.",
     ),
     GlossaryTerm(
         key="suma_exactamente_redondeada",
         term="Suma exactamente redondeada",
         definition="Suma en coma flotante cuyo resultado es el número representable más próximo a la suma exacta de los sumandos, sea cual sea su orden. En Python la proporciona math.fsum.",
-        measure=None,
+        measure="suma_exactamente_redondeada",
+        reference="Shewchuk (1997); documentación de Python: math.fsum.",
     ),
     GlossaryTerm(
         key="trazabilidad",
         term="Trazabilidad",
         definition="Capacidad de seguir el rastro de una necesidad a través de los requisitos, el diseño, la implementación y las pruebas.",
         measure=None,
+        reference="ISO/IEC/IEEE 29148:2018.",
+        example="El requisito RF-CAL-06 de la especificación, calcular la varianza por doble pasada corregida, se implementa en el núcleo de cálculo y se verifica con los 8 conjuntos del NIST de la Tabla 29: si una de esas comprobaciones falla, se sabe qué requisito deja de cumplirse y qué código hay que revisar.",
     ),
     GlossaryTerm(
         key="valor_atipico",
@@ -222,19 +248,22 @@ ANEXO_D: Final[tuple[GlossaryTerm, ...]] = (
         key="variable_metrica",
         term="Variable métrica",
         definition="Variable numérica sobre la que las operaciones aritméticas tienen significado.",
-        measure=None,
+        measure="variable_metrica",
+        reference="Lind, Marchal y Wathen, cap. 1.",
     ),
     GlossaryTerm(
         key="variable_nominal",
         term="Variable nominal",
         definition="Variable categórica sin orden natural entre sus categorías.",
-        measure=None,
+        measure="variable_nominal",
+        reference="Lind, Marchal y Wathen, cap. 1.",
     ),
     GlossaryTerm(
         key="variable_ordinal",
         term="Variable ordinal",
         definition="Variable categórica cuyas categorías admiten un orden, pero sin distancia numérica interpretable entre ellas.",
-        measure=None,
+        measure="variable_ordinal",
+        reference="Lind, Marchal y Wathen, cap. 1; Hyndman y Fan (1996).",
     ),
     GlossaryTerm(
         key="varianza_muestral",
