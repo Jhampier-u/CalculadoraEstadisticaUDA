@@ -191,9 +191,19 @@ def build_analysis(
 
 
 def analysis_document(
-    body: AnalysisRequest, *, owner: str, created_at: datetime, expires_at: datetime | None
+    body: AnalysisRequest,
+    *,
+    owner: str,
+    created_at: datetime,
+    expires_at: datetime | None,
+    dataset_modified_at: datetime,
 ) -> AnalysisDocument:
-    """Los metadatos que se guardan de un análisis: lo pedido, sus convenios y el motor."""
+    """Los metadatos que se guardan de un análisis: lo pedido, sus convenios y el motor.
+
+    Llevan también la versión de los datos con que se calculó, su última modificación: guardar
+    el análisis con nombre conserva una copia de esos datos, y solo si siguen siendo esos
+    (CU-11, paso 2).
+    """
     return AnalysisDocument.model_validate(
         {
             "conjuntoId": ObjectId(body.dataset_id),
@@ -206,6 +216,7 @@ def analysis_document(
             "motorVersion": ENGINE_VERSION,
             "creadoEn": created_at,
             "expiraEn": expires_at,
+            "conjuntoModificadoEn": dataset_modified_at,
         }
     )
 

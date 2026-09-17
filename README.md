@@ -406,7 +406,7 @@ anónimo, sin que se resienta ningún requisito de prioridad A (SUP-2).
 |---|---|---|
 | Quién es | Un testigo aleatorio de 256 bits; la base guarda su HMAC, nunca el testigo | Un correo `@uazuay.edu.ec` verificado y la fecha de alta. Nada más (RF-SES-09) |
 | Cómo se entra | Sola, con la primera respuesta | Pidiendo un enlace de un solo uso, que caduca en 10 minutos. No hay contraseña |
-| Qué dura | 24 horas desde la última modificación, por el índice TTL (RF-SES-02) | Lo que guarda —cada análisis con nombre y el conjunto con el que se calculó—, hasta que su dueño lo borre. Lo demás, 24 horas desde su última modificación, como sin cuenta (decisión 16 del E-28) |
+| Qué dura | 24 horas desde la última modificación, por el índice TTL (RF-SES-02) | Lo que guarda —cada análisis con nombre y una copia de los datos con que se calculó—, hasta que su dueño lo borre. Lo demás, 24 horas desde su última modificación, como sin cuenta (decisión 16 del E-28) |
 
 Las cookies de sesión —la anónima, la de la cuenta y, desde el E-28, la de administración— llevan
 el prefijo **`__Host-`**, con `Secure`, `HttpOnly`, `SameSite` (`Strict` la de administración) y
@@ -419,11 +419,13 @@ HTTPS, como el despliegue (RF-COM-01).
 
 **Entrar no pierde el trabajo en curso**: lo que tuviera la sesión anónima pasa a la cuenta, con
 su caducidad; entrar no lo vuelve permanente. Guardar un análisis le pone un nombre, lo hace
-encontrable en «Mi cuenta» (RF-SES-05) y le quita la caducidad a él y a su conjunto, que ya no
-caduca aunque se siga editando en la rejilla. Lo demás de la cuenta caduca como sin ella: la
-rejilla que no respalda ningún análisis guardado y los análisis que se calculan sin guardarlos.
-Borrar el último análisis guardado de un conjunto le devuelve la caducidad, 24 horas desde ese
-momento (decisión 16 del E-28, PR-5). Al recuperarlo **no se recalcula**: se presenta la instantánea que se guardó, con
+encontrable en «Mi cuenta» (RF-SES-05) y conserva, sin caducidad, una **copia de los datos con los
+que se calculó**: la rejilla se sigue editando, vaciando o sustituyendo sin tocarla, y «Abrir» los
+vuelve a llevar a la rejilla tal como se guardaron (CU-11, pasos 2 y 4). Dos análisis guardados
+con los mismos datos comparten la copia. Si los datos han cambiado desde el cálculo y el lienzo
+aún no ha recalculado la tarjeta, no se guarda, y se dice. Lo demás de la cuenta caduca como sin
+ella: la rejilla y los análisis que se calculan sin guardarlos. Borrar el último análisis guardado
+con unos datos borra su copia (decisión 16 del E-28, PR-5). Al recuperarlo **no se recalcula**: se presenta la instantánea que se guardó, con
 los convenios de entonces (RF-SES-06). Si la versión del motor ha cambiado, se advierte y se
 ofrece recalcular con la vigente, y se enseñan los dos resultados (RF-SES-07, CU-11 5b); si el
 conjunto ya no está, se dice y no se ofrece el recálculo (CU-11 E1).
@@ -637,9 +639,10 @@ colecciones son las de la Tabla 22 de la ERS.
 | `usuarios` | Correo institucional, verificación, rol y fecha de alta. El rol es «administrador» si el correo figura en `CE_ADMIN_CORREO` al entrar (E-28) | `correo`, único |
 | `auditoria` | Quién cambió qué contenido administrativo y cuándo: la cuenta y su correo (E-28) | `cuando` |
 
-- **Caducidad.** Un conjunto caduca a las 24 horas de su última modificación
-  (`CE_HORAS_CADUCIDAD_SESION`), con cuenta o sin ella, salvo el que respalda un análisis guardado
-  con nombre (decisión 16 del E-28). El índice TTL de `conjuntos_datos`, con
+- **Caducidad.** Un conjunto de trabajo caduca a las 24 horas de su última modificación
+  (`CE_HORAS_CADUCIDAD_SESION`), con cuenta o sin ella. La copia de los datos de un análisis
+  guardado no caduca; `guardadoDe` dice de qué conjunto se copió, y la rejilla nunca la abre ni la
+  edita (decisión 16 y CU-11 del E-28). El índice TTL de `conjuntos_datos`, con
   `expireAfterSeconds: 0`, borra los metadatos y los bloques cuando pasa su `expiraEn`, y el de
   `analisis` hace lo mismo con los análisis. El monitor de MongoDB pasa cada 60 segundos; hasta
   entonces, lo caducado ya no se devuelve.

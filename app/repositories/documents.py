@@ -146,6 +146,9 @@ class DatasetDocument(DocumentModel):
     bloques nuevos se escriben con otra generación antes de que los metadatos pasen a ella,
     así que un conjunto visible siempre tiene enteras las filas de su generación. Es nula en
     un conjunto cuyo contenido no se ha sustituido nunca.
+
+    ``guardadoDe`` distingue los dos papeles de un conjunto: el de trabajo, que la rejilla abre,
+    edita y vacía, y la copia de los datos de un análisis guardado (CU-11), que no cambia.
     """
 
     kind: Literal["conjunto"] = Field(default="conjunto", alias="tipo")
@@ -160,7 +163,12 @@ class DatasetDocument(DocumentModel):
     modified_at: MongoDatetime = Field(alias="modificadoEn")
     expires_at: MongoDatetime | None = Field(
         alias="expiraEn",
-        description="24 horas después de la última modificación en una sesión anónima; nula si lo guarda un usuario.",
+        description="24 horas después de la última modificación; nula en la copia de los datos de un análisis guardado.",
+    )
+    saved_from: ObjectIdField | None = Field(
+        default=None,
+        alias="guardadoDe",
+        description="En la copia de los datos de un análisis guardado, el conjunto del que se copió; nula en un conjunto de trabajo.",
     )
 
     @model_validator(mode="after")
@@ -224,6 +232,11 @@ class AnalysisDocument(DocumentModel):
     expires_at: MongoDatetime | None = Field(
         alias="expiraEn",
         description="La del conjunto analizado: el análisis no le sobrevive (RNF-PRI-02).",
+    )
+    dataset_modified_at: MongoDatetime | None = Field(
+        default=None,
+        alias="conjuntoModificadoEn",
+        description="La última modificación del conjunto con que se calculó: guardarlo comprueba que sus datos siguen siendo esos (CU-11).",
     )
     block_count: int = Field(default=0, alias="nBloques", ge=0)
     size: int = Field(default=0, alias="tamano", ge=0)

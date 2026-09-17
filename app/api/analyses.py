@@ -137,14 +137,17 @@ async def register_analysis(
         created_at=created_at,
         request_id=request_id_of(request),
     )
-    # Caduca con su conjunto; sobre el conjunto de un análisis guardado, que no caduca, a las
-    # 24 horas de calcularse: solo se conserva lo que se guarda (decisión 16 del E-28).
+    # Caduca con su conjunto; sobre la copia de los datos de un análisis guardado, que no caduca,
+    # a las 24 horas de calcularse: solo se conserva lo que se guarda (decisión 16 del E-28).
     expires_at = stored.document.expires_at or expiry(created_at, settings_of(request))
-    saved = await AnalysisRepository(database).save(
-        identifier,
-        analysis_document(body, owner=owner, created_at=created_at, expires_at=expires_at),
-        snapshot,
+    document = analysis_document(
+        body,
+        owner=owner,
+        created_at=created_at,
+        expires_at=expires_at,
+        dataset_modified_at=stored.document.modified_at,
     )
+    saved = await AnalysisRepository(database).save(identifier, document, snapshot)
     _logger.info(
         "analisis_registrado",
         variables=len(body.variables),
