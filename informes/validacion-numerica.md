@@ -2,7 +2,7 @@
 
 **Calculadora Estadística UDA** · motor de cálculo 1.0.0 · ERS v1.3, apartados 7.3.1 y 7.3.2 y Anexo B.
 
-Generado el 16 de septiembre de 2026 a las 20:18 (UTC−05:00) con `python tasks.py validar`. Este archivo se sobrescribe en cada ejecución de la batería: refleja siempre la última.
+Generado el 16 de septiembre de 2026 a las 21:04 (UTC−05:00) con `python tasks.py validar`. Este archivo se sobrescribe en cada ejecución de la batería: refleja siempre la última.
 
 | Entorno | Versión |
 |---|---|
