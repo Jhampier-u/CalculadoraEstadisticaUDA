@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from typing import Final
+from typing import Final, Literal
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -38,7 +38,9 @@ from app.schemas.errors import ErrorBody, ErrorDetail
 __all__ = [
     "ApiError",
     "ErrorPage",
+    "NotFound",
     "error_response",
+    "not_found",
     "register_exception_handlers",
     "server_busy_response",
     "validation_message",
@@ -109,6 +111,28 @@ class ApiError(Exception):
         self.message = message
         self.details = tuple(details)
         self.headers = dict(headers or {})
+
+
+NotFound = Literal[
+    "conjunto_inexistente",
+    "analisis_inexistente",
+    "conjunto_del_analisis_inexistente",
+    "variable_inexistente",
+]
+"""Lo que se cita y no existe: el tipo del detalle y la clave de su mensaje en ``[errores]``."""
+
+
+def not_found(
+    kind: NotFound, location: Sequence[str | int], *, column: str | None = None
+) -> ApiError:
+    """404: lo que se pide no existe o no es de quien lo pide, que para él es lo mismo (RF-SES-10).
+
+    Se dice qué no existe, dónde se ha citado —la ruta o el campo del cuerpo, también el elemento
+    de una exportación— y qué hacer (RF-API-03, RF-IUS-07).
+    """
+    message = text("errores", kind)
+    detail = ErrorDetail(location=list(location), column=column, type=kind, message=message)
+    return ApiError(404, "no_encontrado", message, [detail])
 
 
 def error_response(

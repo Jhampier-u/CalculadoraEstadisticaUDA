@@ -540,9 +540,10 @@ def test_otro_error_http_se_explica_con_su_causa_y_su_accion(
 
 
 def test_ya_no_hay_mensajes_genericos_de_error() -> None:
-    """Los que señaló la revisión E-28: «La petición no se ha podido atender (código N)» ya no
-    existe, y el de validación por defecto dice qué hacer."""
-    assert "http" not in texts()["errores"]
+    """Los que señaló la revisión E-28: «La petición no se ha podido atender (código N)» y «El
+    recurso solicitado no existe» ya no existen, y el de validación por defecto dice qué hacer."""
+    errores = texts()["errores"]
+    assert "http" not in errores and "no_encontrado" not in errores
     assert texts()["validacion"]["por_defecto"] != "El valor no es válido."
 
 

@@ -7,7 +7,6 @@
 
 [errores]
 validacion = "La petición no es válida: revise los campos indicados en «detalles»."
-no_encontrado = "El recurso solicitado no existe."
 metodo_no_permitido = "Esta ruta no admite el método {metodo}: use {permitidos}."
 limite_de_peticiones = "Se ha superado el límite de {limite} peticiones por minuto desde su dirección. Vuelva a intentarlo en {espera} segundos."
 error_interno = "Se ha producido un error interno. Si persiste, comuníquelo indicando el identificador {identificador}."
@@ -39,6 +38,12 @@ metodo_no_permitido_lectura = "Esta dirección solo se puede leer y no admite el
 metodo_no_permitido_pantalla = "Esta operación de la pantalla no admite el método {metodo}, probablemente porque la página es de una versión anterior. Recargue la página y repítala desde sus botones."
 http_cliente = "El servidor no puede atender la petición tal como está (código {estado}). Revise la ruta, el método y los datos enviados en la documentación de /api/v1/docs, y vuelva a enviarla."
 http_servidor = "El servidor no ha podido completar la petición por un problema propio (código {estado}). Vuelva a intentarlo en unos segundos; si persiste, comuníquelo indicando el identificador {identificador}."
+# WP5 · Lo que se cita y no existe, con su ubicación en «detalles» (RF-API-03). Para quien lo pide,
+# lo que es de otra sesión no existe (RF-SES-10), y el mensaje no lo distingue.
+conjunto_inexistente = "El conjunto de datos no existe o no es suyo: puede haber caducado, haberse eliminado o ser de otra sesión. Créelo o impórtelo de nuevo y use el identificador que se devuelve entonces."
+analisis_inexistente = "El análisis no existe o no es suyo: puede haber caducado con su conjunto de datos, haberse eliminado o ser de otra sesión. Calcúlelo de nuevo con POST /api/v1/analyses y use el identificador que devuelve."
+conjunto_del_analisis_inexistente = "El análisis existe, pero su conjunto de datos ya no: ha caducado o se ha eliminado, y sin él no se puede exportar. Vuelva a cargar los datos y a calcular el análisis."
+variable_inexistente = "El conjunto de datos no tiene ninguna variable con este nombre: compruebe el nombre, con sus mayúsculas y tildes, entre las variables que devuelve la consulta del conjunto."
 
 # Mensajes de cada problema de validación, por su tipo: los de pydantic con su
 # nombre, y los propios del contrato con el suyo. Solo se usan como marcadores

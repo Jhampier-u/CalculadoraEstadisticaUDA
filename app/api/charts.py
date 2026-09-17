@@ -18,9 +18,9 @@ from app.api import API_PREFIX
 from app.api.dependencies import Owner, database_of, not_found, now
 from app.api.examples import CHART_REQUESTS, CHART_RESPONSES
 from app.api.responses import (
+    BODY_DATASET_NOT_FOUND,
     CHART_SERVICES_UNAVAILABLE,
     COMMON_RESPONSES,
-    NOT_FOUND,
     success_doc,
     validation_doc,
 )
@@ -56,7 +56,7 @@ router = APIRouter(prefix=f"{API_PREFIX}/charts", tags=["Gráficos"], responses=
     ),
     responses={
         **success_doc(200, "El gráfico.", CHART_RESPONSES),
-        **NOT_FOUND,
+        **BODY_DATASET_NOT_FOUND,
         **validation_doc(
             "histograma_de_facultad",
             "pastel_sin_agrupar",
@@ -75,7 +75,7 @@ async def create_chart(
         body.dataset_id, owner, now=now()
     )
     if stored is None:
-        raise not_found()
+        raise not_found("conjunto_inexistente", ["body", "conjuntoId"])
     names = [body.variable] if body.order_variable is None else [body.variable, body.order_variable]
     # Leer las variables también es trabajo de CPU (RNF-REN-06).
     chart = await run_in_threadpool(_chart, body, stored, names)

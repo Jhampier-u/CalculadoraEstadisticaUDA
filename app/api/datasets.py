@@ -37,7 +37,8 @@ from app.api.examples import (
 from app.api.responses import (
     COMMON_RESPONSES,
     DATABASE_UNAVAILABLE,
-    NOT_FOUND,
+    DATASET_NOT_FOUND,
+    VARIABLE_NOT_FOUND,
     error_doc,
     success_doc,
     validation_doc,
@@ -83,6 +84,9 @@ router = APIRouter(
 
 _SCALES_FIELD: Final = ("body", "escalas")
 _IMPORT_SCALES: Final = TypeAdapter(list[ImportScale])
+
+_DATASET_IN_PATH: Final = ("path", "id")
+"""Dónde se cita el conjunto en las rutas de un conjunto: lo que se señala si no existe (RF-API-03)."""
 
 
 def _scales_error(problems: Sequence[dict[str, Any]]) -> RequestValidationError:
@@ -346,7 +350,7 @@ async def import_dataset(
     ),
     responses={
         **success_doc(200, "El conjunto de datos.", DATASET_RESPONSES),
-        **NOT_FOUND,
+        **DATASET_NOT_FOUND,
         **validation_doc("identificador"),
         **DATABASE_UNAVAILABLE,
     },
@@ -354,7 +358,7 @@ async def import_dataset(
 async def get_dataset(request: Request, dataset_id: B1DatasetId, owner: Owner) -> Dataset:
     stored = await (await _repository(request)).get(dataset_id, owner, now=now())
     if stored is None:
-        raise not_found()
+        raise not_found("conjunto_inexistente", _DATASET_IN_PATH)
     return dataset_response(stored.id, stored.document, typed_from_stored(stored))
 
 
@@ -371,7 +375,7 @@ async def get_dataset(request: Request, dataset_id: B1DatasetId, owner: Owner) -
     ),
     responses={
         **success_doc(200, "La variable modificada.", VARIABLE_UPDATE_RESPONSES),
-        **NOT_FOUND,
+        **VARIABLE_NOT_FOUND,
         **validation_doc("categorias_requeridas", "nombre_repetido"),
         **DATABASE_UNAVAILABLE,
     },
@@ -386,7 +390,7 @@ async def update_variable(
     repository = await _repository(request)
     stored = await repository.get(dataset_id, owner, now=now())
     if stored is None:
-        raise not_found()
+        raise not_found("conjunto_inexistente", _DATASET_IN_PATH)
     change = apply_variable_update(stored, name, body)
     modified_at = now()
     updated = await repository.update_columns(
@@ -397,7 +401,7 @@ async def update_variable(
         expires_at=expiry(owner, modified_at, settings_of(request)),
     )
     if not updated:
-        raise not_found()
+        raise not_found("conjunto_inexistente", _DATASET_IN_PATH)
     return change.result
 
 
@@ -412,11 +416,11 @@ async def update_variable(
     ),
     responses={
         204: {"description": "Conjunto eliminado."},
-        **NOT_FOUND,
+        **DATASET_NOT_FOUND,
         **validation_doc("identificador"),
         **DATABASE_UNAVAILABLE,
     },
 )
 async def delete_dataset(request: Request, dataset_id: B1DatasetId, owner: Owner) -> None:
     if not await (await _repository(request)).delete(dataset_id, owner):
-        raise not_found()
+        raise not_found("conjunto_inexistente", _DATASET_IN_PATH)

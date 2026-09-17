@@ -1582,13 +1582,25 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "no_encontrado": {
-                    "summary": "No existe o no pertenece a la sesión",
+                  "conjunto_en_la_ruta": {
+                    "summary": "El conjunto no existe o no es de la sesión",
                     "value": {
                       "codigo": "no_encontrado",
-                      "mensaje": "El recurso solicitado no existe.",
-                      "detalles": []
-                    }
+                      "mensaje": "El conjunto de datos no existe o no es suyo: puede haber caducado, haberse eliminado o ser de otra sesión. Créelo o impórtelo de nuevo y use el identificador que se devuelve entonces.",
+                      "detalles": [
+                        {
+                          "ubicacion": [
+                            "path",
+                            "id"
+                          ],
+                          "fila": null,
+                          "columna": null,
+                          "tipo": "conjunto_inexistente",
+                          "mensaje": "El conjunto de datos no existe o no es suyo: puede haber caducado, haberse eliminado o ser de otra sesión. Créelo o impórtelo de nuevo y use el identificador que se devuelve entonces."
+                        }
+                      ]
+                    },
+                    "description": "Un conjunto de otra sesión tampoco existe para quien lo pide (RF-SES-10)."
                   }
                 },
                 "schema": {
@@ -1732,13 +1744,25 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "no_encontrado": {
-                    "summary": "No existe o no pertenece a la sesión",
+                  "conjunto_en_la_ruta": {
+                    "summary": "El conjunto no existe o no es de la sesión",
                     "value": {
                       "codigo": "no_encontrado",
-                      "mensaje": "El recurso solicitado no existe.",
-                      "detalles": []
-                    }
+                      "mensaje": "El conjunto de datos no existe o no es suyo: puede haber caducado, haberse eliminado o ser de otra sesión. Créelo o impórtelo de nuevo y use el identificador que se devuelve entonces.",
+                      "detalles": [
+                        {
+                          "ubicacion": [
+                            "path",
+                            "id"
+                          ],
+                          "fila": null,
+                          "columna": null,
+                          "tipo": "conjunto_inexistente",
+                          "mensaje": "El conjunto de datos no existe o no es suyo: puede haber caducado, haberse eliminado o ser de otra sesión. Créelo o impórtelo de nuevo y use el identificador que se devuelve entonces."
+                        }
+                      ]
+                    },
+                    "description": "Un conjunto de otra sesión tampoco existe para quien lo pide (RF-SES-10)."
                   }
                 },
                 "schema": {
@@ -2125,12 +2149,43 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "no_encontrado": {
-                    "summary": "No existe o no pertenece a la sesión",
+                  "conjunto_en_la_ruta": {
+                    "summary": "El conjunto no existe o no es de la sesión",
                     "value": {
                       "codigo": "no_encontrado",
-                      "mensaje": "El recurso solicitado no existe.",
-                      "detalles": []
+                      "mensaje": "El conjunto de datos no existe o no es suyo: puede haber caducado, haberse eliminado o ser de otra sesión. Créelo o impórtelo de nuevo y use el identificador que se devuelve entonces.",
+                      "detalles": [
+                        {
+                          "ubicacion": [
+                            "path",
+                            "id"
+                          ],
+                          "fila": null,
+                          "columna": null,
+                          "tipo": "conjunto_inexistente",
+                          "mensaje": "El conjunto de datos no existe o no es suyo: puede haber caducado, haberse eliminado o ser de otra sesión. Créelo o impórtelo de nuevo y use el identificador que se devuelve entonces."
+                        }
+                      ]
+                    },
+                    "description": "Un conjunto de otra sesión tampoco existe para quien lo pide (RF-SES-10)."
+                  },
+                  "variable_en_la_ruta": {
+                    "summary": "La variable no está en el conjunto",
+                    "value": {
+                      "codigo": "no_encontrado",
+                      "mensaje": "El conjunto de datos no tiene ninguna variable con este nombre: compruebe el nombre, con sus mayúsculas y tildes, entre las variables que devuelve la consulta del conjunto.",
+                      "detalles": [
+                        {
+                          "ubicacion": [
+                            "path",
+                            "nombre"
+                          ],
+                          "fila": null,
+                          "columna": "Edad",
+                          "tipo": "variable_inexistente",
+                          "mensaje": "El conjunto de datos no tiene ninguna variable con este nombre: compruebe el nombre, con sus mayúsculas y tildes, entre las variables que devuelve la consulta del conjunto."
+                        }
+                      ]
                     }
                   }
                 },
@@ -3478,12 +3533,23 @@
                   "$ref": "#/components/schemas/ErrorBody"
                 },
                 "examples": {
-                  "no_encontrado": {
-                    "summary": "No existe o no pertenece a la sesión",
+                  "conjunto_en_el_cuerpo": {
+                    "summary": "El conjunto que se cita no existe o no es de la sesión",
                     "value": {
                       "codigo": "no_encontrado",
-                      "mensaje": "El recurso solicitado no existe.",
-                      "detalles": []
+                      "mensaje": "El conjunto de datos no existe o no es suyo: puede haber caducado, haberse eliminado o ser de otra sesión. Créelo o impórtelo de nuevo y use el identificador que se devuelve entonces.",
+                      "detalles": [
+                        {
+                          "ubicacion": [
+                            "body",
+                            "conjuntoId"
+                          ],
+                          "fila": null,
+                          "columna": null,
+                          "tipo": "conjunto_inexistente",
+                          "mensaje": "El conjunto de datos no existe o no es suyo: puede haber caducado, haberse eliminado o ser de otra sesión. Créelo o impórtelo de nuevo y use el identificador que se devuelve entonces."
+                        }
+                      ]
                     }
                   }
                 }
@@ -4204,12 +4270,23 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "no_encontrado": {
-                    "summary": "No existe o no pertenece a la sesión",
+                  "analisis_en_la_ruta": {
+                    "summary": "El análisis no existe o no es de la sesión",
                     "value": {
                       "codigo": "no_encontrado",
-                      "mensaje": "El recurso solicitado no existe.",
-                      "detalles": []
+                      "mensaje": "El análisis no existe o no es suyo: puede haber caducado con su conjunto de datos, haberse eliminado o ser de otra sesión. Calcúlelo de nuevo con POST /api/v1/analyses y use el identificador que devuelve.",
+                      "detalles": [
+                        {
+                          "ubicacion": [
+                            "path",
+                            "id"
+                          ],
+                          "fila": null,
+                          "columna": null,
+                          "tipo": "analisis_inexistente",
+                          "mensaje": "El análisis no existe o no es suyo: puede haber caducado con su conjunto de datos, haberse eliminado o ser de otra sesión. Calcúlelo de nuevo con POST /api/v1/analyses y use el identificador que devuelve."
+                        }
+                      ]
                     }
                   }
                 },
@@ -4573,12 +4650,23 @@
                   "$ref": "#/components/schemas/ErrorBody"
                 },
                 "examples": {
-                  "no_encontrado": {
-                    "summary": "No existe o no pertenece a la sesión",
+                  "conjunto_en_el_cuerpo": {
+                    "summary": "El conjunto que se cita no existe o no es de la sesión",
                     "value": {
                       "codigo": "no_encontrado",
-                      "mensaje": "El recurso solicitado no existe.",
-                      "detalles": []
+                      "mensaje": "El conjunto de datos no existe o no es suyo: puede haber caducado, haberse eliminado o ser de otra sesión. Créelo o impórtelo de nuevo y use el identificador que se devuelve entonces.",
+                      "detalles": [
+                        {
+                          "ubicacion": [
+                            "body",
+                            "conjuntoId"
+                          ],
+                          "fila": null,
+                          "columna": null,
+                          "tipo": "conjunto_inexistente",
+                          "mensaje": "El conjunto de datos no existe o no es suyo: puede haber caducado, haberse eliminado o ser de otra sesión. Créelo o impórtelo de nuevo y use el identificador que se devuelve entonces."
+                        }
+                      ]
                     }
                   }
                 }
@@ -5206,12 +5294,48 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "no_encontrado": {
-                    "summary": "No existe o no pertenece a la sesión",
+                  "analisis_de_un_elemento": {
+                    "summary": "Un análisis de la exportación no existe",
                     "value": {
                       "codigo": "no_encontrado",
-                      "mensaje": "El recurso solicitado no existe.",
-                      "detalles": []
+                      "mensaje": "El análisis no existe o no es suyo: puede haber caducado con su conjunto de datos, haberse eliminado o ser de otra sesión. Calcúlelo de nuevo con POST /api/v1/analyses y use el identificador que devuelve.",
+                      "detalles": [
+                        {
+                          "ubicacion": [
+                            "body",
+                            "elementos",
+                            0,
+                            "analisisId"
+                          ],
+                          "fila": null,
+                          "columna": null,
+                          "tipo": "analisis_inexistente",
+                          "mensaje": "El análisis no existe o no es suyo: puede haber caducado con su conjunto de datos, haberse eliminado o ser de otra sesión. Calcúlelo de nuevo con POST /api/v1/analyses y use el identificador que devuelve."
+                        }
+                      ]
+                    },
+                    "description": "El detalle señala el elemento por su posición en «elementos»."
+                  },
+                  "conjunto_de_un_elemento": {
+                    "summary": "El conjunto de un gráfico de la exportación no existe",
+                    "value": {
+                      "codigo": "no_encontrado",
+                      "mensaje": "El conjunto de datos no existe o no es suyo: puede haber caducado, haberse eliminado o ser de otra sesión. Créelo o impórtelo de nuevo y use el identificador que se devuelve entonces.",
+                      "detalles": [
+                        {
+                          "ubicacion": [
+                            "body",
+                            "elementos",
+                            1,
+                            "grafico",
+                            "conjuntoId"
+                          ],
+                          "fila": null,
+                          "columna": null,
+                          "tipo": "conjunto_inexistente",
+                          "mensaje": "El conjunto de datos no existe o no es suyo: puede haber caducado, haberse eliminado o ser de otra sesión. Créelo o impórtelo de nuevo y use el identificador que se devuelve entonces."
+                        }
+                      ]
                     }
                   }
                 },

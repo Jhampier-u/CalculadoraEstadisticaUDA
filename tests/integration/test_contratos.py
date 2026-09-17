@@ -583,6 +583,31 @@ def test_los_errores_documentados_usan_la_estructura_comun(especificacion: Json)
         assert {"429", "500"} <= set(operacion["responses"]), (metodo, ruta)
 
 
+@pytest.mark.parametrize(
+    ("metodo", "ruta", "ubicaciones"),
+    [
+        ("get", "/api/v1/datasets/{id}", [["path", "id"]]),
+        ("delete", "/api/v1/datasets/{id}", [["path", "id"]]),
+        ("patch", "/api/v1/datasets/{id}/variables/{nombre}", [["path", "id"], ["path", "nombre"]]),
+        ("post", "/api/v1/analyses", [["body", "conjuntoId"]]),
+        ("get", "/api/v1/analyses/{id}", [["path", "id"]]),
+        ("post", "/api/v1/charts", [["body", "conjuntoId"]]),
+        ("post", "/api/v1/exports/{formato}", [["body", "elementos", 0, "analisisId"], ["body", "elementos", 1, "grafico", "conjuntoId"]]),
+    ],
+)  # fmt: skip
+def test_el_404_documentado_de_cada_ruta_localiza_lo_que_no_existe(
+    especificacion: Json, metodo: str, ruta: str, ubicaciones: list[list[str | int]]
+) -> None:
+    """RF-API-03: «detalles localiza el problema en los datos de entrada», también cuando lo que
+    falta es el conjunto o el análisis que se cita. El mensaje, además, dice qué hacer."""
+    ejemplos = _ejemplos_de_respuesta(_operacion(especificacion, metodo, ruta), "404")
+    detalles = [detalle for ejemplo in ejemplos.values() for detalle in ejemplo["detalles"]]
+    assert [detalle["ubicacion"] for detalle in detalles] == ubicaciones
+    for ejemplo in ejemplos.values():
+        assert ejemplo["mensaje"] == ejemplo["detalles"][0]["mensaje"]
+        assert ejemplo["mensaje"] != "El recurso solicitado no existe."
+
+
 def test_una_fila_incompleta_se_localiza_por_su_numero(cliente: TestClient) -> None:
     filas: list[list[object]] = [[p, f] for p, f in zip(PUNTAJE, FACULTAD, strict=True)]
     filas[8] = [32]

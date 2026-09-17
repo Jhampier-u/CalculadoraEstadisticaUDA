@@ -11,10 +11,9 @@ from fastapi.security import APIKeyCookie
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.config import Settings
-from app.errors import ApiError
+from app.errors import not_found
 from app.repositories.database import Database
 from app.repositories.documents import to_mongo_precision
-from app.resources import text
 from app.sessions import (
     ACCOUNT_COOKIE,
     SESSION_COOKIE,
@@ -100,11 +99,6 @@ Owner = Annotated[str, Depends(session_owner)]
 def now() -> datetime:
     """El instante actual, en UTC y al milisegundo, como lo guarda MongoDB."""
     return to_mongo_precision(datetime.now(UTC))
-
-
-def not_found() -> ApiError:
-    """404: el recurso no existe o no es de la sesión, que para ella es lo mismo (RF-SES-10)."""
-    return ApiError(404, "no_encontrado", text("errores", "no_encontrado"))
 
 
 def request_id_of(request: Request) -> str:

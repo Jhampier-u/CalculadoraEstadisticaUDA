@@ -270,6 +270,39 @@ def test_un_analisis_que_no_existe_responde_404(aplicacion: TestClient) -> None:
     assert aplicacion.get(f"/api/v1/analyses/{ObjectId()}").status_code == 404
 
 
+def _no_encontrado(respuesta: Any, tipo: str, ubicacion: list[str | int]) -> None:
+    """RF-API-03 y RF-IUS-07: qué no existe, dónde se pidió y qué hacer, en el mensaje y en detalles."""
+    assert respuesta.status_code == 404, respuesta.text
+    mensaje = text("errores", tipo)
+    assert respuesta.json() == {
+        "codigo": "no_encontrado",
+        "mensaje": mensaje,
+        "detalles": [
+            {
+                "ubicacion": ubicacion,
+                "fila": None,
+                "columna": None,
+                "tipo": tipo,
+                "mensaje": mensaje,
+            }
+        ],
+    }
+
+
+def test_un_analisis_de_un_conjunto_que_no_existe_localiza_el_conjunto_en_el_cuerpo(
+    aplicacion: TestClient,
+) -> None:
+    respuesta = _analisis(aplicacion, str(ObjectId()))
+    _no_encontrado(respuesta, "conjunto_inexistente", ["body", "conjuntoId"])
+
+
+def test_un_analisis_pedido_por_su_identificador_que_no_existe_lo_localiza_en_la_ruta(
+    aplicacion: TestClient,
+) -> None:
+    respuesta = aplicacion.get(f"/api/v1/analyses/{ObjectId()}")
+    _no_encontrado(respuesta, "analisis_inexistente", ["path", "id"])
+
+
 # ─────────────────────────────── gráficos ───────────────────────────────
 
 
@@ -379,6 +412,8 @@ def test_un_grafico_de_un_conjunto_ajeno_no_existe(aplicacion: TestClient) -> No
             json={"conjuntoId": conjunto, "variable": "Puntaje", "tipo": "histograma"},
         )
     assert respuesta.status_code == 404
+    # Para otra sesión no existe, y se dice igual que si no existiera (RF-SES-10).
+    _no_encontrado(respuesta, "conjunto_inexistente", ["body", "conjuntoId"])
 
 
 def test_un_grafico_que_no_procede_se_rechaza_con_su_motivo(aplicacion: TestClient) -> None:

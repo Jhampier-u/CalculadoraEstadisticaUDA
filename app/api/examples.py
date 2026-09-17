@@ -23,7 +23,7 @@ from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from app.errors import ApiError
+from app.errors import ApiError, NotFound, not_found
 from app.resources import text
 from app.resources.anexo_b import (
     B1_FACULTAD,
@@ -553,11 +553,39 @@ def error_examples(status: int, name: str) -> dict[str, Example]:
     return {name: _ERRORS[status][name]}
 
 
+def _not_found(kind: NotFound, location: list[str | int], column: str | None = None) -> Any:
+    """El 404 que devuelve la ruta, con lo que no existe localizado donde se cita (RF-API-03)."""
+    error = not_found(kind, location, column=column)
+    return _error(error.code, error.message, list(error.details))
+
+
 _ERRORS: dict[int, dict[str, Example]] = {
     404: {
-        "no_encontrado": _example(
-            "No existe o no pertenece a la sesión",
-            _error("no_encontrado", text("errores", "no_encontrado")),
+        "conjunto_en_la_ruta": _example(
+            "El conjunto no existe o no es de la sesión",
+            _not_found("conjunto_inexistente", ["path", "id"]),
+            "Un conjunto de otra sesión tampoco existe para quien lo pide (RF-SES-10).",
+        ),
+        "variable_en_la_ruta": _example(
+            "La variable no está en el conjunto",
+            _not_found("variable_inexistente", ["path", "nombre"], column="Edad"),
+        ),
+        "conjunto_en_el_cuerpo": _example(
+            "El conjunto que se cita no existe o no es de la sesión",
+            _not_found("conjunto_inexistente", ["body", "conjuntoId"]),
+        ),
+        "analisis_en_la_ruta": _example(
+            "El análisis no existe o no es de la sesión",
+            _not_found("analisis_inexistente", ["path", "id"]),
+        ),
+        "analisis_de_un_elemento": _example(
+            "Un análisis de la exportación no existe",
+            _not_found("analisis_inexistente", ["body", "elementos", 0, "analisisId"]),
+            "El detalle señala el elemento por su posición en «elementos».",
+        ),
+        "conjunto_de_un_elemento": _example(
+            "El conjunto de un gráfico de la exportación no existe",
+            _not_found("conjunto_inexistente", ["body", "elementos", 1, "grafico", "conjuntoId"]),
         ),
     },
     413: {
