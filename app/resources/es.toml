@@ -8,10 +8,9 @@
 [errores]
 validacion = "La petición no es válida: revise los campos indicados en «detalles»."
 no_encontrado = "El recurso solicitado no existe."
-metodo_no_permitido = "Esta ruta no admite el método {metodo}."
+metodo_no_permitido = "Esta ruta no admite el método {metodo}: use {permitidos}."
 limite_de_peticiones = "Se ha superado el límite de {limite} peticiones por minuto desde su dirección. Vuelva a intentarlo en {espera} segundos."
 error_interno = "Se ha producido un error interno. Si persiste, comuníquelo indicando el identificador {identificador}."
-http = "La petición no se ha podido atender (código {estado})."
 archivo_demasiado_grande = "El archivo ocupa {recibido} MB y el máximo admitido es {limite} MB."
 formato_no_admitido = "Solo se pueden importar archivos CSV, TSV y XLSX."
 envio_demasiado_grande = "El envío ocupa {recibido} MB y el archivo no puede superar {limite} MB."
@@ -23,16 +22,33 @@ base_de_datos_no_disponible = "La base de datos no está disponible en este mome
 imagenes_no_disponibles = "No se han podido dibujar las imágenes del gráfico en este momento. Vuelva a intentarlo en unos segundos, o pida el gráfico sin «representaciones»."
 servidor_ocupado = "El servidor está atendiendo ahora otras operaciones con muchos datos y no ha podido empezar la suya. Vuelva a intentarlo en unos segundos."
 medida_fallida = "No se ha podido calcular esta medida. Si persiste, comuníquelo indicando el identificador {identificador}."
+# WP5 · Errores HTTP con su causa y qué hacer (RF-IUS-07, RF-API-03, RNF-USA-07). Los que acaban en
+# «_pantalla» los lee quien usa la pantalla, que muestra el mensaje tal cual y no conoce la interfaz
+# de programación.
+cuerpo_ilegible = "El cuerpo de la petición no se puede leer: no es texto UTF-8 válido o llega dañado. Vuelva a enviarlo en UTF-8, como JSON con la cabecera «Content-Type: application/json» o como formulario."
+cuerpo_ilegible_pantalla = "Lo que ha enviado la pantalla no ha llegado entero o no se puede leer. Recargue la página y repita la operación."
+formulario_mal_formado = "El formulario de la petición no se puede leer: le falta el separador de sus partes o alguna parte no tiene nombre. Vuelva a enviarlo como multipart/form-data completo, tal como lo construye un cliente HTTP a partir de sus campos."
+formulario_mal_formado_pantalla = "El formulario que ha enviado la pantalla no se puede leer. Recargue la página y repita la operación."
+campo_demasiado_grande = "Un campo de texto del formulario ocupa más de {limite}, el máximo por campo. Envíe el archivo adjunto en «archivo», no como texto, y acorte los demás campos."
+campo_demasiado_grande_pantalla = "Lo que ha pegado o escrito ocupa más de {limite} de una vez, el máximo que admite la pantalla. Péguelo en partes más pequeñas o impórtelo como archivo CSV, TSV o XLSX."
+demasiados_campos = "El formulario tiene más de {limite} campos, el máximo que se admite. Envíe solo los campos que admite la operación, descritos en /api/v1/docs."
+demasiados_campos_pantalla = "La operación envía más de {limite} datos de una vez, el máximo que admite el servidor. Repítala con menos datos o importe los datos como archivo CSV, TSV o XLSX."
+ruta_inexistente = "No hay ninguna operación en esta ruta: compruebe la ruta, con su prefijo /api/v1, en la documentación de /api/v1/docs."
+ruta_inexistente_pantalla = "Esta operación ya no existe en el servidor, probablemente porque la aplicación se ha actualizado. Recargue la página y repítala."
+metodo_no_permitido_lectura = "Esta dirección solo se puede leer y no admite el método {metodo}: use GET."
+metodo_no_permitido_pantalla = "Esta operación de la pantalla no admite el método {metodo}, probablemente porque la página es de una versión anterior. Recargue la página y repítala desde sus botones."
+http_cliente = "El servidor no puede atender la petición tal como está (código {estado}). Revise la ruta, el método y los datos enviados en la documentación de /api/v1/docs, y vuelva a enviarla."
+http_servidor = "El servidor no ha podido completar la petición por un problema propio (código {estado}). Vuelva a intentarlo en unos segundos; si persiste, comuníquelo indicando el identificador {identificador}."
 
 # Mensajes de cada problema de validación, por su tipo: los de pydantic con su
 # nombre, y los propios del contrato con el suyo. Solo se usan como marcadores
 # los límites que fija el esquema y la posición del problema (fila y columna),
 # nunca el valor recibido.
 [validacion]
-por_defecto = "El valor no es válido."
+por_defecto = "Este valor no tiene el tipo o el formato que admite el campo: corríjalo según la descripción del campo en la documentación de /api/v1/docs."
 missing = "Falta este campo."
 extra_forbidden = "Este campo no está admitido."
-json_invalid = "El cuerpo de la petición no es un JSON válido."
+json_invalid = "El cuerpo de la petición no es un JSON válido: corrija la sintaxis cerca del carácter que indica la ubicación (comillas, comas, llaves y corchetes) y vuelva a enviarlo."
 model_attributes_type = "Debe ser un objeto."
 dict_type = "Debe ser un objeto."
 list_type = "Debe ser una lista."
@@ -98,6 +114,17 @@ hoja_de_calculo_sin_analisis = "Una exportación a XLSX necesita al menos un an�
 grafico_no_generado = "El gráfico no se ha podido generar, así que no hay imagen que exportar."
 variable_inexistente = "El conjunto de datos no tiene ninguna variable con este nombre."
 medida_inexistente = "No es una medida del catálogo: consulte las claves en GET /api/v1/catalog."
+# WP5 · Tipos que podía dar una petición sin tener mensaje propio, y lo que la pantalla nunca envía,
+# que casi siempre se arregla recargándola (RF-IUS-07, RNF-USA-07).
+model_type = "Debe ser un objeto JSON, entre llaves."
+string_unicode = "Debe ser un texto en UTF-8 válido."
+int_parsing_size = "Debe ser un número entero con menos cifras: este no se puede leer."
+cuerpo_sin_json = "El cuerpo no se ha leído como JSON porque la petición no lo declara: envíelo con la cabecera «Content-Type: application/json»."
+archivo_no_adjunto = "Debe ser un archivo adjunto al formulario, no un texto: envíe el CSV, TSV o XLSX como archivo en este campo, con multipart/form-data."
+ejemplo_inexistente = "No es uno de los ejemplos de la rejilla: recargue la página y elija uno de la lista «Cargar un ejemplo»."
+receta_no_valida = "La tarjeta que envía la pantalla no se puede leer, probablemente porque la página es de una versión anterior de la aplicación: recargue la página y vuelva a calcularla."
+figura_no_valida = "El gráfico que envía la pantalla no se puede leer o no es de su tarjeta: recargue la página y vuelva a pedirlo."
+convenio_no_valido = "El convenio vigente que envía la pantalla no es válido: recargue la página y vuelva a fijar los convenios."
 
 # Importación de archivos (RF-IMP-01 a RF-IMP-10, CU-02). Nunca repiten el contenido
 # de una celda: dicen dónde está el problema y qué hacer.
@@ -555,6 +582,11 @@ privacidad_derechos_portabilidad = "Portabilidad: puede descargar todo lo que el
 privacidad_derechos_eliminacion = "Eliminación: sin cuenta, «Vaciar la rejilla» borra el conjunto en uso con sus análisis, y lo demás se borra solo al vencer el plazo; con cuenta, «Mi cuenta» tiene el borrado de todo, que no pide explicaciones."
 privacidad_descargar = "Descargar mis datos"
 privacidad_responsable = "Responsable del tratamiento: Universidad del Azuay, Cuenca, Ecuador. Base legal y derechos según la Ley Orgánica de Protección de Datos Personales del Ecuador."
+
+# WP5 · La página de una dirección que no existe (RNF-USA-07, RF-IUS-07).
+no_encontrada_titulo = "Esta página no existe"
+no_encontrada_causa = "La dirección que ha abierto no corresponde a ninguna página de la calculadora: puede estar mal escrita o venir de un enlace antiguo. Vuelva a la calculadora para seguir trabajando."
+no_encontrada_volver = "Ir a la calculadora"
 
 [graficos]
 titulo_histograma = "Histograma de {variable}"

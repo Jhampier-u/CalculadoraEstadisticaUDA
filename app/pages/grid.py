@@ -41,7 +41,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Annotated, Any, Final, Literal
 
-from fastapi import APIRouter, Form, Query, Request, Response, UploadFile
+from fastapi import APIRouter, Form, Query, Request, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pymongo.errors import ConnectionFailure
@@ -56,13 +56,14 @@ from app.pages.templating import t, templates
 from app.repositories.datasets import DatasetRepository, StoredDataset
 from app.repositories.documents import DatasetDocument
 from app.resources import text
-from app.schemas.common import MeasurementScale
+from app.schemas.common import MeasurementScale, contract_error
 from app.schemas.datasets import (
     DataOrigin,
     DecimalSeparator,
     Delimiter,
     ImportPreview,
     TextEncoding,
+    UploadedFile,
     VariableUpdate,
     VariableUpdateResult,
 )
@@ -176,7 +177,7 @@ class ExampleForm(GridState):
     @classmethod
     def _known(cls, example: str) -> str:
         if example not in EXAMPLES:
-            raise ValueError("no es un ejemplo de la rejilla")
+            raise contract_error("ejemplo_inexistente")
         return example
 
 
@@ -191,7 +192,7 @@ class IdentifierForm(GridState):
 class ImportForm(GridState):
     """El archivo y, desde la vista previa, sus correcciones (CU-02, 7a)."""
 
-    file: UploadFile = Field(alias="archivo")
+    file: UploadedFile = Field(alias="archivo")
     delimiter: Delimiter = Field(default=Delimiter.AUTO, alias="delimitador")
     encoding: TextEncoding = Field(default=TextEncoding.AUTO, alias="codificacion")
     header: bool = Field(default=True, alias="encabezado")

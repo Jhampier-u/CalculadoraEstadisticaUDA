@@ -49,6 +49,7 @@ from app.middleware import (
 from app.pages import STATIC_DIR
 from app.pages import router as pages_router
 from app.pages.grid import IMPORT_PATH
+from app.pages.not_found import not_found_page
 from app.proxy import router as proxy_router
 from app.repositories.database import Database, create_client, ping
 from app.services.chart_images import ChartRenderer
@@ -195,7 +196,8 @@ def create_app(
     app.state.memory_budget = memory_budget or MemoryBudget(
         budget_for(container_memory_limit()), wait_seconds=BUSY_WAIT_SECONDS
     )
-    register_exception_handlers(app)
+    # Quien abre en el navegador una dirección que no existe recibe una página (RNF-USA-07).
+    register_exception_handlers(app, not_found_page=not_found_page)
     # El último middleware añadido es el más externo: el identificador de
     # correlación envuelve también las respuestas de los dos límites, y una
     # subida no se empieza a recibir si la dirección ya ha agotado sus peticiones.

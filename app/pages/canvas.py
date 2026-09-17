@@ -137,9 +137,14 @@ class ExplanationQuery(BaseModel):
 # ─────────────────────────────── piezas comunes ───────────────────────────────
 
 
-def _invalid(field: str, error: Exception) -> RequestValidationError:
+def _invalid(field: str, kind: str) -> RequestValidationError:
+    """422 de lo que la pantalla nunca envía: una receta, una figura o un convenio que no se leen.
+
+    Llega de una página de una versión anterior de la aplicación, o manipulada. El tipo lleva su
+    mensaje, que pide recargarla (RF-IUS-07); el motivo interno no se enseña.
+    """
     return RequestValidationError(
-        [{"type": "value_error", "loc": ("body", field), "msg": str(error), "input": None}]
+        [{"type": kind, "loc": ("body", field), "msg": "", "input": None}]
     )
 
 
@@ -147,15 +152,15 @@ def _conventions(form: ConventionForm) -> Conventions:
     """El convenio vigente que envía la pantalla, que siempre es válido si no se ha manipulado."""
     try:
         return conventions_in_force(form, location="body")
-    except ConventionError as error:
-        raise _invalid("reglaIntervalos", error) from None
+    except ConventionError:
+        raise _invalid("reglaIntervalos", "convenio_no_valido") from None
 
 
 def _recipes(written: Sequence[str]) -> list[Recipe]:
     try:
         return [parse_recipe(recipe) for recipe in written]
-    except CanvasError as error:
-        raise _invalid("receta", error) from None
+    except CanvasError:
+        raise _invalid("receta", "receta_no_valida") from None
 
 
 async def _editorial(database: Database) -> dict[str, Editorial]:
@@ -435,7 +440,7 @@ async def adjust_figure(request: Request, form: Annotated[FigureForm, Form()]) -
     (recipe,) = _recipes([form.recipe])
     key = (form.variable, form.chart.value)
     if recipe.module != "graficos" or key[0] not in recipe.variables or key[1] not in recipe.charts:
-        raise _invalid("variable", CanvasError("la figura no es de la tarjeta"))
+        raise _invalid("variable", "figura_no_valida")
     # Sin huella: ajustar una figura no es recalcular, y la tarjeta no se señala como recalculada.
     adjusted = dataclasses.replace(recipe.with_settings(_figure_settings(form)), fingerprint="")
     owner = existing_owner(request)
@@ -536,8 +541,8 @@ class _FigureChoice(BaseModel):
 def _chosen_figure(written: str) -> _FigureChoice:
     try:
         return _FigureChoice.model_validate_json(written)
-    except ValidationError as error:
-        raise _invalid("figura", CanvasError(str(error))) from None
+    except ValidationError:
+        raise _invalid("figura", "figura_no_valida") from None
 
 
 def _export_failure(request: Request, message: str, status: int = 409) -> HTMLResponse:

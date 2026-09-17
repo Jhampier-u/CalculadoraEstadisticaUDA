@@ -14,6 +14,7 @@ import socket
 import sys
 import threading
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from fastapi import FastAPI, HTTPException
@@ -25,6 +26,7 @@ from app.capacity import GIL_SWITCH_SECONDS
 from app.config import Settings
 from app.logging_config import configure_logging
 from app.main import create_app
+from app.resources import text, texts
 from app.services.health import DependencyCheck
 from core.version import ENGINE_VERSION
 
@@ -338,16 +340,210 @@ def test_una_ruta_inexistente_y_un_metodo_no_permitido_usan_la_misma_estructura(
         assert set(respuesta.json()) == {"codigo", "mensaje", "detalles"}
 
 
-def test_otro_error_http_usa_la_misma_estructura_sin_el_detalle_de_la_biblioteca(
-    cliente: TestClient,
-) -> None:
+def _detalle_del_cuerpo(tipo: str, mensaje: str) -> dict[str, object]:
+    return {"ubicacion": ["body"], "fila": None, "columna": None, "tipo": tipo, "mensaje": mensaje}
+
+
+def test_un_error_http_de_la_biblioteca_se_explica_sin_su_detalle(cliente: TestClient) -> None:
+    """RF-IUS-07: ni mensajes genéricos ni códigos sin explicación. Antes decía «La petición no se
+    ha podido atender (código 400)». FastAPI y Starlette solo levantan un 400 cuando no pueden leer
+    el cuerpo: se dice eso, dónde está el problema y qué hacer, y nunca su detalle en inglés."""
     respuesta = cliente.get("/api/v1/prueba/rechazo")
     assert respuesta.status_code == 400
+    mensaje = text("errores", "cuerpo_ilegible")
     assert respuesta.json() == {
-        "codigo": "error_http",
-        "mensaje": "La petición no se ha podido atender (código 400).",
+        "codigo": "cuerpo_ilegible",
+        "mensaje": mensaje,
+        "detalles": [_detalle_del_cuerpo("cuerpo_ilegible", mensaje)],
+    }
+    assert "parsing" not in respuesta.text and "C:" not in respuesta.text
+
+
+MIB = 1024 * 1024
+
+
+@pytest.mark.parametrize(
+    ("ruta", "peticion", "codigo", "clave", "valores"),
+    [
+        (
+            "/api/v1/prueba/validacion",
+            {"content": b'{"n": 1, "nombre": "Juan P\xe9rez"}', "headers": {"Content-Type": "application/json"}},
+            "cuerpo_ilegible", "cuerpo_ilegible", {},
+        ),
+        (
+            "/api/v1/datasets/import",
+            {"content": b"--x--\r\n", "headers": {"Content-Type": "multipart/form-data"}},
+            "formulario_mal_formado", "formulario_mal_formado", {},
+        ),
+        (
+            "/api/v1/datasets/import",
+            {"files": {"archivo": ("a.csv", b"x\n1\n", "text/csv")}, "data": {"escalas": "x" * (MIB + 1)}},
+            "campo_demasiado_grande", "campo_demasiado_grande", {"limite": "1 MB"},
+        ),
+        (
+            "/api/v1/datasets/import",
+            {"files": {"archivo": ("a.csv", b"x\n1\n", "text/csv")}, "data": {"orden": [str(i) for i in range(1001)]}},
+            "demasiados_campos", "demasiados_campos", {"limite": 1000},
+        ),
+        (
+            "/fragmentos/rejilla/pegado",
+            {"data": {"columna": "1", "texto": "62\tAdministración\n" * 60_000}},
+            "campo_demasiado_grande", "campo_demasiado_grande_pantalla", {"limite": "1 MB"},
+        ),
+        (
+            "/fragmentos/rejilla/importacion",
+            {"content": b"--x--\r\n", "headers": {"Content-Type": "multipart/form-data"}},
+            "formulario_mal_formado", "formulario_mal_formado_pantalla", {},
+        ),
+    ],
+    ids=["json_que_no_es_utf8", "formulario_sin_separador", "campo_de_mas_de_1_mb", "mas_de_1000_campos", "pegado_de_mas_de_1_mb", "formulario_de_la_pantalla"],
+)  # fmt: skip
+def test_un_cuerpo_que_no_se_puede_leer_se_explica_en_el_cuerpo_con_su_causa_y_su_accion(
+    cliente: TestClient,
+    ruta: str,
+    peticion: dict[str, Any],
+    codigo: str,
+    clave: str,
+    valores: dict[str, object],
+) -> None:
+    """RF-API-03 y RF-IUS-07: el problema está en el cuerpo, y el mensaje dice por qué no se ha
+    podido leer y qué hacer. La pantalla, que muestra el mensaje tal cual, recibe el suyo: quien
+    pega un bloque demasiado grande no sabe de campos de formulario."""
+    respuesta = cliente.post(ruta, **peticion)
+    assert respuesta.status_code == 400, respuesta.text
+    mensaje = text("errores", clave, **valores)
+    assert respuesta.json() == {
+        "codigo": codigo,
+        "mensaje": mensaje,
+        "detalles": [_detalle_del_cuerpo(codigo, mensaje)],
+    }
+    assert "código" not in mensaje and "Juan" not in respuesta.text
+
+
+def test_un_json_mal_escrito_dice_donde_falla_y_que_corregir(cliente: TestClient) -> None:
+    respuesta = cliente.post(
+        "/api/v1/prueba/validacion",
+        content=b'{"n": 3,',
+        headers={"Content-Type": "application/json"},
+    )
+    assert respuesta.status_code == 422
+    (detalle,) = respuesta.json()["detalles"]
+    assert (detalle["ubicacion"], detalle["tipo"], detalle["mensaje"]) == (
+        ["body", 8],
+        "json_invalid",
+        text("validacion", "json_invalid"),
+    )
+
+
+def test_un_json_enviado_sin_su_tipo_de_contenido_dice_que_cabecera_falta(
+    cliente: TestClient,
+) -> None:
+    """Sin «Content-Type: application/json», FastAPI no lee el cuerpo como JSON y pydantic diría
+    «Debe ser un objeto» de algo que sí lo es. La causa es la cabecera, y eso es lo que se dice."""
+    respuesta = cliente.post("/api/v1/prueba/validacion", content=b'{"n": 3, "nombre": "x"}')
+    assert respuesta.status_code == 422
+    assert respuesta.json()["detalles"] == [
+        {
+            "ubicacion": ["body"],
+            "fila": None,
+            "columna": None,
+            "tipo": "cuerpo_sin_json",
+            "mensaje": text("validacion", "cuerpo_sin_json"),
+        }
+    ]
+
+
+def test_un_metodo_no_permitido_dice_cuales_admite_la_ruta(cliente: TestClient) -> None:
+    """RF-IUS-07: la acción correctora es el método que sí admite, que da la cabecera Allow."""
+    respuesta = cliente.post("/api/v1/health")
+    assert respuesta.status_code == 405
+    assert respuesta.headers["allow"] == "GET"
+    assert respuesta.json() == {
+        "codigo": "metodo_no_permitido",
+        "mensaje": text("errores", "metodo_no_permitido", metodo="POST", permitidos="GET"),
         "detalles": [],
     }
+
+
+def test_un_metodo_no_permitido_en_un_archivo_estatico_dice_que_solo_se_lee(
+    cliente: TestClient,
+) -> None:
+    """Los archivos estáticos no declaran la cabecera Allow: solo se leen, con GET."""
+    respuesta = cliente.delete("/static/css/estilos.css")
+    assert respuesta.status_code == 405
+    assert respuesta.json()["mensaje"] == text(
+        "errores", "metodo_no_permitido_lectura", metodo="DELETE"
+    )
+
+
+def test_un_metodo_no_permitido_en_una_operacion_de_la_pantalla_pide_recargarla(
+    cliente: TestClient,
+) -> None:
+    respuesta = cliente.get("/fragmentos/rejilla/celda", headers={"HX-Request": "true"})
+    assert respuesta.status_code == 405
+    assert respuesta.json()["mensaje"] == text(
+        "errores", "metodo_no_permitido_pantalla", metodo="GET"
+    )
+
+
+def test_una_ruta_inexistente_de_la_interfaz_se_localiza_en_la_ruta(cliente: TestClient) -> None:
+    respuesta = cliente.get("/api/v1/no-existe")
+    mensaje = text("errores", "ruta_inexistente")
+    assert respuesta.json() == {
+        "codigo": "no_encontrado",
+        "mensaje": mensaje,
+        "detalles": [
+            {"ubicacion": ["path"], "fila": None, "columna": None, "tipo": "ruta_inexistente", "mensaje": mensaje}
+        ],
+    }  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("metodo", "cabeceras"),
+    [("GET", {"HX-Request": "true"}), ("POST", {}), ("POST", {"HX-Request": "true"})],
+    ids=["fragmento", "envio", "envio_de_un_fragmento"],
+)
+def test_una_operacion_inexistente_de_la_pantalla_responde_en_json_y_pide_recargar(
+    cliente: TestClient, metodo: str, cabeceras: dict[str, str]
+) -> None:
+    """Solo abrir una dirección en el navegador recibe una página; un fragmento o un envío, que
+    los atiende el script de la pantalla, reciben el cuerpo de error con su mensaje."""
+    respuesta = cliente.request(metodo, "/fragmentos/no-existe", headers=cabeceras)
+    assert respuesta.status_code == 404
+    assert respuesta.headers["content-type"] == "application/json"
+    assert respuesta.json()["mensaje"] == text("errores", "ruta_inexistente_pantalla")
+
+
+@pytest.mark.parametrize("estado", [401, 403, 406, 409, 415, 418, 500, 502, 503])
+def test_otro_error_http_se_explica_con_su_causa_y_su_accion(
+    estado: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ningún error HTTP se queda en «código N»: si alguno llega sin mensaje propio, se dice qué
+    clase de problema es y qué hacer, además del código."""
+    app = aplicacion(settings=configuracion(), checks=[])
+
+    @app.get("/api/v1/prueba/estado")
+    async def responde() -> None:
+        raise HTTPException(status_code=estado, detail="Internal detail")
+
+    with TestClient(app, base_url="https://testserver", raise_server_exceptions=False) as client:
+        respuesta = client.get("/api/v1/prueba/estado")
+    clave = "http_cliente" if estado < 500 else "http_servidor"
+    identificador = respuesta.headers["x-request-id"]
+    assert respuesta.status_code == estado
+    assert respuesta.json() == {
+        "codigo": "error_http",
+        "mensaje": text("errores", clave, estado=estado, identificador=identificador),
+        "detalles": [],
+    }
+    assert "Internal" not in respuesta.text
+
+
+def test_ya_no_hay_mensajes_genericos_de_error() -> None:
+    """Los que señaló la revisión E-28: «La petición no se ha podido atender (código N)» ya no
+    existe, y el de validación por defecto dice qué hacer."""
+    assert "http" not in texts()["errores"]
+    assert texts()["validacion"]["por_defecto"] != "El valor no es válido."
 
 
 # ─────────────────────────── correlación y registro ───────────────────────────

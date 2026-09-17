@@ -7,10 +7,18 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import UploadFile
-from pydantic import Field, StrictBool, ValidationInfo, field_validator, model_validator
+from pydantic import (
+    BeforeValidator,
+    Field,
+    StrictBool,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
+from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from app.schemas.common import (
     CellValue,
@@ -41,11 +49,13 @@ __all__ = [
     "PendingDecision",
     "PreviewColumn",
     "TextEncoding",
+    "UploadedFile",
     "VariableSummary",
     "VariableUpdate",
     "VariableUpdateResult",
     "WithdrawnChart",
     "WithdrawnMeasure",
+    "uploaded_file",
 ]
 
 
@@ -291,6 +301,21 @@ class Dataset(ResponseModel):
 # ─────────────────────────────── importación ───────────────────────────────
 
 
+def uploaded_file(value: object) -> object:
+    """Un archivo adjunto al formulario, no un texto con su nombre (RF-IMP-01, RF-IUS-07).
+
+    FastAPI rechaza el texto con «value_error», un tipo que no dice nada al usuario: se rechaza
+    antes, con la causa y qué hacer.
+    """
+    if not isinstance(value, StarletteUploadFile):
+        raise contract_error("archivo_no_adjunto")
+    return value
+
+
+UploadedFile = Annotated[UploadFile, BeforeValidator(uploaded_file)]
+"""El archivo de un formulario de importación: el de la interfaz y el de la pantalla."""
+
+
 class ImportForm(RequestModel):
     """Formulario de importación de un archivo CSV, TSV o XLSX (RF-IMP-01 a RF-IMP-10).
 
@@ -300,7 +325,7 @@ class ImportForm(RequestModel):
     se vuelve a enviar con las opciones corregidas.
     """
 
-    file: UploadFile = Field(alias="archivo", description="Archivo .csv, .tsv o .xlsx.")
+    file: UploadedFile = Field(alias="archivo", description="Archivo .csv, .tsv o .xlsx.")
     name: str | None = Field(
         default=None,
         alias="nombre",

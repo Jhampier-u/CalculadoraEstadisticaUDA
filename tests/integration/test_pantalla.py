@@ -797,6 +797,78 @@ def test_la_pantalla_no_forma_parte_del_contrato_de_la_interfaz(cliente: TestCli
     assert all(ruta.startswith("/api/v1/") for ruta in rutas)
 
 
+# ─────────────────────────────── lo que no se puede atender ───────────────────────────────
+
+NAVEGADOR = {"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
+"""Lo que envía un navegador al abrir una dirección."""
+
+
+@pytest.mark.parametrize("cabeceras", [NAVEGADOR, {}], ids=["navegador", "sin_accept"])
+def test_una_direccion_que_no_existe_abre_una_pagina_en_espanol_con_el_camino_de_vuelta(
+    cliente: TestClient, cabeceras: dict[str, str]
+) -> None:
+    """RNF-USA-07 y RF-IUS-07: quien abre en el navegador una dirección que no existe lee una página
+    en español con la causa y un enlace a la calculadora, no un cuerpo de error en JSON."""
+    respuesta = cliente.get("/resultados-de-ayer", headers=cabeceras)
+    assert respuesta.status_code == 404
+    assert respuesta.headers["content-type"] == "text/html; charset=utf-8"
+    assert "no-store" in respuesta.headers["cache-control"]
+    raiz = analizar(respuesta.text)
+    (html,) = raiz.buscar(lambda n: n.etiqueta == "html")
+    assert html.get("lang") == "es"
+    (titulo,) = raiz.buscar(lambda n: n.etiqueta == "title")
+    assert titulo.texto() == _t("titulo")
+    (principal,) = raiz.buscar(lambda n: n.etiqueta == "main")
+    (encabezado,) = raiz.buscar(lambda n: n.etiqueta == "h1")
+    assert encabezado.texto() == _t("no_encontrada_titulo")
+    assert _t("no_encontrada_causa") in principal.texto()
+    enlaces = principal.buscar(lambda n: n.etiqueta == "a" and n.get("href") == "/")
+    assert [nombre_accesible(raiz, enlace) for enlace in enlaces] == [_t("no_encontrada_volver")]
+    en_linea = [n for n in raiz.buscar(lambda n: n.etiqueta == "script") if not n.get("src")]
+    assert en_linea == []
+
+
+@pytest.mark.parametrize(
+    ("metodo", "ruta", "cabeceras"),
+    [
+        ("GET", "/api/v1/no-existe", NAVEGADOR),
+        ("GET", "/api/v1/datasets/6650a1b2c3d4e5f6a7b8c9d0/otra", NAVEGADOR),
+        ("GET", "/fragmentos/no-existe", {**NAVEGADOR, "HX-Request": "true"}),
+        ("POST", "/no-existe", NAVEGADOR),
+    ],
+    ids=["interfaz", "interfaz_anidada", "fragmento", "envio"],
+)
+def test_la_interfaz_los_fragmentos_y_los_envios_siguen_respondiendo_en_json(
+    cliente: TestClient, metodo: str, ruta: str, cabeceras: dict[str, str]
+) -> None:
+    """RF-API-03: la página es para quien abre una dirección en el navegador; lo demás lo lee un
+    programa o el script de la pantalla, que esperan el cuerpo de error común."""
+    respuesta = cliente.request(metodo, ruta, headers=cabeceras)
+    assert respuesta.status_code == 404
+    assert respuesta.headers["content-type"] == "application/json"
+    assert respuesta.json()["codigo"] == "no_encontrado"
+
+
+@pytest.mark.parametrize(
+    ("ruta", "datos", "ubicacion", "tipo"),
+    [
+        ("/fragmentos/rejilla/ejemplo", {"ejemplo": "anexo_b9"}, ["body", "ejemplo"], "ejemplo_inexistente"),
+        ("/fragmentos/rejilla/importacion", {"archivo": "notas.csv"}, ["body", "archivo"], "archivo_no_adjunto"),
+        ("/fragmentos/tarjetas/cerrar", {"receta": "{}"}, ["body", "receta"], "receta_no_valida"),
+    ],
+    ids=["ejemplo_que_no_existe", "archivo_como_texto", "receta_ilegible"],
+)  # fmt: skip
+def test_lo_que_la_pantalla_nunca_envia_se_rechaza_con_su_causa_y_su_accion(
+    cliente: TestClient, ruta: str, datos: dict[str, str], ubicacion: list[str], tipo: str
+) -> None:
+    """Una página de una versión anterior, o manipulada, no recibe «El valor no es válido»: la causa
+    y qué hacer, que casi siempre es recargar la página."""
+    respuesta = cliente.post(ruta, data=datos, headers={"HX-Request": "true"})
+    assert respuesta.status_code == 422, respuesta.text
+    (detalle,) = [d for d in respuesta.json()["detalles"] if d["ubicacion"] == ubicacion]
+    assert (detalle["tipo"], detalle["mensaje"]) == (tipo, text("validacion", tipo))
+
+
 # ─────────────────────────────── las plantillas ───────────────────────────────
 
 _JINJA = re.compile(r"\{#.*?#\}|\{%.*?%\}|\{\{.*?\}\}", re.DOTALL)

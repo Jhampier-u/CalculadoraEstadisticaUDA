@@ -388,6 +388,19 @@ def test_unas_escalas_mal_escritas_se_rechazan_en_su_campo_con_su_motivo(
     assert detalles[0]["mensaje"] != text("validacion", "por_defecto")
 
 
+def test_un_archivo_enviado_como_texto_se_rechaza_en_su_campo_con_su_motivo(
+    cliente: TestClient,
+) -> None:
+    """RF-IUS-07. La revisión E-28 lo encontró respondiendo «El valor no es válido»."""
+    respuesta = cliente.post("/api/v1/datasets/import", data={"archivo": "anexo_b1.csv"})
+    (detalle,) = _detalles(respuesta)
+    assert (detalle["ubicacion"], detalle["tipo"], detalle["mensaje"]) == (
+        ["body", "archivo"],
+        "archivo_no_adjunto",
+        text("validacion", "archivo_no_adjunto"),
+    )
+
+
 def test_el_campo_de_escalas_se_documenta_en_el_contrato(cliente: TestClient) -> None:
     especificacion = cliente.get("/api/v1/openapi.json").json()
     formulario = especificacion["components"]["schemas"]["ImportForm"]["properties"]
