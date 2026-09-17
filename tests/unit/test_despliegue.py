@@ -532,6 +532,17 @@ def test_toda_ruta_hacia_la_aplicacion_lleva_la_direccion_y_el_identificador() -
         assert CABECERAS_HACIA_LA_APLICACION.items() <= efectivas.items(), cabecera
 
 
+def test_el_proxy_no_carga_el_servidor_de_serie_de_la_imagen() -> None:
+    """La imagen de Nginx trae /etc/nginx/conf.d/default.conf con «server_name localhost». Para
+    ``http://localhost/``, ese servidor gana por nombre al de la plantilla: respondía 404 con la
+    página de Nginx en lugar de redirigir a HTTPS (RF-COM-01), y anotaba la dirección del cliente y
+    la línea de la petición con el formato «main» (RNF-FIA-04). Lo encontró la comprobación en vivo
+    de las comunicaciones en la demostración de la E-28. Con conf.d en un tmpfs, la única
+    configuración es la que escribe la plantilla al arrancar."""
+    proxy = _servicios(_texto(COMPOSE))["proxy"]
+    assert re.search(r"^\s+tmpfs:\n\s+- /etc/nginx/conf\.d$", proxy, flags=re.MULTILINE)
+
+
 def test_el_proxy_no_dice_su_version() -> None:
     """RNF-SEG-06: ni trazas, ni rutas, ni versiones de biblioteca."""
     assert re.search(r"server_tokens\s+off;", _texto(NGINX))

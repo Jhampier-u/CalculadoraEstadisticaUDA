@@ -108,6 +108,11 @@ services:
       - ./nginx/errores:/usr/share/nginx/errores:ro
       - ./scripts/vigilante.sh:/ce-uda/vigilante.sh:ro
       - ce-tls:/tls:ro
+    # La imagen trae en conf.d un servidor de serie llamado «localhost», que ganaba por nombre al de
+    # la plantilla: http://localhost/ respondía 404 en lugar de redirigir (RF-COM-01) y registraba
+    # la dirección del cliente (RNF-FIA-04). Con conf.d vacío, solo queda la plantilla (E-28).
+    tmpfs:
+      - /etc/nginx/conf.d
     networks:
       - borde
     # Que Nginx responde y que la aplicación le responde a él (nginx/plantillas, /estado-del-proxy).

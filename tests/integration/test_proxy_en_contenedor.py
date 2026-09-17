@@ -184,6 +184,8 @@ def despliegue(tmp_path_factory: pytest.TempPathFactory) -> Iterator[_Despliegue
             "--env", f"CE_PUERTO={PUERTO_DE_LA_APLICACION}",
             "--env", f"CE_PUERTO_HTTPS={puerto_https}",
             "--env", "NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1",
+            # Como en docker-compose.yml: sin el servidor de serie de la imagen.
+            "--tmpfs", "/etc/nginx/conf.d",
             *montaje(RAIZ / "nginx" / "plantillas", "/etc/nginx/templates"),
             *montaje(arranque / "12-puertos.envsh", "/docker-entrypoint.d/12-puertos.envsh"),
             *montaje(
@@ -241,6 +243,22 @@ def test_http_redirige_a_la_misma_ruta_en_el_puerto_https_publicado(
     """RF-COM-01. El 443 está publicado en otro puerto: redirigir a https://$host llevaría fuera."""
     hallazgo = check_redirect(despliegue.objetivo)
     assert hallazgo.verdict is Verdict.CORRECT, hallazgo.detail
+
+
+def test_http_redirige_tambien_con_el_nombre_localhost(despliegue: _Despliegue) -> None:
+    """El servidor de serie de la imagen de Nginx se llama «localhost» y ganaba por nombre: para
+    ``http://localhost/`` respondía 404 en lugar de redirigir. Lo encontró la comprobación en vivo
+    en la demostración de la E-28; ``localhost`` es además el nombre por defecto del despliegue."""
+    local = Target(
+        host="localhost",
+        http_port=despliegue.puerto_http,
+        https_port=despliegue.puerto_https,
+        timeout=10.0,
+    )
+    hallazgo = check_redirect(local)
+    assert hallazgo.verdict is Verdict.CORRECT, hallazgo.detail
+    conf = docker("exec", despliegue.proxy, "ls", "/etc/nginx/conf.d").stdout.split()
+    assert conf == ["calculadora.conf"]
 
 
 def test_la_comprobacion_en_vivo_de_las_comunicaciones_da_todo_por_bueno(
