@@ -190,7 +190,7 @@ Compose reconstruye la imagen y sustituye solo los contenedores que cambian; los
 tocan. El proxy no arranca hasta que la aplicación nueva responde a su comprobación de estado.
 
 - **Volver atrás**: vuelva al commit anterior y repita la orden. La imagen se identifica por la
-  versión del proyecto (`ce-uda:1.0.0`).
+  versión del proyecto (`ce-uda:1.1.0`).
 - **Base anterior al E-28, sin autenticación**: no hay que hacer nada. El arranque de `mongo` crea el
   usuario de la aplicación sobre los datos que ya hay (`docker compose logs mongo | grep "usuario de la aplicación"`).
 - **Cambio de versión del motor**: los análisis guardados con una versión anterior avisan al abrirlos

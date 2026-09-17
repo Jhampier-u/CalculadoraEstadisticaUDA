@@ -132,7 +132,7 @@ services:
   # ── app: la aplicación FastAPI (Tabla 25) ──
   app:
     build: .
-    image: ce-uda:1.0.0
+    image: ce-uda:1.1.0
     restart: unless-stopped
     # El proceso 1 es el init de Docker y no uvicorn: recoge los procesos de Chromium que deja
     # cada navegador de Kaleido al cerrarse, que si no se quedarían como zombis.
@@ -216,7 +216,7 @@ services:
   # dos usen el mismo CE_CLAVE_COPIAS del volumen de estado.
   copias:
     build: .
-    image: ce-uda:1.0.0
+    image: ce-uda:1.1.0
     profiles: ["copias"]
     restart: unless-stopped
     # Sin init, el proceso 1 sería Python, que ignora el SIGTERM del vigilante.
