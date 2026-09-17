@@ -70,6 +70,7 @@ from app.services.canvas import (
     build_card,
     build_chart_card,
     build_sampling_card,
+    chart_refusal,
     explanation_view,
     next_card_number,
     parse_recipe,
@@ -422,6 +423,10 @@ async def add_card(request: Request, form: Annotated[CardForm, Form()]) -> HTMLR
             )
     except ConnectionFailure as error:
         return _unavailable(request, error)
+    # CU-06 E1 y decisión 7 del E-28: un gráfico que no se puede generar no añade tarjeta.
+    refusal = chart_refusal(card)
+    if refusal is not None:
+        return cards_response(request, refusal, error=True)
     return cards_response(request, t("lienzo_tarjeta_anadida", titulo=card.title), cards=(card,))
 
 

@@ -119,6 +119,7 @@ __all__ = [
     "build_sampling_card",
     "card_from_analysis",
     "card_title",
+    "chart_refusal",
     "explanation_view",
     "next_card_number",
     "parse_recipe",
@@ -1164,6 +1165,27 @@ def _figure(
         groups_others=pie and settings.group_others,
         identifier=identifier,
     )
+
+
+def chart_refusal(card: CardView) -> str | None:
+    """Por qué no se añade al lienzo una tarjeta de gráficos nueva; ``None`` si se añade.
+
+    CU-06 E1: «La variable no tiene valores válidos suficientes para el gráfico solicitado: el
+    sistema lo indica y no genera la tarjeta» (decisión 7 del E-28). Se dice como cualquier otra
+    petición del lienzo que no se puede atender, con cada gráfico que no se puede generar y su
+    motivo. No se añade una parte: la receta pide todos sus gráficos para todas sus variables.
+
+    Es para la tarjeta que se pide; al recalcular una que ya está en el lienzo, la figura que deja de
+    poder generarse lo dice en su lugar (RF-TIP-04).
+    """
+    failed = [figure for figure in card.figures if figure.error is not None]
+    if not failed:
+        return None
+    reasons = " ".join(
+        text("pantalla", "lienzo_grafico_no_generado", titulo=figure.title, motivo=figure.error)
+        for figure in failed
+    )
+    return text("pantalla", "lienzo_tarjeta_no_anadida", motivos=reasons)
 
 
 def _not_drawn(settings: FigureSettings, reason: str) -> FigureView:

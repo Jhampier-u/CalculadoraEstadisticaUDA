@@ -709,6 +709,10 @@ explicacion_clases = "{n} clases"
 explicacion_una_clase = "1 clase"
 explicacion_casos = "{n} casos"
 explicacion_un_caso = "1 caso"
+# WP4 · Un gráfico que no se puede generar no añade tarjeta (CU-06 E1, decisión 7 del E-28): el lienzo
+# dice cuál y por qué. El título es el del gráfico y el motivo, el del servicio de gráficos.
+lienzo_tarjeta_no_anadida = "No se ha añadido la tarjeta. {motivos} Quite de la selección la variable o el gráfico que no se puede generar y vuelva a calcular."
+lienzo_grafico_no_generado = "No se puede generar «{titulo}». {motivo}"
 
 [graficos]
 titulo_histograma = "Histograma de {variable}"

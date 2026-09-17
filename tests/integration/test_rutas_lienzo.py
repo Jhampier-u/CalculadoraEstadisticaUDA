@@ -1275,6 +1275,45 @@ def test_un_grafico_que_la_escala_no_admite_no_se_dibuja_y_explica_por_que(
     assert _aviso(tarjeta) == _t("tarjeta_recalculada_datos")
 
 
+def test_un_grafico_sin_valores_que_representar_no_anade_tarjeta_y_dice_por_que(
+    navegador: TestClient,
+) -> None:
+    """CU-06 E1 y decisión 7: «el sistema lo indica y no genera la tarjeta». Se añadía la tarjeta
+    con el motivo en lugar del gráfico; ahora el lienzo lo dice, como con cualquier otra petición
+    que no se puede atender, y no añade nada."""
+    pantalla = Pantalla(navegador)
+    creado = pantalla.cliente.post(
+        "/api/v1/datasets",
+        json={
+            "nombre": "Con una columna sin valores",
+            "columnas": [{"nombre": "Puntaje"}, {"nombre": "Vacía", "escala": "metrica"}],
+            "filas": [[62, None], [71, None], [68, None], [85, None]],
+        },
+    )
+    assert creado.status_code == 201, creado.text
+
+    respuesta = pantalla.calcular("graficos", ["Vacía", "Puntaje"], graficos=["histograma"])
+    assert respuesta.headers["hx-reswap"] == "none"
+    assert pantalla.tarjetas == []
+    titulo = text("graficos", "titulo_histograma", variable="Vacía")
+    # El motivo es el que da el servicio de gráficos para lo mismo (RF-GRA-02, CU-06 E1).
+    rechazo = pantalla.cliente.post(
+        "/api/v1/charts",
+        json={"conjuntoId": creado.json()["id"], "variable": "Vacía", "tipo": "histograma"},
+    )
+    assert rechazo.status_code == 422, rechazo.text
+    motivo = rechazo.json()["detalles"][0]["mensaje"]
+    assert pantalla.estado == _t(
+        "lienzo_tarjeta_no_anadida",
+        motivos=_t("lienzo_grafico_no_generado", titulo=titulo, motivo=motivo),
+    )
+    assert (analizar(respuesta.text).buscar(lambda n: n.etiqueta == "article")) == []
+
+    # Sin la variable que no tiene valores, la tarjeta se añade.
+    pantalla.calcular("graficos", ["Puntaje"], graficos=["histograma"])
+    assert len(pantalla.tarjetas) == 1
+
+
 def test_el_histograma_de_puntaje_del_lienzo_usa_los_cinco_intervalos_de_la_tabla_38(
     pantalla: Pantalla,
 ) -> None:

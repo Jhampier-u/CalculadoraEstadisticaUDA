@@ -53,6 +53,7 @@ from app.services.canvas import (
     build_card,
     build_chart_card,
     card_title,
+    chart_refusal,
     explanation_view,
     next_card_number,
     parse_recipe,
@@ -939,13 +940,33 @@ def test_las_lineas_por_otra_variable_se_ordenan_por_ella() -> None:
     assert (figura.table, figura.box, figura.explanation) == (None, (), None)
 
 
-def test_un_grafico_sin_valores_que_representar_lo_dice_en_su_figura() -> None:
-    """CU-06 E1: no se genera ese gráfico, con su motivo; los demás de la tarjeta, sí."""
+def test_un_grafico_sin_valores_que_representar_no_genera_la_tarjeta() -> None:
+    """CU-06 E1: «el sistema lo indica y no genera la tarjeta» (decisión 7 del E-28).
+
+    Esta prueba fijaba lo contrario: la tarjeta se añadía con el motivo en lugar del gráfico, y con
+    los demás gráficos. La decisión 7 sigue la letra del caso de uso: la tarjeta no se genera, y se
+    dice por qué como cualquier otra petición del lienzo que no se puede atender. Tampoco con los
+    gráficos que sí se podían dibujar: una tarjeta pide todos sus gráficos para todas sus variables,
+    y no puede quedarse con una parte. Al recalcular una tarjeta que ya está en el lienzo, en cambio,
+    la figura que deja de poder generarse dice por qué en su lugar (RF-TIP-04): esa tarjeta existe.
+    """
     receta = _receta_grafica(["Vacía", "Puntaje"], ["histograma"])
-    vacia, puntaje = _tarjeta_grafica(receta).figures
+    tarjeta = _tarjeta_grafica(receta)
+    vacia, puntaje = tarjeta.figures
     assert (vacia.specification, vacia.table) == (None, None)
     assert vacia.error is not None and vacia.error.lower().startswith(NO_VALID_DATA[:10].lower())
     assert puntaje.error is None and puntaje.specification is not None
+    assert chart_refusal(tarjeta) == _t(
+        "lienzo_tarjeta_no_anadida",
+        motivos=_t("lienzo_grafico_no_generado", titulo=vacia.title, motivo=vacia.error),
+    )
+    todos = _tarjeta_grafica(_receta_grafica(["Vacía"], ["histograma", "caja"]))
+    motivos = " ".join(
+        _t("lienzo_grafico_no_generado", titulo=figura.title, motivo=figura.error)
+        for figura in todos.figures
+    )
+    assert chart_refusal(todos) == _t("lienzo_tarjeta_no_anadida", motivos=motivos)
+    assert chart_refusal(_tarjeta_grafica(_receta_grafica(graficos=["histograma", "caja"]))) is None
 
 
 def test_la_caja_de_la_tarjeta_presenta_los_valores_de_la_tabla_37() -> None:
