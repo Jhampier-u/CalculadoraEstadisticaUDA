@@ -318,11 +318,24 @@ recargando, se reanuda donde estaba y, una vez terminado o descartado, no vuelve
 (RF-TUT-02). No es un dato del usuario ni se guarda en la base.
 
 **El glosario no transcribe sus ejemplos.** El Anexo D da el término y su definición; la fórmula
-y el ejemplo numérico que pide RF-TUT-04 los escribe el motor sobre el Anexo B.1 al sembrar el
+y el ejemplo numérico que pide RF-TUT-04 los escribe el motor sobre el Anexo B al sembrar el
 contenido, igual que el catálogo obtiene del motor su fórmula. Un ejemplo copiado a mano es un
 ejemplo que puede dejar de ser cierto sin que nadie se entere. Dieciocho de los treinta y un
-términos nombran un cálculo y lo llevan; los demás —«Contenedor», «OpenAPI», «Trazabilidad»— no
-tienen fórmula ni ejemplo que dar, que es lo que significa el «cuando proceda» del requisito.
+términos del Anexo D nombran un cálculo y lo llevan; los demás —«Contenedor», «OpenAPI»,
+«Trazabilidad»— no tienen fórmula ni ejemplo que dar, que es lo que significa el «cuando proceda»
+del requisito.
+
+Desde el E-28 el glosario tiene además los términos estadísticos que muestra la interfaz
+(RF-TUT-03, decisión 10): las medidas del catálogo con su definición, los gráficos, las
+frecuencias acumuladas, el intervalo, el número y el límite de clase, el bigote y el vallado, las
+alternativas de la Tabla 17, la puntuación z, la corrección por población finita, la
+interpolación y las familias de medidas del selector. Cada una lleva definición, ejemplo numérico
+del motor, referencia de una obra del Anexo A y fórmula, salvo las familias, que no tienen una
+propia. Un gráfico se ilustra con la descripción que escribe su servicio, y una familia, con los
+valores de sus medidas. [`tests/unit/test_glosario_interfaz.py`](tests/unit/test_glosario_interfaz.py)
+cruza las etiquetas de la interfaz con las entradas, sin tildes ni mayúsculas y con las fuentes
+declaradas. Se siembran después de las del Anexo D, así que una base ya sembrada recibe las nuevas
+sin que cambie nada de lo que tenía; la página las presenta todas por orden alfabético.
 
 El contenido del recorrido y del glosario vive en `contenido_tutorial` y lo edita el
 administrador en `/admin`, con la misma política que el catálogo: el volcado inserta lo que falta,

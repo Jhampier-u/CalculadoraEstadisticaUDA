@@ -1,13 +1,23 @@
-"""Glosario del Anexo D de la ERS: los términos que explica el tutorial (RF-TUT-03, RF-TUT-04).
+"""Glosario: los términos que explica el tutorial (RF-TUT-03, RF-TUT-04).
 
-Los términos y sus definiciones se copian de la ERS tal cual, sin reescribirlos. Lo que no está
-en la ERS es de dónde sale el resto de la entrada: cuando el término nombra un cálculo, su
-fórmula y su ejemplo numérico los escribe el propio motor sobre el Anexo B.1 al sembrar el
-glosario (:mod:`app.services.tutorial`), en lugar de transcribirse a mano, que es como un
-ejemplo deja de coincidir con lo que calcula el programa.
+Dos partes, con dos orígenes:
+
+- :data:`ANEXO_D`, los 31 términos del Anexo D de la ERS. Los términos y sus definiciones se
+  copian de la ERS tal cual, sin reescribirlos.
+- :data:`INTERFACE_TERMS`, los demás términos estadísticos que muestra la interfaz (decisión 10
+  del E-28): las medidas del catálogo, los gráficos, las tablas de frecuencias, el diagrama de
+  caja, los convenios de la Tabla 17, el muestreo y la explicación. Las definiciones de las
+  medidas son las del catálogo del núcleo (:mod:`core.catalog`); las demás se escriben aquí.
+
+Lo que no se escribe aquí es de dónde sale el resto de cada entrada: cuando el término nombra
+un cálculo, su fórmula y su ejemplo numérico los escribe el propio motor sobre los conjuntos del
+Anexo B al sembrar el glosario (:mod:`app.services.tutorial`), en lugar de transcribirse a mano,
+que es como un ejemplo deja de coincidir con lo que calcula el programa. La referencia es la de
+la medida en el catálogo, salvo cuando el término sale de otra obra del Anexo A.
 
 El glosario vive en la base de datos y lo edita el administrador (RF-TUT-05): esto es solo la
-semilla.
+semilla. Se siembra en este orden, primero el Anexo D, así que una base ya sembrada solo recibe
+las entradas nuevas; la página lo presenta por orden alfabético.
 """
 
 from __future__ import annotations
@@ -15,22 +25,31 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final
 
-__all__ = ["GLOSSARY", "GlossaryTerm"]
+from core.catalog import CATALOG
+
+__all__ = ["ANEXO_D", "GLOSSARY", "INTERFACE_TERMS", "GlossaryTerm"]
 
 
 @dataclass(frozen=True, slots=True)
 class GlossaryTerm:
-    """Un término del Anexo D, con el cálculo que lo ilustra si lo tiene."""
+    """Un término del glosario, con el cálculo que lo ilustra si lo tiene."""
 
     key: str
     term: str
     definition: str
     measure: str | None = None
-    """La clave del catálogo cuya fórmula y cuyo ejemplo ilustran el término; ``None`` si no
-    nombra ningún cálculo, como «Contenedor» o «OpenAPI»."""
+    """El cálculo cuya fórmula y cuyo ejemplo ilustran el término; ``None`` si no nombra ninguno,
+    como «Contenedor» o «OpenAPI». Es la clave de una medida del catálogo o la de una de las
+    ilustraciones que compone :mod:`app.services.tutorial`."""
+
+    reference: str | None = None
+    """La referencia bibliográfica, cuando no es la de la medida que lo ilustra (Anexo A)."""
+
+    formula: str | None = None
+    """La fórmula en LaTeX, cuando el motor no la escribe en la explicación que lo ilustra."""
 
 
-GLOSSARY: Final[tuple[GlossaryTerm, ...]] = (
+ANEXO_D: Final[tuple[GlossaryTerm, ...]] = (
     GlossaryTerm(
         key="amplitud_de_clase",
         term="Amplitud de clase",
@@ -219,3 +238,196 @@ GLOSSARY: Final[tuple[GlossaryTerm, ...]] = (
     ),
 )
 """Los 31 términos de la Tabla 46, en el orden del Anexo D."""
+
+_LIND_2: Final = "Lind, Marchal y Wathen, cap. 2."
+_LIND_3: Final = "Lind, Marchal y Wathen, cap. 3."
+_LIND_4: Final = "Lind, Marchal y Wathen, cap. 4."
+_HYNDMAN_FAN: Final = "Hyndman y Fan (1996); Lind, Marchal y Wathen, cap. 4."
+
+
+def _measure(
+    key: str, term: str, measure: str | None = None, *, illustration: str | None = None
+) -> GlossaryTerm:
+    """Una medida del catálogo: su nombre en la entrada y su definición, la del núcleo.
+
+    Se ilustra con su propio cálculo, o con ``illustration`` cuando el Anexo B.1 no la enseña bien.
+    """
+    catalog_key = measure or key
+    return GlossaryTerm(
+        key=key,
+        term=term,
+        definition=CATALOG[catalog_key].definition,
+        measure=illustration or catalog_key,
+    )
+
+
+INTERFACE_TERMS: Final[tuple[GlossaryTerm, ...]] = (
+    GlossaryTerm(
+        key="base_muestral",
+        term="Base muestral",
+        definition="Convenio que divide la suma de los cuadrados de las desviaciones entre n − 1 al calcular la varianza y la desviación típica. Es el valor por defecto y el que corresponde cuando los datos son una muestra de una población mayor.",
+        measure="desv_tipica",
+    ),
+    GlossaryTerm(
+        key="base_poblacional",
+        term="Base poblacional",
+        definition="Convenio que divide la suma de los cuadrados de las desviaciones entre N al calcular la varianza y la desviación típica. Corresponde cuando los datos son la población completa.",
+        measure="desv_tipica_poblacional",
+    ),
+    GlossaryTerm(
+        key="bigote",
+        term="Bigote",
+        definition="Línea del diagrama de caja que va desde la caja hasta el dato observado más extremo que queda dentro del vallado. No llega al vallado: llega a un dato que existe.",
+        measure="diagrama_caja",
+        reference="Tukey (1977); Lind, Marchal y Wathen, cap. 4.",
+    ),
+    _measure("casos_omitidos", "Casos omitidos", "n_omitido", illustration="n_omitido_anexo_b8"),
+    _measure("casos_validos", "Casos válidos", "n"),
+    GlossaryTerm(
+        key="correccion_por_poblacion_finita",
+        term="Corrección por población finita",
+        definition="Ajuste del tamaño de muestra cuando se conoce el tamaño N de la población: el tamaño calculado para una población infinita, n₀, pasa a ser n₀ N / (N + n₀ − 1). Reduce la muestra necesaria cuando sería una parte apreciable de la población.",
+        measure="tamano_muestra",
+        reference="Cochran (1977); Lind, Marchal y Wathen, cap. 9.",
+    ),
+    GlossaryTerm(
+        key="cuantil_de_tipo_6",
+        term="Cuantil de tipo 6",
+        definition="Método de cuantil de Hyndman y Fan que sitúa el orden p en la posición h = (n + 1) p e interpola entre los dos valores ordenados que la rodean. Es la alternativa del convenio y coincide con CUARTIL.EXC de Excel.",
+        measure="q3_tipo_6",
+        reference=_HYNDMAN_FAN,
+    ),
+    GlossaryTerm(
+        key="cuantil_de_tipo_7",
+        term="Cuantil de tipo 7",
+        definition="Método de cuantil de Hyndman y Fan que sitúa el orden p en la posición h = (n − 1) p + 1 e interpola entre los dos valores ordenados que la rodean. Es el valor por defecto y coincide con CUARTIL.INC de Excel, con NumPy y con R.",
+        measure="q3",
+        reference=_HYNDMAN_FAN,
+    ),
+    _measure("desviacion_tipica", "Desviación típica", "desv_tipica"),
+    _measure("diagrama_de_caja", "Diagrama de caja", "diagrama_caja"),
+    GlossaryTerm(
+        key="dispersion",
+        term="Dispersión",
+        definition="Familia de medidas que dicen cuánto se separan los datos entre sí o respecto de su centro: la varianza, la desviación típica, el rango, el rango intercuartílico y el coeficiente de variación.",
+        measure="dispersion",
+        reference=_LIND_3,
+    ),
+    _measure("error_tipico_de_la_media", "Error típico de la media", "error_tipico"),
+    GlossaryTerm(
+        key="frecuencia_absoluta_acumulada",
+        term="Frecuencia absoluta acumulada",
+        definition="Número de observaciones de una clase y de todas las anteriores, Fᵢ. La de la última clase es el total de observaciones válidas.",
+        measure="frecuencias_absolutas_acumuladas",
+    ),
+    GlossaryTerm(
+        key="frecuencia_relativa_acumulada",
+        term="Frecuencia relativa acumulada",
+        definition="Proporción de observaciones de una clase y de todas las anteriores, Hᵢ = Fᵢ / n. La de la última clase vale 1. En escala ordinal decide los cuantiles: el de orden p es la primera categoría cuya Hᵢ alcanza p.",
+        measure="frecuencias_relativas_acumuladas",
+    ),
+    GlossaryTerm(
+        key="grafico_de_barras",
+        term="Gráfico de barras",
+        definition="Gráfico con una barra por categoría, de altura igual a su frecuencia. Se usa con variables nominales y ordinales, y con una métrica agrupada antes en intervalos de clase.",
+        measure="grafico_barras",
+        reference=_LIND_2,
+    ),
+    GlossaryTerm(
+        key="grafico_de_lineas",
+        term="Gráfico de líneas",
+        definition="Gráfico que une con segmentos los puntos sucesivos de una serie. Solo tiene sentido si la sucesión significa algo: el orden de las filas, otra variable que las ordene o el orden declarado de las categorías de una variable ordinal.",
+        measure="grafico_lineas",
+        reference=_LIND_2,
+    ),
+    GlossaryTerm(
+        key="grafico_de_pastel",
+        term="Gráfico de pastel",
+        definition="Círculo dividido en sectores, uno por categoría, cada uno proporcional a su frecuencia relativa. Con muchas categorías se lee mal, y las menos frecuentes pueden reunirse en «Otros».",
+        measure="grafico_pastel",
+        reference=_LIND_2,
+    ),
+    GlossaryTerm(
+        key="histograma",
+        term="Histograma",
+        definition="Gráfico de una variable métrica agrupada en intervalos de clase: barras contiguas, sin huecos entre ellas, cada una tan ancha como su intervalo y tan alta como su frecuencia.",
+        measure="grafico_histograma",
+        reference=_LIND_2,
+    ),
+    GlossaryTerm(
+        key="interpolacion",
+        term="Interpolación",
+        definition="Paso del cálculo de un cuantil cuando su posición h no es un número entero: el resultado queda entre los dos valores ordenados que rodean a h, a una distancia del menor proporcional a la parte decimal de h. En escala ordinal no se interpola.",
+        measure="q3",
+        reference=_HYNDMAN_FAN,
+    ),
+    GlossaryTerm(
+        key="intervalo_de_clase",
+        term="Intervalo de clase",
+        definition="Cada uno de los tramos en que se reparte el recorrido de una variable métrica para tabularla. Incluye su límite inferior y excluye el superior, salvo el último, que incluye los dos, de modo que cada observación cae en uno y solo en uno.",
+        measure="intervalos_de_clase",
+    ),
+    GlossaryTerm(
+        key="limite_de_clase",
+        term="Límite de clase",
+        definition="Cada uno de los dos extremos de un intervalo de clase. El inferior de la primera clase es el múltiplo de la amplitud inmediatamente inferior o igual al mínimo observado.",
+        measure="tabla_frecuencias",
+    ),
+    _measure("maximo", "Máximo"),
+    _measure("media_aritmetica", "Media aritmética", "media"),
+    _measure("mediana", "Mediana"),
+    _measure("minimo", "Mínimo"),
+    _measure("moda", "Moda"),
+    GlossaryTerm(
+        key="numero_de_clases",
+        term="Número de clases",
+        definition="Cuántos intervalos tiene una tabla de frecuencias. Lo da la regla del convenio vigente, la regla 2ᵏ o la de Freedman-Diaconis, o se fija a mano; si con él alguna observación quedara fuera, se añaden clases hasta cubrirla.",
+        measure="tabla_frecuencias",
+    ),
+    _measure("percentil", "Percentil"),
+    GlossaryTerm(
+        key="posicion",
+        term="Posición",
+        definition="Familia de medidas que dicen dónde queda un valor dentro de los datos ordenados: el mínimo, el máximo, los cuartiles y los percentiles.",
+        measure="posicion",
+        reference=_LIND_4,
+    ),
+    GlossaryTerm(
+        key="puntuacion_z",
+        term="Puntuación z",
+        definition="Valor de la normal tipificada que deja en su centro la probabilidad del nivel de confianza, de modo que fuera quedan α/2 a cada lado. Se calcula con la función de distribución normal tipificada inversa, no se lee de una tabla.",
+        measure="tamano_muestra",
+        reference="Lind, Marchal y Wathen, cap. 9.",
+        formula=r"z = \Phi^{-1}\left(1 - \frac{\alpha}{2}\right)",
+    ),
+    _measure("rango", "Rango"),
+    GlossaryTerm(
+        key="regla_de_freedman_diaconis",
+        term="Regla de Freedman-Diaconis",
+        definition="Regla alternativa para el número de clases: la amplitud es a = 2 · RIC · n^(−1/3), y el número de clases, el recorrido de los datos entre a, redondeado hacia arriba. Es más robusta que la regla 2ᵏ ante valores atípicos.",
+        measure="tabla_frecuencias_freedman_diaconis",
+        reference="Freedman y Diaconis (1981).",
+    ),
+    _measure("suma", "Suma"),
+    _measure("tabla_de_frecuencias", "Tabla de frecuencias", "tabla_frecuencias"),
+    _measure("tamano_de_muestra", "Tamaño de muestra", "tamano_muestra"),
+    GlossaryTerm(
+        key="tendencia_central",
+        term="Tendencia central",
+        definition="Familia de medidas que resumen en un solo valor dónde se concentran los datos: la media aritmética, la mediana y la moda.",
+        measure="tendencia_central",
+        reference=_LIND_3,
+    ),
+    GlossaryTerm(
+        key="vallado",
+        term="Vallado",
+        definition="Umbral del diagrama de caja: el primer cuartil menos k veces el rango intercuartílico, y el tercer cuartil más k veces. Con el criterio de Tukey k vale 1.5, o 3 con la alternativa, y lo que queda fuera es un valor atípico. No tiene por qué coincidir con ningún dato.",
+        measure="diagrama_caja",
+        reference="Tukey (1977); Lind, Marchal y Wathen, cap. 4.",
+    ),
+    _measure("varianza", "Varianza"),
+)
+"""Los términos estadísticos que muestra la interfaz y no están en el Anexo D, por orden alfabético."""
+
+GLOSSARY: Final[tuple[GlossaryTerm, ...]] = ANEXO_D + INTERFACE_TERMS
+"""El glosario completo, en el orden en que se siembra: primero el Anexo D."""

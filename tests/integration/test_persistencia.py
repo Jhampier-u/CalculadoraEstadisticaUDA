@@ -41,7 +41,9 @@ from app.repositories.collections import (
 from app.repositories.datasets import DatasetRepository, split_into_blocks
 from app.repositories.documents import ColumnDocument, DatasetDocument, to_mongo_precision
 from app.repositories.tutorial import load_tutorial, seed_tutorial
+from app.resources.anexo_d import ANEXO_D
 from app.resources.anexo_d import GLOSSARY as GLOSARIO
+from app.resources.anexo_d import INTERFACE_TERMS as TERMINOS_DE_LA_INTERFAZ
 from app.resources.recorrido import TOUR as RECORRIDO
 from app.services.tutorial import glossary_seed, tutorial_seed
 from core.catalog import CATALOG as NUCLEO
@@ -867,7 +869,8 @@ async def test_el_volcado_del_tutorial_siembra_el_glosario_y_el_recorrido(base: 
     assert (informe.updated, informe.kept) == (0, 0)
 
     glosario = await load_tutorial(base, "glosario")
-    assert len(glosario) == 31
+    # Desde el E-28, los 31 del Anexo D y los términos de la interfaz (decisión 10).
+    assert len(glosario) == len(ANEXO_D) + len(TERMINOS_DE_LA_INTERFAZ) == len(GLOSARIO)
     assert [entrada.title for entrada in glosario] == [t.term for t in GLOSARIO]
     varianza = next(e for e in glosario if e.key == "varianza_muestral")
     assert varianza.formula and varianza.example and varianza.reference
@@ -903,3 +906,32 @@ async def test_el_volcado_del_tutorial_no_pisa_lo_que_edita_el_administrador(bas
     glosario = {entrada.key: entrada for entrada in await load_tutorial(base, "glosario")}
     assert glosario["contenedor"].text == editada
     assert glosario["openapi"].text.endswith("Texto revisado.")
+
+
+@pytest.mark.asyncio
+async def test_la_siembra_anade_los_terminos_nuevos_a_un_glosario_ya_sembrado(base: Db) -> None:
+    """Decisión 10 del E-28: una base sembrada con el Anexo D recibe los términos de la interfaz
+    al arrancar la versión nueva, sin pisar lo que el administrador editó y sin reordenar nada."""
+    await prepare_collections(base)
+    antes = tutorial_seed(glossary_seed(ANEXO_D))
+    await seed_tutorial(base, antes, now=_ahora())
+    editada = "Definición del cuartil reescrita por el administrador de contenidos."
+    await base[TUTORIAL].update_one(
+        {"tipo": "glosario", "clave": "cuartil"}, {"$set": {"texto": editada}}
+    )
+    ordenes = {e.key: e.order for e in await load_tutorial(base, "glosario")}
+
+    informe = await seed_tutorial(base, tutorial_seed(), now=_ahora())
+
+    assert (informe.inserted, informe.updated, informe.kept) == (len(TERMINOS_DE_LA_INTERFAZ), 0, 0)
+    glosario = {entrada.key: entrada for entrada in await load_tutorial(base, "glosario")}
+    assert set(glosario) == {termino.key for termino in GLOSARIO}
+    assert glosario["cuartil"].text == editada
+    assert {clave: glosario[clave].order for clave in ordenes} == ordenes
+    for termino in TERMINOS_DE_LA_INTERFAZ:
+        entrada = glosario[termino.key]
+        assert (entrada.title, entrada.text) == (termino.term, termino.definition)
+        assert entrada.example and entrada.reference, termino.key
+
+    otra_vez = await seed_tutorial(base, tutorial_seed(), now=_ahora())
+    assert (otra_vez.inserted, otra_vez.updated, otra_vez.kept) == (0, 0, 0)

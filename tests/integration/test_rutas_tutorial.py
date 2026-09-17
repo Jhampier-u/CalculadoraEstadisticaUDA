@@ -18,9 +18,9 @@ from test_rutas_lienzo import HX, Pantalla
 from test_rutas_lienzo import navegador as navegador
 
 from app.resources import text
-from app.resources.anexo_d import GLOSSARY
+from app.resources.anexo_d import ANEXO_D, GLOSSARY, INTERFACE_TERMS
 from app.resources.recorrido import TOUR
-from app.services.tutorial import RECORRIDO_COOKIE
+from app.services.tutorial import RECORRIDO_COOKIE, glossary_order
 from arbol_html import Nodo, analizar, por_id
 
 pytestmark = pytest.mark.integration
@@ -245,15 +245,33 @@ def _entradas(raiz: Nodo) -> list[Nodo]:
     return raiz.buscar(lambda n: n.etiqueta == "article" and "glosario__entrada" in str(n.get("class") or ""))  # fmt: skip
 
 
-def test_el_glosario_lista_los_terminos_del_anexo_d(pantalla: Pantalla) -> None:
-    """Criterio de cierre: los términos del Anexo D, consultables."""
+def test_el_glosario_lista_los_terminos_del_anexo_d_y_los_de_la_interfaz(
+    pantalla: Pantalla,
+) -> None:
+    """Criterio de cierre: los términos del Anexo D, consultables.
+
+    Desde el E-28, también los términos estadísticos que muestra la interfaz (decisión 10), todos
+    por orden alfabético: la prueba anterior exigía los 31 del Anexo D en su orden.
+    """
     respuesta = pantalla.cliente.get("/glosario")
     assert respuesta.status_code == 200, respuesta.text
     raiz = analizar(respuesta.text)
     entradas = _entradas(raiz)
-    assert len(entradas) == len(GLOSSARY) == 31
+    assert len(entradas) == len(GLOSSARY) == len(ANEXO_D) + len(INTERFACE_TERMS)
     titulos = [e.buscar(lambda n: n.etiqueta == "h3")[0].texto() for e in entradas]
-    assert titulos == [termino.term for termino in GLOSSARY]
+    assert titulos == sorted((termino.term for termino in GLOSSARY), key=glossary_order)
+    assert {termino.term for termino in ANEXO_D} <= set(titulos)
+    assert _t("glosario_resumen", mostrados=len(GLOSSARY), total=len(GLOSSARY)) in raiz.texto()
+
+
+def test_una_entrada_nueva_lleva_lo_que_pide_la_especificacion(pantalla: Pantalla) -> None:
+    """RF-TUT-04 en una entrada del E-28: el histograma, con su fórmula y su ejemplo del motor."""
+    raiz = analizar(pantalla.cliente.get("/glosario", params={"buscar": "histograma"}).text)
+    entrada = por_id(raiz, "glosario-histograma")
+    escrito = entrada.texto()
+    assert "[60, 75): 11" in escrito
+    assert "Lind" in escrito
+    assert entrada.buscar(lambda n: n.etiqueta == "math")
 
 
 def test_cada_entrada_lleva_lo_que_pide_la_especificacion(pantalla: Pantalla) -> None:

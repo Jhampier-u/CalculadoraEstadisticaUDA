@@ -667,3 +667,12 @@ muestra_fcp = "Factor de corrección por población finita"
 [tutorial]
 ejemplo_anexo_b1 = "Con los {casos} puntajes del Anexo B.1 de la especificación: {sustitucion}"
 ejemplo_muestreo = "Para estimar una proporción con un nivel de confianza de {confianza}, un margen de error de {margen} y una población de {poblacion} personas: {sustitucion}"
+# WP6 · Glosario completo (RF-TUT-03, RF-TUT-04, decisión 10 del E-28): los ejemplos de los
+# términos de la interfaz, que calcula el motor sobre el Anexo B.
+ejemplo_anexo_b8 = "Con las {casos} respuestas de satisfacción del Anexo B.8 de la especificación, una de ellas en blanco: {sustitucion}"
+ejemplo_facultad = "Con las facultades de los {casos} estudiantes del Anexo B.1 de la especificación, en el orden de su tabla de frecuencias: {valores}."
+ejemplo_clases = "Con los {casos} puntajes del Anexo B.1 de la especificación: {sustitucion} Los intervalos son {clases}."
+ejemplo_grafico_anexo_b1 = "Con el Anexo B.1 de la especificación: {descripcion}"
+ejemplo_grafico_anexo_b8 = "Con el Anexo B.8 de la especificación: {descripcion}"
+ejemplo_familia = "Con los {casos} puntajes del Anexo B.1 de la especificación: {medidas}."
+ejemplo_valor = "{medida} = {valor}"
