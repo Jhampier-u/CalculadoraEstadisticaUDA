@@ -1,0 +1,185 @@
+/*
+  Calculadora Estadística UDA · contraste de la documentación de la interfaz, /api/v1/docs.
+
+  RNF-ACC-02: al menos 4.5:1 en el texto normal. La hoja de Swagger UI 5.32.15 se sirve tal como se
+  publica, con su huella comprobada, y tiene textos por debajo: el «(path)» de los parámetros,
+  «Undocumented», los métodos en blanco sobre verde o azul claros, el botón «Execute», el «required»
+  en rojo translúcido, «Expand all»... Esta hoja se carga después y solo cambia colores: a igual
+  especificidad gana la última.
+
+  Lo corregido salió de medir la página en el navegador, en todos sus estados, sobre el fondo real de
+  cada texto, que en las operaciones y los esquemas se compone de capas translúcidas. Cada color está
+  elegido para el fondo más oscuro en que Swagger pinta ese texto, con cualquier método de operación
+  (tests/unit/test_estilos_documentacion.py lo comprueba con las capas de la hoja de Swagger).
+*/
+
+/* ── Grises: lo secundario de los parámetros, las respuestas y los esquemas ── */
+
+.swagger-ui .parameter__in,
+.swagger-ui .parameter__extension,
+.swagger-ui .response__extension,
+.swagger-ui .response-col_status .response-undocumented,
+.swagger-ui .response-col_links .response-undocumented,
+.swagger-ui table.headers .header-example,
+.swagger-ui .fallback,
+.swagger-ui .json-schema-2020-12-expand-deep-button,
+.swagger-ui .json-schema-2020-12__attribute--muted,
+.swagger-ui .json-schema-2020-12-keyword--description,
+.swagger-ui .json-schema-2020-12-keyword__name--secondary,
+.swagger-ui .json-schema-2020-12-keyword__value,
+.swagger-ui .json-schema-2020-12-keyword__value--secondary,
+.swagger-ui .json-schema-2020-12-keyword__name--extension,
+.swagger-ui .json-schema-2020-12-keyword__value--extension,
+.swagger-ui .json-schema-2020-12-json-viewer__name--secondary,
+.swagger-ui .json-schema-2020-12-json-viewer__value,
+.swagger-ui .json-schema-2020-12-json-viewer__value--secondary,
+.swagger-ui .json-schema-2020-12-json-viewer__name--extension,
+.swagger-ui .json-schema-2020-12-json-viewer__value--extension,
+.swagger-ui .json-schema-2020-12-json-viewer-extension-keyword .json-schema-2020-12-json-viewer__name,
+.swagger-ui .json-schema-2020-12-json-viewer-extension-keyword .json-schema-2020-12-json-viewer__value,
+.swagger-ui .model .property,
+.swagger-ui .model .property.primitive,
+.swagger-ui table.model tr.extension {
+  color: #595959;
+}
+
+/* Swagger los fuerza con !important: hay que igualarlo. */
+.swagger-ui .model .deprecated span,
+.swagger-ui .model .deprecated td {
+  color: #595959 !important;
+}
+
+/* ── Los tipos de los esquemas y el mensaje de la cabecera Accept ──
+   Con los métodos de esta interfaz llegan justos, 4.5:1; con los tintes de HEAD, OPTIONS o QUERY,
+   no. Se corrigen para cualquier método, como lo demás. */
+
+.swagger-ui .json-schema-2020-12__attribute--primary,
+.swagger-ui .json-schema-2020-12-keyword--patternProperties .json-schema-2020-12__title:first-of-type::before,
+.swagger-ui .json-schema-2020-12-keyword--patternProperties .json-schema-2020-12__title:first-of-type::after,
+.swagger-ui .prop-type {
+  color: #4b4b9c;
+}
+
+.swagger-ui .response-control-media-type__accept-message {
+  color: #007000;
+}
+
+/* ── Rojos: lo obligatorio, lo obsoleto y los avisos ── */
+
+.swagger-ui .parameter__name.required span,
+.swagger-ui .parameter__name.required::after,
+.swagger-ui .parameter__deprecated,
+.swagger-ui .json-schema-2020-12-property--required > .json-schema-2020-12:first-of-type > .json-schema-2020-12-head .json-schema-2020-12__title::after,
+.swagger-ui .json-schema-2020-12-keyword__value--warning,
+.swagger-ui .json-schema-2020-12__attribute--warning,
+.swagger-ui .json-schema-2020-12-json-viewer__value--warning,
+.swagger-ui table.model tr.property-row .star,
+.swagger-ui .model-deprecated-warning {
+  color: #b30000;
+}
+
+/* ── Enlaces y botones con el texto de color ── */
+
+.swagger-ui .info a,
+.swagger-ui .scopes h2 a {
+  color: #1f69c0;
+}
+
+.swagger-ui .info a:hover {
+  color: #174f91;
+}
+
+.swagger-ui .btn.authorize {
+  border-color: #1f7a4f;
+  color: #1f7a4f;
+}
+
+.swagger-ui .btn.authorize svg {
+  color: #1f7a4f;
+}
+
+.swagger-ui .btn.cancel {
+  border-color: #c62828;
+  color: #c62828;
+}
+
+/* ── Placas de texto blanco: el fondo se oscurece y el texto sigue blanco ── */
+
+.swagger-ui .opblock.opblock-get .opblock-summary-method {
+  background: #1f69c0;
+}
+
+.swagger-ui .opblock.opblock-post .opblock-summary-method {
+  background: #1f7a4f;
+}
+
+.swagger-ui .opblock.opblock-put .opblock-summary-method {
+  background: #a65c00;
+}
+
+.swagger-ui .opblock.opblock-delete .opblock-summary-method {
+  background: #c62828;
+}
+
+.swagger-ui .opblock.opblock-patch .opblock-summary-method {
+  background: #0f7a64;
+}
+
+.swagger-ui .btn.execute {
+  background-color: #1f69c0;
+  border-color: #1f69c0;
+}
+
+.swagger-ui .info .title small,
+.swagger-ui .download-contents {
+  background: #5f6674;
+}
+
+.swagger-ui .info .title small.version-stamp {
+  background-color: #4f7003;
+}
+
+.swagger-ui .json-schema-2020-12__constraint--string {
+  background-color: #8a6417;
+}
+
+/* ── Controles: lo que se lee en ellos antes de «Try it out» y sus marcadores de posición ── */
+
+.swagger-ui input[disabled] {
+  color: #666666;
+}
+
+/* Chromium pinta un desplegable deshabilitado a 0.7 de opacidad, y Swagger la casilla del valor
+   vacío: sin ella, el color alcanza el contraste; con ella, no. */
+.swagger-ui select[disabled] {
+  color: #666666;
+  opacity: 1;
+}
+
+.swagger-ui .parameter__empty_value_toggle.disabled {
+  color: #595959;
+  opacity: 1;
+}
+
+.swagger-ui input::placeholder,
+.swagger-ui textarea::placeholder {
+  color: #666666;
+  opacity: 1;
+}
+
+/* ── Código ── */
+
+.swagger-ui .markdown code,
+.swagger-ui .renderedMarkdown code {
+  color: #6a0fc4;
+}
+
+/* El JSON resaltado lleva el color de cada elemento escrito en línea: el de los números y el de los
+   comentarios no llegan sobre el fondo #333. Solo !important gana a un estilo en línea. */
+.swagger-ui .microlight span[style*="rgb(211, 99, 99)"] {
+  color: #e08b8b !important;
+}
+
+.swagger-ui .microlight span[style*="rgb(136, 136, 136)"] {
+  color: #aaaaaa !important;
+}
