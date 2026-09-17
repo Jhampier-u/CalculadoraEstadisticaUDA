@@ -397,12 +397,34 @@ def test_lo_escrito_se_conserva_al_cambiar_de_modulo_aunque_no_haya_datos(
 
 
 def test_el_formulario_se_sirve_aunque_la_base_de_datos_no_responda(cliente: TestClient) -> None:
-    """RF-MUE-09: el módulo no lee nada de la sesión, ni siquiera cuando la hay."""
+    """RF-MUE-09: con una proporción, el módulo no lee nada de la sesión, ni siquiera cuando la hay."""
     cliente.cookies.set(SESSION_COOKIE, "a" * 43)
     try:
         _, raiz = _zona_d(cliente, margenError="0.05")
         assert _t("variables_sin_base_de_datos") not in raiz.texto()
         assert len(_calcular(raiz)) == 1
+    finally:
+        cliente.cookies.clear()
+
+
+def test_con_la_media_y_sin_base_de_datos_el_formulario_funciona_sin_ofrecer_tomar_s(
+    cliente: TestClient,
+) -> None:
+    """RF-MUE-09 y RF-MUE-10: con la media, la zona D lee la sesión para ofrecer tomar s de una
+    variable cargada. Si la base de datos no responde, no ofrece nada y el formulario sigue igual; y
+    si se pide tomarla, dice por qué no se ha podido, sin tocar lo escrito."""
+    cliente.cookies.set(SESSION_COOKIE, "a" * 43)
+    try:
+        campos = {"parametro": "media", "margenError": "2", "desviacionTipica": "15"}
+        _, raiz = _zona_d(cliente, **campos)
+        assert raiz.buscar(lambda n: n.get("name") == "tomarDesviacion") == []
+        assert _t("variables_sin_base_de_datos") not in raiz.texto()
+        assert _control(raiz, "desviacionTipica").get("value") == "15"
+        assert len(_calcular(raiz)) == 1
+        vigente = {"baseVarianza": "muestral", "decimales": "3"}
+        _, raiz = _zona_d(cliente, **campos, **vigente, tomarDesviacion="Puntaje")
+        assert _control(raiz, "desviacionTipica").get("value") == "15"
+        assert por_id(raiz, "seleccion-estado").texto() == _t("muestra_tomar_sin_datos")
     finally:
         cliente.cookies.clear()
 

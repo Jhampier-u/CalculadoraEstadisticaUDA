@@ -3273,6 +3273,49 @@ select.campo__control {
   gap: var(--espacio-2) var(--espacio-3);
 }
 
+/* ───────────────── desviación típica de una variable cargada (RF-MUE-10, CU-07 4b) ───────────────── */
+
+/* De dónde sale la s tomada: lo que hace citable la cifra, en el ámbar de lo didáctico, como el
+   convenio de cada tarjeta. Bajo el campo, sin separarse de él. */
+.muestreo__origen {
+  justify-self: start;
+  padding: 0.125rem var(--espacio-2);
+  color: var(--color-tinta);
+  background: var(--color-calido-fondo);
+  border-radius: var(--radio-control);
+  font-size: var(--texto-xs);
+  line-height: 1.5;
+}
+
+/* Tomarla con un clic: bajo su campo, un botón por variable, en tantos renglones como hagan falta. */
+.muestreo__tomar {
+  display: grid;
+  gap: var(--espacio-2);
+  margin-top: var(--espacio-2);
+}
+
+.muestreo__tomar + .muestreo__campo {
+  margin-top: var(--espacio-3);
+}
+
+.muestreo__tomar-titulo {
+  color: var(--color-tinta-suave);
+  font-size: var(--texto-xs);
+  line-height: 1.45;
+}
+
+.muestreo__tomar-botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-2);
+}
+
+/* Lo tomado ya se ve junto a su campo, así que la región de estado de la zona D solo lo anuncia: ese
+   anuncio no le hace ocupar sitio, o el formulario se movería bajo el puntero al pulsar el botón. */
+.seleccion__estado:not(:has(> :not(.visualmente-oculto))) {
+  margin-bottom: 0;
+}
+
 /* ─────────────────────────────── adaptación al ancho (RF-IUS-06) ─────────────────────────────── */
 
 /* Hasta 40rem, lo que acompaña a los iconos de la cabecera se queda para los lectores de pantalla:

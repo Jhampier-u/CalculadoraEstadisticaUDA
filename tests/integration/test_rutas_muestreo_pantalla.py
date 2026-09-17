@@ -29,7 +29,14 @@ import pytest
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 from test_rutas_exportacion import _valores_en_pantalla
-from test_rutas_lienzo import Pantalla, _numero, _tarjetas
+from test_rutas_lienzo import (
+    TABLA_36,
+    TABLA_36_POBLACIONAL,
+    Pantalla,
+    _con_decimales,
+    _numero,
+    _tarjetas,
+)
 from test_rutas_lienzo import navegador as navegador
 
 from app.resources import text
@@ -609,3 +616,179 @@ def test_cambiar_de_modulo_conserva_la_seleccion_y_lo_escrito(
     otra_vez = muestreo.formulario(**_enviado(por_id(raiz, "seleccion")))
     (margen,) = otra_vez.buscar(lambda n: n.get("name") == "margenError" and n.get("type") is None)
     assert margen.get("value") == "0.05"
+
+
+# ─────────────────────────────── tomar s de una variable cargada (RF-MUE-10) ───────────────────────────────
+
+
+def _botones_tomar(formulario: Nodo) -> list[Nodo]:
+    return formulario.buscar(
+        lambda n: n.etiqueta == "button" and n.get("name") == "tomarDesviacion"
+    )
+
+
+def _tomar(muestreo: Muestreo, formulario: Nodo, variable: str) -> Nodo:
+    """Lo que hace «Tomar s de …» con un clic: envía el formulario, el módulo, el convenio vigente de
+    la zona E y la variable, y la zona D vuelve con la s escrita. Devuelve la respuesta entera, con
+    la región de estado que se sustituye fuera de banda."""
+    (boton,) = [b for b in _botones_tomar(formulario) if b.get("value") == variable]
+    assert (
+        boton.get("type"),
+        boton.get("hx-post"),
+        boton.get("hx-target"),
+        boton.get("hx-sync"),
+    ) == (
+        "button",
+        "/fragmentos/variables",
+        "#variables-contenido",
+        "#variables-contenido:replace",
+    )
+    assert boton.get("hx-include") == (
+        "#seleccion, #zona-modulos input[name='modulo']:checked, #convenio-vigente"
+    )
+    pantalla = muestreo.pantalla
+    datos = {
+        **_enviado(formulario),
+        "modulo": "muestra",
+        **pantalla.vigente,
+        "tomarDesviacion": variable,
+    }
+    respuesta = pantalla.cliente.post("/fragmentos/variables", data=datos, headers=HX)
+    assert respuesta.status_code == 200, respuesta.text
+    raiz = analizar(respuesta.text)
+    # HTMX devuelve el foco al elemento con el mismo identificador: el botón sigue ahí.
+    assert por_id(raiz, str(boton.get("id"))).get("value") == variable
+    return raiz
+
+
+def _desviacion(raiz: Nodo) -> tuple[str, list[str]]:
+    """Lo escrito en la desviación típica y lo que describe su campo: la procedencia y la ayuda."""
+    (campo,) = raiz.buscar(lambda n: n.get("name") == "desviacionTipica" and n.get("type") is None)
+    descripciones = [por_id(raiz, i).texto() for i in str(campo.get("aria-describedby")).split()]
+    return str(campo.get("value")), descripciones
+
+
+def _estado(raiz: Nodo) -> str:
+    estado = por_id(raiz, "seleccion-estado")
+    assert estado.get("hx-swap-oob") == "innerHTML"
+    return estado.texto()
+
+
+def _origen(base: str = "muestral", validos: int = 24) -> str:
+    return _t(
+        "muestra_origen", variable="Puntaje", base=_t(f"muestra_base_{base}"), validos=validos
+    )
+
+
+def test_con_el_anexo_b1_un_clic_escribe_la_s_de_puntaje_de_la_tabla_36(
+    pantalla: Pantalla, muestreo: Muestreo
+) -> None:
+    """RF-MUE-10 y CU-07 4b: con el Anexo B.1 cargado y la media, se ofrece tomar s de Puntaje, la
+    única métrica. Con seis decimales, lo escrito es la desviación típica muestral de la Tabla 36; su
+    procedencia queda bajo el campo, y la tarjeta se calcula con ella."""
+    pantalla.cargar_ejemplo("anexo_b1")
+    pantalla.cambiar_convenio(decimales="6")
+    formulario = muestreo.formulario(parametro="media", margenError="2")
+    botones = _botones_tomar(formulario)
+    assert [(b.get("value"), b.texto()) for b in botones] == [
+        ("Puntaje", _t("muestra_tomar", variable="Puntaje"))
+    ]
+    (grupo,) = [n for n in botones[0].ancestros() if n.get("role") == "group"]
+    assert nombre_accesible(formulario, grupo) == _t("muestra_tomar_titulo")
+
+    raiz = _tomar(muestreo, formulario, "Puntaje")
+    esperado = str(_con_decimales(float(TABLA_36["desv_tipica"]), 6))  # type: ignore[arg-type]
+    valor, descripciones = _desviacion(raiz)
+    assert valor == esperado == "13.244564"
+    assert descripciones == [_origen(), _t("muestra_desviacion_ayuda")]
+    assert _estado(raiz) == _t("muestra_tomada", valor=esperado, origen=_origen())
+
+    muestreo.enviar(_enviado(por_id(raiz, "seleccion")))
+    (tarjeta,) = pantalla.tarjetas
+    assert _datos(tarjeta)["desviacion"] == esperado
+
+
+def test_la_s_se_toma_con_la_base_y_los_decimales_del_convenio_vigente(
+    pantalla: Pantalla, muestreo: Muestreo
+) -> None:
+    """Con los 3 decimales por defecto, la muestral de la Tabla 36 presentada; con la base poblacional,
+    la poblacional, y su procedencia lo dice."""
+    pantalla.cargar_ejemplo("anexo_b1")
+    formulario = muestreo.formulario(parametro="media", margenError="2")
+    raiz = _tomar(muestreo, formulario, "Puntaje")
+    assert _desviacion(raiz) == (
+        str(_con_decimales(float(TABLA_36["desv_tipica"]), 3)),  # type: ignore[arg-type]
+        [_origen(), _t("muestra_desviacion_ayuda")],
+    )
+
+    pantalla.cambiar_convenio(baseVarianza="poblacional")
+    raiz = _tomar(muestreo, por_id(raiz, "seleccion"), "Puntaje")
+    assert _desviacion(raiz) == (
+        str(_con_decimales(TABLA_36_POBLACIONAL["desv_tipica"], 3)),
+        [_origen("poblacional"), _t("muestra_desviacion_ayuda")],
+    )
+
+
+def test_sin_datos_no_se_ofrece_tomar_s(pantalla: Pantalla, muestreo: Muestreo) -> None:
+    """Sin datos cargados no hay de dónde tomarla; si llega igualmente, no escribe nada y lo dice."""
+    formulario = muestreo.formulario(parametro="media", margenError="2")
+    assert _botones_tomar(formulario) == []
+    datos = {
+        **_enviado(formulario),
+        "modulo": "muestra",
+        **pantalla.vigente,
+        "tomarDesviacion": "Puntaje",
+    }
+    respuesta = pantalla.cliente.post("/fragmentos/variables", data=datos, headers=HX)
+    assert respuesta.status_code == 200, respuesta.text
+    raiz = analizar(respuesta.text)
+    assert _desviacion(raiz) == ("", [_t("muestra_desviacion_ayuda")])
+    assert _estado(raiz) == _t("muestra_tomar_no_disponible", variable="Puntaje")
+    # Un convenio vigente que no llega no se sustituye por el de la Tabla 17: se rechaza.
+    sin_convenio = {**_enviado(formulario), "modulo": "muestra", "tomarDesviacion": "Puntaje"}
+    rechazo = pantalla.cliente.post("/fragmentos/variables", data=sin_convenio, headers=HX)
+    assert rechazo.status_code == 422
+
+
+def test_lo_tomado_se_conserva_al_cambiar_de_modulo(pantalla: Pantalla, muestreo: Muestreo) -> None:
+    """Tabla 13, zona C: como el resto de lo escrito en el formulario, la s tomada y su procedencia
+    viajan ocultas en la zona D de los demás módulos y vuelven a su campo."""
+    pantalla.cargar_ejemplo("anexo_b1")
+    raiz = _tomar(muestreo, muestreo.formulario(parametro="media", margenError="2"), "Puntaje")
+    tomado = _desviacion(raiz)
+    descriptivos = pantalla.cliente.post(
+        "/fragmentos/variables",
+        data={**_enviado(por_id(raiz, "seleccion")), "modulo": "descriptivos"},
+        headers=HX,
+    )
+    assert descriptivos.status_code == 200, descriptivos.text
+    oculto = por_id(analizar(descriptivos.text), "seleccion")
+    ocultos = {
+        str(n.get("name"))
+        for n in oculto.buscar(lambda n: n.etiqueta == "input" and n.get("type") == "hidden")
+    }
+    assert {"desviacionTipica", "desviacionTipicaOrigen"} <= ocultos
+    vuelta = muestreo.formulario(**_enviado(oculto))
+    assert _desviacion(vuelta) == tomado
+
+
+def test_si_cambian_los_datos_la_procedencia_se_retira_y_se_anuncia(
+    pantalla: Pantalla, muestreo: Muestreo
+) -> None:
+    """La zona D se vuelve a pintar cuando la rejilla guarda un cambio (E-19). Si ese cambio altera
+    Puntaje, la s escrita ya no es la suya: se queda escrita, pero sin procedencia, y se anuncia."""
+    pantalla.cargar_ejemplo("anexo_b1")
+    raiz = _tomar(muestreo, muestreo.formulario(parametro="media", margenError="2"), "Puntaje")
+    valor, _ = _desviacion(raiz)
+    pantalla.editar_celda(fila=9, columna=1, valor="52")
+    # Lo que envía la zona D con «datos-cambiados»: el formulario y el módulo.
+    respuesta = pantalla.cliente.post(
+        "/fragmentos/variables",
+        data={**_enviado(por_id(raiz, "seleccion")), "modulo": "muestra"},
+        headers=HX,
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    despues = analizar(respuesta.text)
+    assert _desviacion(despues) == (valor, [_t("muestra_desviacion_ayuda")])
+    assert _estado(despues) == _t("muestra_origen_retirado", variable="Puntaje")
+    assert not despues.buscar(lambda n: n.get("name") == "desviacionTipicaOrigen")

@@ -17,6 +17,7 @@ PR-3: es preferible impedir una operación sin sentido a permitirla y advertir d
   solo se ofrece calcular cuando hay algo: una variable y, en Descriptivos, una medida.
 - **El tamaño de muestra** (CU-07) no elige variables ni necesita datos (RF-MUE-09): la zona D es
   su formulario (:mod:`app.services.sampling_form`), y se ofrece calcular en cuanto da la petición.
+  Con datos cargados, ofrece además tomar la desviación típica de una variable métrica (RF-MUE-10).
 
 Qué se admite, y por qué no, lo dice solo la matriz de compatibilidad del núcleo
 (:mod:`core.compatibility`, E-14). Aquí únicamente se cruza con lo elegido. Qué medidas ofrece el
@@ -35,7 +36,12 @@ from app.resources import text
 from app.schemas.charts import CORE_LINE_ORDER
 from app.schemas.charts import LineOrder as ApiLineOrder
 from app.schemas.common import API_CHART, CORE_CHART, ChartKind
-from app.services.sampling_form import SamplingEntry, SamplingForm, build_sampling_form
+from app.services.sampling_form import (
+    SamplingEntry,
+    SamplingForm,
+    StdDevTake,
+    build_sampling_form,
+)
 from core.catalog import MeasureFamily, measure_info
 from core.compatibility import (
     CHART_RULES,
@@ -440,6 +446,9 @@ def build_selection(
     module: Module,
     request: SelectionRequest,
     labels: Mapping[str, str],
+    *,
+    take: StdDevTake | None = None,
+    loaded: bool = True,
 ) -> SelectionView:
     """Lo que la zona D ofrece en un módulo para el conjunto y lo que tiene elegido.
 
@@ -449,10 +458,16 @@ def build_selection(
         request: lo que estaba elegido.
         labels: el nombre de cada medida en el catálogo, que el administrador puede editar;
             lo que falte se nombra como en el núcleo.
+        take: con el tamaño de muestra, la desviación típica que se pide tomar de una variable
+            (RF-MUE-10).
+        loaded: si ``typed`` son las variables de la sesión; ``False`` si no se han leído.
     """
     if module == "muestra":
-        # Sin variables ni datos (RF-MUE-09): la zona D es el formulario del muestreo.
-        return SelectionView(module=module, sampling=build_sampling_form(request.sampling))
+        # La zona D es el formulario del muestreo, que no necesita datos (RF-MUE-09); con ellos,
+        # ofrece tomar la desviación típica de una variable métrica (RF-MUE-10).
+        variables = typed if loaded else None
+        form = build_sampling_form(request.sampling, variables, take)
+        return SelectionView(module=module, sampling=form)
     requested = set(request.variables)
     chosen = [
         column

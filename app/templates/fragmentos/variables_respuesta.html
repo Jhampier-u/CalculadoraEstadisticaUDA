@@ -1,3 +1,3 @@
-{# Respuesta de la zona D: su contenido y, fuera de banda, lo que se ha retirado de la selección y por qué. #}
+{# Respuesta de la zona D: su contenido y, fuera de banda, lo que se ha retirado de la selección y por qué, y lo que dice el formulario del muestreo de la desviación típica tomada de una variable (RF-MUE-10): lo tomado ya se ve junto a su campo, así que solo se anuncia; lo que no se ha podido tomar o la procedencia retirada, además, se ve. #}
 {% include "fragmentos/variables.html" %}
-<p id="seleccion-estado" hx-swap-oob="innerHTML">{% for retirada in retiradas %}<span class="aviso-estado">{{ t('seleccion_retirada', etiqueta=retirada.label, motivo=retirada.reasons|join(' ')) }}</span>{% endfor %}</p>
+<p id="seleccion-estado" hx-swap-oob="innerHTML">{% for retirada in retiradas %}<span class="aviso-estado">{{ t('seleccion_retirada', etiqueta=retirada.label, motivo=retirada.reasons|join(' ')) }}</span>{% endfor %}{% if aviso_muestra %}<span class="{{ 'visualmente-oculto' if aviso_muestra.kind == 'announcement' else 'aviso-estado' }}{% if aviso_muestra.kind == 'error' %} aviso-estado--error{% endif %}">{{ aviso_muestra.text }}</span>{% endif %}</p>

@@ -1,7 +1,7 @@
 """El formulario del módulo «Tamaño de muestra» de la zona D (CU-07, Tabla 19).
 
-RF-MUE-01, RF-MUE-02, RF-MUE-08, RF-MUE-09 y RF-IUS-07. La pantalla no tiene cálculo propio
-(apartado 4.1.2): lo que se escribe aquí se convierte en la misma petición que
+RF-MUE-01, RF-MUE-02, RF-MUE-08, RF-MUE-09, RF-MUE-10 y RF-IUS-07. La pantalla no tiene cálculo
+propio (apartado 4.1.2): lo que se escribe aquí se convierte en la misma petición que
 ``POST /api/v1/sample-size`` y se valida con su esquema
 (:class:`app.schemas.sampling.SampleSizeRequest`), con sus rangos y sus mensajes, cada uno en su
 campo. El cálculo lo hace después el mismo servicio que atiende esa ruta.
@@ -18,24 +18,35 @@ campo. El cálculo lo hace después el mismo servicio que atiende esa ruta.
   lo escrito que no vale se dice junto a su campo, con el rango admisible (CU-07 E1).
 - **Lo escrito se conserva.** Lo de un campo que deja de intervenir, al cambiar de parámetro o de
   cálculo, viaja oculto y vuelve a su campo cuando interviene otra vez.
+- **La desviación típica de una variable cargada, con un clic** (RF-MUE-10, CU-07 4b). Con la
+  media y datos cargados, se ofrece tomarla de cada variable métrica de la que se puede calcular y
+  no vale 0. La calcula el núcleo, con la base y los decimales del convenio vigente, y bajo el campo
+  queda de dónde sale, para poder citarla: «s de «Puntaje», muestral (n − 1), 24 válidos». La
+  procedencia viaja con lo escrito y se quita si deja de ser cierta: si se escribe otra s, o si los
+  datos de la variable cambian, lo que además se anuncia.
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Final, Literal, get_args
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.errors import validation_message
 from app.resources import text
-from app.schemas.common import EstimationTarget
+from app.schemas.common import CORE_VARIANCE_BASE, EstimationTarget, VarianceBase
 from app.schemas.sampling import SampleSizeRequest, SamplingCalculation
+from app.services.presentation import present_number
+from core.compatibility import check_measure
+from core.descriptive import std_dev
 from core.explain import format_number
+from core.models import CalcOptions
 from core.sampling import DEFAULT_PROPORTION, MAX_CONFIDENCE, MIN_CONFIDENCE
-from core.scales import parse_decimal
+from core.scales import TypedVariable, parse_decimal
 
 __all__ = [
     "CONFIDENCE_CHOICES",
@@ -47,6 +58,11 @@ __all__ = [
     "SamplingEntry",
     "SamplingForm",
     "SamplingFormError",
+    "SamplingNotice",
+    "SourceView",
+    "StdDevOffer",
+    "StdDevSource",
+    "StdDevTake",
     "build_sampling_form",
     "sampling_request",
 ]
@@ -71,10 +87,15 @@ _NAMES: Final = {
     "margin_of_error": "margenError",
     "proportion": "proporcion",
     "std_dev": "desviacionTipica",
+    "std_dev_source": "desviacionTipicaOrigen",
     "population_size": "tamanoPoblacion",
     "sample_size": "tamanoMuestra",
 }
-"""El nombre de cada campo en el formulario, que es el del contrato de la interfaz."""
+"""El nombre de cada campo en el formulario, que es el del contrato de la interfaz. La procedencia
+de la desviación típica no es del contrato: solo viaja en la pantalla (RF-MUE-10)."""
+
+_STD_DEV: Final = "desv_tipica"
+"""La desviación típica en la matriz de compatibilidad y en el catálogo (Tabla 16)."""
 
 
 class SamplingFormError(ValueError):
@@ -95,6 +116,9 @@ class SamplingEntry:
     margin_of_error: str | None = None
     proportion: str | None = None
     std_dev: str | None = None
+    std_dev_source: str | None = None
+    """De dónde se tomó la desviación típica escrita, en JSON (:class:`StdDevSource`)."""
+
     population_size: str | None = None
     sample_size: str | None = None
 
@@ -117,6 +141,83 @@ class SamplingChoice:
 
 
 @dataclass(frozen=True, slots=True)
+class StdDevTake:
+    """«Tomar s» de una variable cargada (RF-MUE-10): de cuál, y con el convenio vigente de la zona E.
+
+    Solo intervienen la base de la desviación típica y los decimales de presentación (Tabla 17).
+    """
+
+    variable: str
+    variance_base: VarianceBase
+    decimals: int
+
+
+class StdDevSource(BaseModel):
+    """De dónde sale la desviación típica escrita, cuando se ha tomado de una variable (RF-MUE-10).
+
+    Es lo que hace citable la cifra: la variable, la base, los valores válidos con que se calculó y
+    los decimales con que se escribió. Viaja en la pantalla, en JSON, junto a lo escrito.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        strict=True,
+        validate_by_alias=True,
+        validate_by_name=True,
+        serialize_by_alias=True,
+    )
+
+    variable: str = Field(min_length=1)
+    variance_base: VarianceBase = Field(alias="base")
+    valid_n: int = Field(alias="validos", ge=2)
+    decimals: int = Field(alias="decimales", ge=0, le=10)
+    """Los de presentación (Tabla 17): de 0 a 10."""
+
+    value: str = Field(alias="valor", min_length=1)
+    """La desviación típica tal como se escribió en el campo."""
+
+    def take(self) -> StdDevTake:
+        """La misma petición que la tomó: volver a hacerla dice si todavía es cierta."""
+        return StdDevTake(self.variable, self.variance_base, self.decimals)
+
+
+@dataclass(frozen=True, slots=True)
+class StdDevOffer:
+    """Una variable de la que se ofrece tomar la desviación típica con un clic (RF-MUE-10)."""
+
+    position: int
+    """Su columna en la rejilla, desde 1."""
+
+    name: str
+    label: str
+
+
+@dataclass(frozen=True, slots=True)
+class SourceView:
+    """La procedencia de lo escrito en un campo: a la vista, y para volver a enviarla oculta."""
+
+    name: str
+    """El nombre del campo oculto que la lleva."""
+
+    text: str
+    state: str
+
+
+NoticeKind = Literal["announcement", "warning", "error"]
+
+
+@dataclass(frozen=True, slots=True)
+class SamplingNotice:
+    """Lo que la zona D anuncia en su región de estado tras pintar el formulario."""
+
+    text: str
+    kind: NoticeKind
+    """``announcement``, solo para el lector de pantalla, porque lo que dice ya se ve junto al campo;
+    ``warning``, a la vista; ``error``, a la vista y señalado como error."""
+
+
+@dataclass(frozen=True, slots=True)
 class EntryField:
     """Un campo de texto del formulario, con lo escrito y su ayuda o su error (RF-IUS-07)."""
 
@@ -131,6 +232,12 @@ class EntryField:
 
     integer: bool
     """Si se escribe un número entero, para el teclado del dispositivo."""
+
+    source: SourceView | None = None
+    """De dónde sale lo escrito, si se ha tomado de una variable (RF-MUE-10)."""
+
+    offers: tuple[StdDevOffer, ...] = ()
+    """Las variables de las que se puede tomar lo que pide el campo con un clic (RF-MUE-10)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,6 +261,10 @@ class SamplingForm:
 
     request: SampleSizeRequest | None
     """La petición de ``POST /api/v1/sample-size`` que da lo escrito, si ya la da."""
+
+    notice: SamplingNotice | None = None
+    """Lo que se anuncia: la desviación típica tomada, por qué no se ha podido tomar o que su
+    procedencia se ha retirado (RF-MUE-10)."""
 
     @property
     def calculable(self) -> bool:
@@ -319,17 +430,146 @@ def _choices(
     return calculations, parameters, confidences
 
 
-def build_sampling_form(entry: SamplingEntry) -> SamplingForm:
+# ─────────────────────────── la desviación típica de una variable (RF-MUE-10) ───────────────────────────
+
+
+def _offered(column: TypedVariable) -> bool:
+    """Si se ofrece tomar s de una variable: si admite la desviación típica (Tabla 16), lo que deja
+    fuera las categóricas y los identificadores, y tiene dos valores distintos, sin los que s no se
+    calcula o vale 0, que el cálculo del tamaño de muestra no admite."""
+    variable = column.variable
+    if check_measure(_STD_DEV, variable) is not None:
+        return False
+    values = variable.numeric_values()
+    return any(value != values[0] for value in values[1:])
+
+
+def _offers(variables: Sequence[TypedVariable] | None) -> tuple[StdDevOffer, ...]:
+    if variables is None:
+        return ()
+    return tuple(
+        StdDevOffer(
+            index + 1, column.variable.name, _t("muestra_tomar", variable=column.variable.name)
+        )
+        for index, column in enumerate(variables)
+        if _offered(column)
+    )
+
+
+def _written(value: float, decimals: int) -> str:
+    """s tal como se escribe en el campo: con los decimales de presentación, como la presenta la
+    pantalla (Tabla 17). Si con ellos se leería 0, o enseñaría cifras que el doble no guarda, en
+    notación exponencial, que el campo también lee."""
+    presented = present_number(value, decimals)
+    return presented if parse_decimal(presented) is not None else f"{value:.{decimals}e}"
+
+
+def _taken(variables: Sequence[TypedVariable], take: StdDevTake) -> StdDevSource | str:
+    """La desviación típica de una variable, con su procedencia, o por qué no se puede tomar.
+
+    La calcula el núcleo, con la base del convenio vigente (Anexo A.2), y se escribe con sus
+    decimales de presentación.
+    """
+    column = next((c for c in variables if c.variable.name == take.variable), None)
+    if column is None or not _offered(column):
+        return _t("muestra_tomar_no_disponible", variable=take.variable)
+    options = CalcOptions(
+        variance_basis=CORE_VARIANCE_BASE[take.variance_base], decimals=take.decimals
+    )
+    result = std_dev(column.variable, options)
+    if result.value is None:  # no cabe en doble precisión (Tabla 31)
+        reason = result.not_computable_reason or ""
+        motive = reason[:1].upper() + reason[1:]
+        return _t("muestra_tomar_no_calculable", variable=take.variable, motivo=motive)
+    if not isinstance(result.value, float) or not result.value > 0:
+        return _t("muestra_tomar_no_disponible", variable=take.variable)
+    return StdDevSource(
+        variable=take.variable,
+        variance_base=take.variance_base,
+        valid_n=result.used_n,
+        decimals=take.decimals,
+        value=_written(result.value, take.decimals),
+    )
+
+
+def _recorded(entry: SamplingEntry) -> StdDevSource | None:
+    """La procedencia que viaja con lo escrito, si se lee y todavía es la de la s escrita."""
+    if entry.std_dev_source is None or entry.std_dev is None:
+        return None
+    try:
+        source = StdDevSource.model_validate_json(entry.std_dev_source)
+    except ValidationError:
+        return None
+    return source if source.value == entry.std_dev else None
+
+
+def _source_view(source: StdDevSource) -> SourceView:
+    base = _t(f"muestra_base_{source.variance_base.value}")
+    return SourceView(
+        name=_NAMES["std_dev_source"],
+        text=_t("muestra_origen", variable=source.variable, base=base, validos=source.valid_n),
+        state=source.model_dump_json(),
+    )
+
+
+def _std_dev_source(
+    entry: SamplingEntry,
+    variables: Sequence[TypedVariable] | None,
+    take: StdDevTake | None,
+) -> tuple[SamplingEntry, StdDevSource | None, SamplingNotice | None]:
+    """Lo escrito, con la s tomada si se ha pedido, su procedencia y lo que hay que anunciar.
+
+    Una procedencia que ya no es cierta se retira: si los datos se han podido leer y volver a tomar
+    s con la misma petición no da lo mismo, porque la variable ha cambiado o ya no está.
+    """
+    source = _recorded(entry)
+    notice: SamplingNotice | None = None
+    if source is not None and variables is not None and _taken(variables, source.take()) != source:
+        notice = SamplingNotice(_t("muestra_origen_retirado", variable=source.variable), "warning")
+        source = None
+    if take is not None:
+        taken = _t("muestra_tomar_sin_datos") if variables is None else _taken(variables, take)
+        if isinstance(taken, str):
+            notice = SamplingNotice(taken, "error")
+        else:
+            # Lo tomado y su procedencia se ven junto al campo: el anuncio es para el lector.
+            source, entry = taken, replace(entry, std_dev=taken.value)
+            origin = _source_view(taken).text
+            said = _t("muestra_tomada", valor=taken.value, origen=origin)
+            notice = SamplingNotice(said, "announcement")
+    state = None if source is None else source.model_dump_json()
+    return replace(entry, std_dev_source=state), source, notice
+
+
+def build_sampling_form(
+    entry: SamplingEntry,
+    variables: Sequence[TypedVariable] | None = None,
+    take: StdDevTake | None = None,
+) -> SamplingForm:
     """El formulario para lo escrito: sus opciones, sus campos con su ayuda o su error, lo que
     falta y, si no falta nada, la petición que da.
 
     Lo escrito se valida con el esquema de ``POST /api/v1/sample-size``, de modo que un dato
     rechazado lo está por el mismo motivo y con el mismo mensaje que en la interfaz.
+
+    Args:
+        entry: lo escrito.
+        variables: las variables cargadas en la sesión, de las que se puede tomar la desviación
+            típica (RF-MUE-10); ``None`` si no se han podido leer. Sin ellas, el formulario funciona
+            igual (RF-MUE-09).
+        take: la desviación típica que se pide tomar de una variable, con el convenio vigente.
     """
     calculation = entry.calculation or SamplingCalculation.SAMPLE_SIZE
     parameter = entry.parameter or EstimationTarget.PROPORTION
     confidence = entry.confidence or DEFAULT_CONFIDENCE
     other = confidence == OTHER_CONFIDENCE
+    source: SourceView | None = None
+    offers: tuple[StdDevOffer, ...] = ()
+    notice: SamplingNotice | None = None
+    if parameter is EstimationTarget.MEAN:
+        entry, recorded, notice = _std_dev_source(entry, variables, take)
+        source = None if recorded is None else _source_view(recorded)
+        offers = _offers(variables)
     specs = _specs(calculation, parameter, other)
     shown = {
         spec.name: spec.proposed if (raw := getattr(entry, spec.attribute)) is None else raw
@@ -381,11 +621,15 @@ def build_sampling_form(entry: SamplingEntry) -> SamplingForm:
             help=spec.help,
             error=errors.get(spec.name),
             integer=spec.integer,
+            source=source if spec.attribute == "std_dev" else None,
+            offers=offers if spec.attribute == "std_dev" else (),
         )
         for spec in specs
     ]
     other_field = fields.pop(0) if other else None  # el nivel libre va con los niveles
     in_use = {spec.attribute for spec in specs} | {"calculation", "parameter", "confidence"}
+    if "std_dev" in in_use:
+        in_use.add("std_dev_source")  # la procedencia va con su campo, si todavía es cierta
     calculations, parameters, confidences = _choices(calculation, parameter, confidence)
     return SamplingForm(
         calculations=calculations,
@@ -400,6 +644,7 @@ def build_sampling_form(entry: SamplingEntry) -> SamplingForm:
         ),
         pending=(*missing, *((_t("muestra_corrija"),) if errors else ())),
         request=request,
+        notice=notice,
     )
 
 

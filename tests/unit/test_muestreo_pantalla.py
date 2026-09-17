@@ -1,12 +1,14 @@
 """El módulo «Tamaño de muestra» de la pantalla: su formulario, su tarjeta y su exportación (CU-07).
 
-RF-MUE-01 a RF-MUE-09, RF-EXP-01, RF-EXP-02 y RF-OUT-05. Lo que se comprueba aquí son los
+RF-MUE-01 a RF-MUE-10, RF-EXP-01, RF-EXP-02 y RF-OUT-05. Lo que se comprueba aquí son los
 servicios puros, sin base de datos ni pantalla:
 
 - **el formulario de la zona D** (``app.services.sampling_form``) lee lo escrito, con punto o coma
   decimal, y lo convierte en la misma petición que ``POST /api/v1/sample-size``, validada con el
   mismo esquema y con sus mismos mensajes, cada uno en su campo. Ofrece los seis niveles de
-  confianza de RF-MUE-02 y un valor libre entre 50 y 99.9 %, y propone p = 0.5 (RF-MUE-08);
+  confianza de RF-MUE-02 y un valor libre entre 50 y 99.9 %, y propone p = 0.5 (RF-MUE-08). Con
+  datos cargados, toma con un clic la desviación típica de una variable métrica (RF-MUE-10), con
+  su procedencia, que la Tabla 36 del Anexo B permite comprobar;
 - **la tarjeta del lienzo** (``app.services.canvas``) presenta el resultado del servicio de la
   interfaz de programación: el tamaño redondeado al entero superior y sin redondear (RF-MUE-05),
   la z con seis decimales, como la Tabla 40 (RF-MUE-04), si se ha corregido por población finita
@@ -22,6 +24,7 @@ Escritas antes que la implementación.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -31,7 +34,7 @@ from pydantic import ValidationError
 
 from app.errors import validation_message
 from app.resources import text
-from app.schemas.common import CalculationOptions, EstimationTarget
+from app.schemas.common import CalculationOptions, EstimationTarget, VarianceBase
 from app.schemas.sampling import SampleSizeRequest, SamplingCalculation
 from app.services.canvas import (
     CanvasError,
@@ -48,10 +51,15 @@ from app.services.sampling_form import (
     SamplingEntry,
     SamplingForm,
     SamplingFormError,
+    SamplingNotice,
+    StdDevTake,
     build_sampling_form,
     sampling_request,
 )
 from core.catalog import measure_info
+from core.descriptive import std_dev
+from core.models import Scale
+from core.scales import TypedVariable, Typing, type_variable
 
 # Tabla 40, con z = Φ⁻¹(0.975) = 1.959964.
 Z_95 = "1.959964"
@@ -384,6 +392,193 @@ def test_lo_escrito_se_puede_volver_a_enviar_tal_cual() -> None:
         "margenError": "0,05",
         "tamanoPoblacion": "",
     }
+
+
+# ─────────────────────────────── tomar s de una variable cargada (RF-MUE-10) ───────────────────────────────
+
+# Tabla 35, casos 1 a 24: el Puntaje del Anexo B.1.
+PUNTAJE_B1 = (62, 71, 68, 85, 74, 79, 91, 68, 32, 77, 83, 68, 90, 72, 64, 88, 76, 81, 70, 95, 59, 73, 86, 67)  # fmt: skip
+
+# Tabla 36: la desviación típica de Puntaje, con seis decimales, en cada base (Tabla 17).
+TABLA_36_DESVIACION = {"muestral": 13.244564, "poblacional": 12.965700}
+
+MEDIA = SamplingEntry(parameter=EstimationTarget.MEAN, margin_of_error="2")
+
+
+def _con_decimales(valor: float, decimales: int) -> str:
+    """Un valor del Anexo B con los decimales de presentación, redondeado como la pantalla."""
+    return str(Decimal(str(valor)).quantize(Decimal(1).scaleb(-decimales), rounding=ROUND_HALF_UP))
+
+
+def _cargadas() -> list[TypedVariable]:
+    """Un conjunto con el Puntaje del Anexo B.1 y variables de las que no se puede tomar s."""
+    n = len(PUNTAJE_B1)
+    identificador = Typing(scale=Scale.NOMINAL, identifier=True)
+    return [
+        type_variable("Código", [f"E-{i}" for i in range(n)], identificador),
+        type_variable("Puntaje", PUNTAJE_B1),
+        type_variable("Facultad", ["Administración", "Filosofía"] * (n // 2)),
+        type_variable("Grupo", [3] * n),
+        type_variable("Repetidor", [7] + [None] * (n - 1), Typing(scale=Scale.METRIC)),
+        type_variable("Edad", [18 + i % 7 for i in range(n)]),
+    ]
+
+
+def _tomar(variable: str = "Puntaje", base: str = "muestral", decimales: int = 3) -> StdDevTake:
+    return StdDevTake(variable=variable, variance_base=VarianceBase(base), decimals=decimales)
+
+
+def _origen(base: str = "muestral", variable: str = "Puntaje", validos: int = 24) -> str:
+    return _t("muestra_origen", variable=variable, base=_t(f"muestra_base_{base}"), validos=validos)
+
+
+def test_con_la_media_y_datos_cargados_se_ofrece_tomar_s_de_cada_metrica() -> None:
+    """RF-MUE-10 y CU-07 4b: un botón por variable métrica de la que s se puede calcular y no vale 0.
+    No se ofrece de un identificador, de una nominal, de una constante ni de una con un solo valor."""
+    formulario = build_sampling_form(MEDIA, _cargadas())
+    campo = _campo(formulario, "desviacionTipica")
+    assert [(oferta.position, oferta.name, oferta.label) for oferta in campo.offers] == [
+        (2, "Puntaje", _t("muestra_tomar", variable="Puntaje")),
+        (6, "Edad", _t("muestra_tomar", variable="Edad")),
+    ]
+    assert [c.name for c in formulario.fields if c.offers] == ["desviacionTipica"]
+    assert (campo.value, campo.source, formulario.notice) == ("", None, None)
+
+
+def test_sin_datos_o_sin_la_media_no_se_ofrece_tomar_s() -> None:
+    """Sin datos, o si no se han podido leer, no hay nada que ofrecer; con una proporción, tampoco."""
+    sin_datos: tuple[list[TypedVariable] | None, ...] = (None, [])
+    for variables in sin_datos:
+        assert _campo(build_sampling_form(MEDIA, variables), "desviacionTipica").offers == ()
+    assert _campo(build_sampling_form(MEDIA), "desviacionTipica").offers == ()
+    proporcion = build_sampling_form(SamplingEntry(margin_of_error="0.05"), _cargadas())
+    assert [c.offers for c in proporcion.fields] == [(), (), ()]
+
+
+@pytest.mark.parametrize("base", ["muestral", "poblacional"])
+def test_tomar_s_de_puntaje_escribe_la_de_la_tabla_36_con_el_convenio_vigente(base: str) -> None:
+    """La calcula el núcleo con la base del convenio y se escribe con sus decimales. Con seis, son
+    las cifras de la Tabla 36; y queda escrito de dónde sale, para citarla."""
+    formulario = build_sampling_form(MEDIA, _cargadas(), _tomar(base=base, decimales=6))
+    campo = _campo(formulario, "desviacionTipica")
+    esperado = _con_decimales(TABLA_36_DESVIACION[base], 6)
+    assert campo.value == esperado
+    assert campo.source is not None and campo.source.text == _origen(base)
+    assert formulario.request is not None
+    assert formulario.request.std_dev == float(esperado)
+    assert formulario.notice == SamplingNotice(
+        _t("muestra_tomada", valor=esperado, origen=_origen(base)), "announcement"
+    )
+
+
+@pytest.mark.parametrize("decimales", [0, 1, 3])
+def test_s_se_escribe_con_los_decimales_de_presentacion(decimales: int) -> None:
+    """Tabla 17: los decimales del convenio vigente, como presenta la pantalla cualquier resultado."""
+    formulario = build_sampling_form(MEDIA, _cargadas(), _tomar(decimales=decimales))
+    esperado = _con_decimales(TABLA_36_DESVIACION["muestral"], decimales)
+    assert _campo(formulario, "desviacionTipica").value == esperado
+
+
+def test_una_s_que_con_esos_decimales_se_leeria_0_se_escribe_para_que_el_campo_la_lea() -> None:
+    """Con tres decimales, 0.0000001 se leería 0.000: se escribe en notación exponencial."""
+    diminuta = type_variable("Diminuta", (1e-7, 2e-7, 3e-7))
+    s = std_dev(diminuta.variable).value
+    assert isinstance(s, float)
+    formulario = build_sampling_form(MEDIA, [diminuta], _tomar("Diminuta"))
+    assert _errores(formulario) == {}
+    assert formulario.request is not None
+    assert formulario.request.std_dev == pytest.approx(s, rel=1e-3)
+
+
+def test_la_procedencia_viaja_con_lo_escrito_y_se_retira_si_se_escribe_otra_s() -> None:
+    """Lo tomado se vuelve a enviar con cada cambio del formulario, con su procedencia; si quien
+    escribe cambia la s, deja de ser la de la variable y su procedencia se quita, sin aviso."""
+    tomado = _campo(build_sampling_form(MEDIA, _cargadas(), _tomar()), "desviacionTipica")
+    assert tomado.source is not None
+    enviado = dataclasses.replace(MEDIA, std_dev=tomado.value, std_dev_source=tomado.source.state)
+    assert dict(enviado.fields())["desviacionTipicaOrigen"] == tomado.source.state
+    for variables in (None, _cargadas()):
+        otra_vez = build_sampling_form(enviado, variables)
+        assert _campo(otra_vez, "desviacionTipica").source == tomado.source
+        assert otra_vez.notice is None
+    editado = build_sampling_form(dataclasses.replace(enviado, std_dev="14"), _cargadas())
+    assert (_campo(editado, "desviacionTipica").source, editado.notice) == (None, None)
+    assert "desviacionTipicaOrigen" not in dict(editado.kept)
+
+
+def test_lo_tomado_se_conserva_al_cambiar_de_parametro() -> None:
+    """Con una proporción, s y su procedencia no intervienen: viajan ocultas y vuelven a su campo."""
+    tomado = _campo(build_sampling_form(MEDIA, _cargadas(), _tomar()), "desviacionTipica")
+    assert tomado.source is not None
+    enviado = dataclasses.replace(MEDIA, std_dev=tomado.value, std_dev_source=tomado.source.state)
+    proporcion = build_sampling_form(
+        dataclasses.replace(enviado, parameter=EstimationTarget.PROPORTION), _cargadas()
+    )
+    conservado = dict(proporcion.kept)
+    assert conservado == {
+        "desviacionTipica": tomado.value,
+        "desviacionTipicaOrigen": tomado.source.state,
+    }
+    vuelta = build_sampling_form(
+        SamplingEntry(
+            parameter=EstimationTarget.MEAN,
+            margin_of_error="2",
+            std_dev=conservado["desviacionTipica"],
+            std_dev_source=conservado["desviacionTipicaOrigen"],
+        ),
+        _cargadas(),
+    )
+    assert _campo(vuelta, "desviacionTipica").source == tomado.source
+
+
+def test_si_cambian_los_datos_la_procedencia_se_retira_y_se_dice() -> None:
+    """Una procedencia que ya no es cierta no se enseña: si los datos de la variable cambian, o la
+    variable ya no está, se retira y se anuncia. Lo escrito se queda. Sin poder leer los datos, no
+    se sabe si ha cambiado: se conserva."""
+    tomado = _campo(build_sampling_form(MEDIA, _cargadas(), _tomar()), "desviacionTipica")
+    assert tomado.source is not None
+    enviado = dataclasses.replace(MEDIA, std_dev=tomado.value, std_dev_source=tomado.source.state)
+    cambiado = [*PUNTAJE_B1]
+    cambiado[8] = 52  # el caso 9, que era el atípico 32
+    for variables in (
+        [type_variable("Puntaje", cambiado)],
+        [type_variable("Puntaje", [str(v) for v in PUNTAJE_B1], Typing(scale=Scale.NOMINAL))],
+        [],
+    ):
+        formulario = build_sampling_form(enviado, variables)
+        campo = _campo(formulario, "desviacionTipica")
+        assert (campo.value, campo.source) == (tomado.value, None)
+        assert formulario.notice == SamplingNotice(
+            _t("muestra_origen_retirado", variable="Puntaje"), "warning"
+        )
+        assert "desviacionTipicaOrigen" not in dict(formulario.kept)
+    assert _campo(build_sampling_form(enviado, None), "desviacionTipica").source == tomado.source
+
+
+@pytest.mark.parametrize("variable", ["Facultad", "Grupo", "Repetidor", "Código", "Nota"])
+def test_tomar_s_de_una_variable_que_no_se_ofrece_lo_dice_sin_tocar_lo_escrito(
+    variable: str,
+) -> None:
+    """Lo que la zona D no ofrece, si llega igualmente, no escribe nada y dice por qué."""
+    formulario = build_sampling_form(
+        dataclasses.replace(MEDIA, std_dev="15"), _cargadas(), _tomar(variable)
+    )
+    assert (_campo(formulario, "desviacionTipica").value, _campo(formulario, "desviacionTipica").source) == ("15", None)  # fmt: skip
+    assert formulario.notice == SamplingNotice(
+        _t("muestra_tomar_no_disponible", variable=variable), "error"
+    )
+
+
+def test_sin_poder_leer_los_datos_tomar_s_lo_dice() -> None:
+    formulario = build_sampling_form(MEDIA, None, _tomar())
+    assert _campo(formulario, "desviacionTipica").value == ""
+    assert formulario.notice == SamplingNotice(_t("muestra_tomar_sin_datos"), "error")
+
+
+def test_con_una_proporcion_tomar_s_no_hace_nada() -> None:
+    formulario = build_sampling_form(SamplingEntry(margin_of_error="0.05"), _cargadas(), _tomar())
+    assert (formulario.notice, dict(formulario.kept)) == (None, {})
+    assert formulario.request is not None and formulario.request.std_dev is None
 
 
 # ─────────────────────────────── la tarjeta (zona F) ───────────────────────────────

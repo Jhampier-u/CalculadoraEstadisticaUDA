@@ -17,9 +17,12 @@ da el motivo que escribe la matriz de compatibilidad del núcleo.
 - **Calcular** (E-20). Con algo que calcular, la zona D ofrece el botón que añade su tarjeta al
   lienzo: ver :mod:`app.pages.canvas`.
 - **Tamaño de muestra** (CU-07). En ese módulo la zona D es el formulario del muestreo
-  (:mod:`app.services.sampling_form`), que no lee nada de la sesión ni de la base de datos
-  (RF-MUE-09). Cambiar de módulo conserva lo elegido: la selección de variables viaja oculta en el
-  formulario del muestreo, y lo escrito en él, en la zona D de los demás módulos.
+  (:mod:`app.services.sampling_form`), que funciona sin datos ni base de datos (RF-MUE-09). Con la
+  media, lee las variables de la sesión para ofrecer tomar con un clic la desviación típica de una
+  métrica, con la base y los decimales del convenio vigente que envía el botón (RF-MUE-10); si no
+  las puede leer, no lo ofrece. Con una proporción no lee nada. Cambiar de módulo conserva lo
+  elegido: la selección de variables viaja oculta en el formulario del muestreo, y lo escrito en
+  él, con la procedencia de la desviación típica tomada, en la zona D de los demás módulos.
 
 Leer no crea ni renueva la sesión.
 """
@@ -33,19 +36,25 @@ from typing import Annotated, Any, Final
 from fastapi import APIRouter, Form, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pymongo.errors import ConnectionFailure
 
 from app.api.dependencies import database_of, now, request_id_of
 from app.logging_config import exception_summary, get_logger
-from app.pages.grid import existing_owner
+from app.pages.grid import CELL_MAX_LENGTH, existing_owner
 from app.pages.templating import t, templates
 from app.repositories.catalog import load_catalog
 from app.repositories.datasets import DatasetRepository
-from app.schemas.common import CORE_CHART, ChartKind, EstimationTarget
+from app.schemas.common import (
+    CORE_CHART,
+    CalculationOptions,
+    ChartKind,
+    EstimationTarget,
+    VarianceBase,
+)
 from app.schemas.sampling import SamplingCalculation
 from app.services.datasets import typed_from_stored
-from app.services.sampling_form import ConfidenceChoice, SamplingEntry
+from app.services.sampling_form import ConfidenceChoice, SamplingEntry, StdDevTake
 from app.services.selection import (
     Module,
     SelectionRequest,
@@ -102,6 +111,10 @@ class SelectionForm(BaseModel):
     margin_of_error: str | None = Field(default=None, alias="margenError", max_length=100)
     proportion: str | None = Field(default=None, alias="proporcion", max_length=100)
     std_dev: str | None = Field(default=None, alias="desviacionTipica", max_length=100)
+    # De dónde se tomó la desviación típica escrita (RF-MUE-10), en JSON, con el nombre de la variable.
+    std_dev_source: str | None = Field(
+        default=None, alias="desviacionTipicaOrigen", max_length=2 * CELL_MAX_LENGTH
+    )
     population_size: str | None = Field(default=None, alias="tamanoPoblacion", max_length=100)
     sample_size: str | None = Field(default=None, alias="tamanoMuestra", max_length=100)
 
@@ -122,10 +135,40 @@ class SelectionForm(BaseModel):
                 margin_of_error=self.margin_of_error,
                 proportion=self.proportion,
                 std_dev=self.std_dev,
+                std_dev_source=self.std_dev_source,
                 population_size=self.population_size,
                 sample_size=self.sample_size,
             ),
         )
+
+
+class VariablesForm(SelectionForm):
+    """Lo que envía la zona D al volver a pintarse. Si se ha pulsado «Tomar s de …» (RF-MUE-10), el
+    botón añade de qué variable, y la base y los decimales del convenio vigente de la zona E."""
+
+    take_std_dev: str | None = Field(
+        default=None, alias="tomarDesviacion", max_length=CELL_MAX_LENGTH
+    )
+    variance_base: VarianceBase | None = Field(default=None, alias="baseVarianza")
+    decimals: int | None = Field(default=None, alias="decimales")
+
+    def take(self) -> StdDevTake | None:
+        """La desviación típica que se pide tomar, con el convenio vigente.
+
+        Raises:
+            RequestValidationError: si falta el convenio o no es válido. Sin él no se calcula con
+                el de la Tabla 17: lo que la pantalla nunca envía se rechaza.
+        """
+        if self.take_std_dev is None:
+            return None
+        try:
+            options = CalculationOptions.model_validate(
+                {"baseVarianza": self.variance_base, "decimales": self.decimals}
+            )
+        except ValidationError:
+            problem = {"type": "convenio_no_valido", "loc": ("body", "baseVarianza")}
+            raise RequestValidationError([{**problem, "msg": "", "input": None}]) from None
+        return StdDevTake(self.take_std_dev, options.variance_base, options.decimals)
 
 
 class ReasonForm(SelectionForm):
@@ -181,16 +224,36 @@ def _needs_labels(query: SelectionForm) -> bool:
     return query.module == "descriptivos" and bool(query.variables)
 
 
+_NOT_READ: Final = SelectionData(available=False)
+"""Lo que sabe de la sesión el formulario del muestreo cuando no la lee: nada (RF-MUE-09)."""
+
+
+async def _sampling_data(request: Request, query: SelectionForm) -> SelectionData:
+    """Las variables de la sesión, solo si el formulario del muestreo las usa: con la media, para
+    ofrecer tomar la desviación típica de una métrica (RF-MUE-10). Leer no crea la sesión."""
+    if query.parameter is not EstimationTarget.MEAN:
+        return _NOT_READ
+    return await selection_data(request, labels=False)
+
+
 def selection_context(
-    module: Module, request: SelectionRequest, data: SelectionData
+    module: Module,
+    request: SelectionRequest,
+    data: SelectionData,
+    *,
+    take: StdDevTake | None = None,
 ) -> dict[str, Any]:
-    """Lo que pintan las plantillas de la zona D."""
+    """Lo que pintan las plantillas de la zona D.
+
+    Con el tamaño de muestra, ``take`` es la desviación típica que se pide tomar de una variable
+    (RF-MUE-10), y ``data``, las variables de las que se puede tomar, si se han podido leer.
+    """
     view: SelectionView | None = None
     empty = ""
     if module == "muestra":
-        # El formulario del muestreo: sin variables ni datos (RF-MUE-09).
+        # El formulario del muestreo, que no necesita datos (RF-MUE-09).
         empty = t("variables_muestra")
-        view = build_selection((), module, request, {})
+        view = build_selection(data.typed, module, request, {}, take=take, loaded=data.available)
     elif not data.available:
         empty = t("variables_sin_base_de_datos")
     elif not data.typed:
@@ -205,20 +268,23 @@ def selection_context(
         "leyendas": {scale: t(key) for scale, key in _LEGENDS.items()},
         "consulta": "grafico" if module == "graficos" else "medida",
         "retiradas": () if view is None else view.withdrawn,
+        "aviso_muestra": None if view is None or view.sampling is None else view.sampling.notice,
         "conservar": request.kept(module),
     }
 
 
 @router.post("", response_class=HTMLResponse)
 async def variables_fragment(
-    request: Request, query: Annotated[SelectionForm, Form()]
+    request: Request, query: Annotated[VariablesForm, Form()]
 ) -> HTMLResponse:
     """La zona D para el módulo y la selección. Los resultados del lienzo no se tocan (Tabla 13)."""
+    take = None
     if query.module == "muestra":
-        data = SelectionData()  # el muestreo no lee la sesión (RF-MUE-09)
+        take = query.take()
+        data = await _sampling_data(request, query)
     else:
         data = await selection_data(request, labels=_needs_labels(query))
-    context = selection_context(query.module, query.selection(), data)
+    context = selection_context(query.module, query.selection(), data, take=take)
     return templates.TemplateResponse(request, "fragmentos/variables_respuesta.html", context)
 
 

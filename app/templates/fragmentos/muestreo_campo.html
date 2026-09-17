@@ -1,9 +1,25 @@
-{# Un dato del formulario del tamaño de muestra: su etiqueta, lo escrito y, junto a él, por qué no vale, si no vale, y cómo escribirlo (RF-IUS-07, CU-07 E1). La descripción lee primero el error y después la ayuda. #}
+{# Un dato del formulario del tamaño de muestra: su etiqueta, lo escrito y, junto a él, por qué no vale, si no vale, y cómo escribirlo (RF-IUS-07, CU-07 E1). La descripción lee primero el error, después de dónde sale lo escrito, si se ha tomado de una variable (RF-MUE-10), y al final la ayuda. #}
 <div class="campo muestreo__campo">
   <label class="campo__etiqueta" for="muestra-{{ campo.name }}">{{ campo.label }}</label>
-  <input class="campo__control" id="muestra-{{ campo.name }}" name="{{ campo.name }}" value="{{ campo.value }}" inputmode="{{ 'numeric' if campo.integer else 'decimal' }}" autocomplete="off" aria-describedby="{% if campo.error %}muestra-{{ campo.name }}-error {% endif %}muestra-{{ campo.name }}-ayuda"{% if campo.error %} aria-invalid="true"{% endif %}>
+  <input class="campo__control" id="muestra-{{ campo.name }}" name="{{ campo.name }}" value="{{ campo.value }}" inputmode="{{ 'numeric' if campo.integer else 'decimal' }}" autocomplete="off" aria-describedby="{% if campo.error %}muestra-{{ campo.name }}-error {% endif %}{% if campo.source %}muestra-{{ campo.name }}-origen {% endif %}muestra-{{ campo.name }}-ayuda"{% if campo.error %} aria-invalid="true"{% endif %}>
   {% if campo.error %}
   <p class="campo__aviso" id="muestra-{{ campo.name }}-error">{{ campo.error }}</p>
   {% endif %}
+  {% if campo.source %}
+  {# Lo que hace citable la cifra, y la procedencia que viaja con ella mientras siga siendo cierta. #}
+  <p class="muestreo__origen" id="muestra-{{ campo.name }}-origen">{{ campo.source.text }}</p>
+  <input type="hidden" name="{{ campo.source.name }}" value="{{ campo.source.state }}">
+  {% endif %}
   <p class="campo__ayuda" id="muestra-{{ campo.name }}-ayuda">{{ campo.help }}</p>
 </div>
+{% if campo.offers %}
+{# RF-MUE-10 y CU-07 4b: con un clic, la desviación típica de una variable métrica cargada. La calcula el núcleo con la base y los decimales del convenio vigente, que el botón envía; la zona D vuelve con ella escrita y el foco en el mismo botón. #}
+<div class="muestreo__tomar" role="group" aria-labelledby="muestra-tomar-titulo">
+  <p class="muestreo__tomar-titulo" id="muestra-tomar-titulo">{{ t('muestra_tomar_titulo') }}</p>
+  <div class="muestreo__tomar-botones">
+    {% for oferta in campo.offers %}
+    <button class="boton" type="button" id="muestra-tomar-{{ oferta.position }}" name="tomarDesviacion" value="{{ oferta.name }}" hx-post="/fragmentos/variables" hx-include="#seleccion, #zona-modulos input[name='modulo']:checked, #convenio-vigente" hx-target="#variables-contenido" hx-sync="#variables-contenido:replace"><svg class="icono" aria-hidden="true" focusable="false"><use href="/static/img/iconos.svg#tabla"></use></svg>{{ oferta.label }}</button>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}

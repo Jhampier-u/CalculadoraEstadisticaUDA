@@ -776,6 +776,20 @@ paso_variables = "{n} variables"
 paso_una_tarjeta = "1 resultado"
 paso_tarjetas = "{n} resultados"
 paso_datos_opcional = "No hacen falta"
+# WP-C · Tomar con un clic la desviación típica de una variable métrica cargada (RF-MUE-10, CU-07 4b).
+# La calcula el núcleo con la base y los decimales del convenio vigente, y bajo el campo queda de dónde
+# sale, para poder citarla. «{variable}» es el nombre de la columna; «{validos}», una cifra; «{base}»,
+# una de las dos bases que siguen; «{valor}», la desviación típica escrita; «{motivo}», el del núcleo.
+muestra_tomar_titulo = "O tómela de una variable métrica cargada, con el convenio vigente:"
+muestra_tomar = "Tomar s de «{variable}»"
+muestra_origen = "s de «{variable}», {base}, {validos} válidos"
+muestra_base_muestral = "muestral (n − 1)"
+muestra_base_poblacional = "poblacional (n)"
+muestra_tomada = "Se ha escrito la desviación típica estimada {valor}: {origen}."
+muestra_origen_retirado = "La desviación típica escrita ya no es la de «{variable}», porque sus datos han cambiado. Vuelva a tomarla si quiere la de ahora."
+muestra_tomar_no_disponible = "No se puede tomar la desviación típica de «{variable}»: no es una variable métrica cargada con al menos dos valores distintos. Revise los datos y vuelva a intentarlo."
+muestra_tomar_no_calculable = "No se puede tomar la desviación típica de «{variable}». {motivo}"
+muestra_tomar_sin_datos = "No se ha podido tomar la desviación típica porque la base de datos no responde. Vuelva a intentarlo en unos segundos."
 
 [graficos]
 titulo_histograma = "Histograma de {variable}"
