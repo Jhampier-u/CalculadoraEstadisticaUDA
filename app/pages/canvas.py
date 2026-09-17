@@ -19,6 +19,9 @@
   gráfico (RF-GRA-07) y el «Otros» de un pastel de muchos sectores (CU-06 3b) se guardan en la
   receta, y la tarjeta vuelve con la figura que da el servicio de gráficos para ellos, con el foco
   en ella.
+- **Tamaño de muestra** (CU-07). Su tarjeta no necesita datos ni sesión (RF-MUE-09): la receta
+  guarda la petición de ``POST /api/v1/sample-size`` y la tarjeta presenta lo que da su servicio,
+  sin registrar nada. Se recalcula, se cierra y se exporta como las demás.
 
 El servidor no guarda el lienzo: las tarjetas llevan su receta en la pantalla. Lo que no se
 puede hacer se dice en la región de estado del lienzo, sin tocar las tarjetas que hay.
@@ -66,16 +69,24 @@ from app.services.canvas import (
     Recipe,
     build_card,
     build_chart_card,
-    card_title,
+    build_sampling_card,
     explanation_view,
     next_card_number,
     parse_recipe,
     recalculation_summary,
+    recipe_title,
 )
 from app.services.catalog import stored_editorial
 from app.services.conventions import ConventionError, Conventions
 from app.services.datasets import typed_columns, typed_from_stored
-from app.services.exports import CardExport, ExportDocument, source_view
+from app.services.exports import (
+    CardExport,
+    ExportDocument,
+    SamplingView,
+    sampling_export,
+    source_view,
+)
+from app.services.sampling_form import SamplingFormError, sampling_request
 from app.services.selection import Module, SelectionView, build_selection, parse_percentiles
 
 __all__ = ["cards_response", "router"]
@@ -137,9 +148,14 @@ class ExplanationQuery(BaseModel):
 # ─────────────────────────────── piezas comunes ───────────────────────────────
 
 
-def _invalid(field: str, error: Exception) -> RequestValidationError:
+def _invalid(field: str, kind: str) -> RequestValidationError:
+    """422 de lo que la pantalla nunca envía: una receta, una figura o un convenio que no se leen.
+
+    Llega de una página de una versión anterior de la aplicación, o manipulada. El tipo lleva su
+    mensaje, que pide recargarla (RF-IUS-07); el motivo interno no se enseña.
+    """
     return RequestValidationError(
-        [{"type": "value_error", "loc": ("body", field), "msg": str(error), "input": None}]
+        [{"type": kind, "loc": ("body", field), "msg": "", "input": None}]
     )
 
 
@@ -147,15 +163,15 @@ def _conventions(form: ConventionForm) -> Conventions:
     """El convenio vigente que envía la pantalla, que siempre es válido si no se ha manipulado."""
     try:
         return conventions_in_force(form, location="body")
-    except ConventionError as error:
-        raise _invalid("reglaIntervalos", error) from None
+    except ConventionError:
+        raise _invalid("reglaIntervalos", "convenio_no_valido") from None
 
 
 def _recipes(written: Sequence[str]) -> list[Recipe]:
     try:
         return [parse_recipe(recipe) for recipe in written]
-    except CanvasError as error:
-        raise _invalid("receta", error) from None
+    except CanvasError:
+        raise _invalid("receta", "receta_no_valida") from None
 
 
 async def _editorial(database: Database) -> dict[str, Editorial]:
@@ -244,8 +260,13 @@ async def _card(
     """La tarjeta de una receta con los datos y el convenio de ahora, y el análisis que presenta.
 
     El análisis lo necesita la exportación para incluir las explicaciones (RF-EXP-07); una
-    tarjeta de gráficos no registra ninguno.
+    tarjeta de gráficos no registra ninguno, ni una de muestreo, que tampoco necesita datos.
     """
+    if recipe.module == "muestra":
+        card = build_sampling_card(
+            recipe, conventions=conventions, editorial=editorial, reason=reason
+        )
+        return card, None
     convention = conventions.describe()
     if stored is None or owner is None:
         return build_card(
@@ -321,11 +342,47 @@ def _figure_settings(form: FigureForm) -> FigureSettings:
 # ─────────────────────────────── rutas ───────────────────────────────
 
 
+async def _add_sampling_card(
+    request: Request, form: CardForm, conventions: Conventions, recipes: Sequence[Recipe]
+) -> HTMLResponse:
+    """Añade la tarjeta del formulario del tamaño de muestra (CU-07 pasos 6 y 7), sin datos ni
+    sesión (RF-MUE-09). Lo que no se puede calcular se dice en el lienzo y no añade tarjeta."""
+    try:
+        sampling = sampling_request(form.selection().sampling)
+    except SamplingFormError as error:
+        return cards_response(request, str(error), error=True)
+    recipe = Recipe(
+        number=next_card_number(recipes),
+        module="muestra",
+        variables=(),
+        measures=(),
+        sampling=sampling,
+    )
+    try:
+        editorial = await _editorial(await database_of(request))
+    except ConnectionFailure as error:
+        return _unavailable(request, error)
+    try:
+        card = build_sampling_card(recipe, conventions=conventions, editorial=editorial)
+    except ApiError as error:
+        # Un resultado que no cabe en doble precisión (Tabla 31), con el motivo del servicio.
+        message = error.details[0].message if error.details else error.message
+        return cards_response(request, message, error=True)
+    except Exception as error:
+        identifier = _failed(request, error)
+        return cards_response(
+            request, t("lienzo_tarjeta_fallida", identificador=identifier), error=True
+        )
+    return cards_response(request, t("lienzo_tarjeta_anadida", titulo=card.title), cards=(card,))
+
+
 @router.post("", response_class=HTMLResponse)
 async def add_card(request: Request, form: Annotated[CardForm, Form()]) -> HTMLResponse:
-    """Añade al lienzo la tarjeta de lo elegido en la zona D (CU-04 pasos 5 a 7)."""
+    """Añade al lienzo la tarjeta de lo elegido en la zona D (CU-04 pasos 5 a 7, CU-07)."""
     conventions = _conventions(form)
     recipes = _recipes(form.recipes)
+    if form.module == "muestra":
+        return await _add_sampling_card(request, form, conventions, recipes)
     owner = existing_owner(request)
     if owner is None:
         return cards_response(request, t("lienzo_sin_datos"), error=True)
@@ -424,7 +481,7 @@ async def close_card(request: Request, form: Annotated[CloseForm, Form()]) -> HT
     return templates.TemplateResponse(
         request,
         "fragmentos/tarjeta_cerrada.html",
-        {"estado": t("lienzo_tarjeta_cerrada", titulo=card_title(recipe.module, recipe.variables))},
+        {"estado": t("lienzo_tarjeta_cerrada", titulo=recipe_title(recipe))},
     )
 
 
@@ -435,7 +492,7 @@ async def adjust_figure(request: Request, form: Annotated[FigureForm, Form()]) -
     (recipe,) = _recipes([form.recipe])
     key = (form.variable, form.chart.value)
     if recipe.module != "graficos" or key[0] not in recipe.variables or key[1] not in recipe.charts:
-        raise _invalid("variable", CanvasError("la figura no es de la tarjeta"))
+        raise _invalid("variable", "figura_no_valida")
     # Sin huella: ajustar una figura no es recalcular, y la tarjeta no se señala como recalculada.
     adjusted = dataclasses.replace(recipe.with_settings(_figure_settings(form)), fingerprint="")
     owner = existing_owner(request)
@@ -536,8 +593,8 @@ class _FigureChoice(BaseModel):
 def _chosen_figure(written: str) -> _FigureChoice:
     try:
         return _FigureChoice.model_validate_json(written)
-    except ValidationError as error:
-        raise _invalid("figura", CanvasError(str(error))) from None
+    except ValidationError:
+        raise _invalid("figura", "figura_no_valida") from None
 
 
 def _export_failure(request: Request, message: str, status: int = 409) -> HTMLResponse:
@@ -573,16 +630,22 @@ async def export_canvas(
     if not recipes:
         return _export_failure(request, t("exportacion_sin_tarjetas"))
     owner = existing_owner(request)
+    # Las tarjetas de muestreo no necesitan datos (RF-MUE-09): un lienzo solo con ellas se exporta
+    # sin conjunto de origen.
+    with_data = any(recipe.module != "muestra" for recipe in recipes)
     try:
         database = await database_of(request)
         stored = (
-            None if owner is None else await DatasetRepository(database).latest(owner, now=now())
+            None
+            if owner is None or not with_data
+            else await DatasetRepository(database).latest(owner, now=now())
         )
-        if stored is None or owner is None:
+        if with_data and (stored is None or owner is None):
             return _export_failure(request, t("exportacion_sin_datos"))
         editorial = await _editorial(database)
         labels = _names(editorial)
         cards: list[CardExport] = []
+        samplings: list[SamplingView] = []
         for recipe in recipes:
             view, analysis = await _card(
                 request,
@@ -594,6 +657,10 @@ async def export_canvas(
                 labels=labels,
                 editorial=editorial,
             )
+            if view.sampling is not None and chosen is None:
+                # Con las mismas filas que muestra la tarjeta (RF-OUT-05).
+                samplings.append(sampling_export(view.sampling))
+                continue
             if chosen is not None:
                 figures = tuple(
                     figure
@@ -618,7 +685,8 @@ async def export_canvas(
     document = ExportDocument(
         generated_at=now(),
         cards=tuple(cards),
-        sources=(source_view(stored),),
+        sources=() if stored is None else (source_view(stored),),
+        samplings=tuple(samplings),
         convention=conventions.describe(),
         decimals=conventions.options.decimals,
         explanations=form.explanations and formato is ExportFormat.PDF,

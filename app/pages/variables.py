@@ -14,6 +14,10 @@ da el motivo que escribe la matriz de compatibilidad del núcleo.
   administrador puede editar (RF-EXP-06).
 - **Calcular** (E-20). Con algo que calcular, la zona D ofrece el botón que añade su tarjeta al
   lienzo: ver :mod:`app.pages.canvas`.
+- **Tamaño de muestra** (CU-07). En ese módulo la zona D es el formulario del muestreo
+  (:mod:`app.services.sampling_form`), que no lee nada de la sesión ni de la base de datos
+  (RF-MUE-09). Cambiar de módulo conserva lo elegido: la selección de variables viaja oculta en el
+  formulario del muestreo, y lo escrito en él, en la zona D de los demás módulos.
 
 Leer no crea ni renueva la sesión.
 """
@@ -36,8 +40,10 @@ from app.pages.grid import existing_owner
 from app.pages.templating import t, templates
 from app.repositories.catalog import load_catalog
 from app.repositories.datasets import DatasetRepository
-from app.schemas.common import CORE_CHART, ChartKind
+from app.schemas.common import CORE_CHART, ChartKind, EstimationTarget
+from app.schemas.sampling import SamplingCalculation
 from app.services.datasets import typed_from_stored
+from app.services.sampling_form import ConfidenceChoice, SamplingEntry
 from app.services.selection import (
     MEASURE_GROUPS,
     Module,
@@ -85,6 +91,18 @@ class SelectionQuery(BaseModel):
     line_order: str = Field(default="", alias="criterioOrden", max_length=40)
     order_variable: str = Field(default="", alias="variableOrden")
 
+    # El formulario del tamaño de muestra (CU-07), con los nombres del contrato de la interfaz. Los
+    # números llegan como texto: los lee y los valida app.services.sampling_form.
+    calculation: SamplingCalculation | None = Field(default=None, alias="calculo")
+    parameter: EstimationTarget | None = Field(default=None, alias="parametro")
+    confidence: ConfidenceChoice | None = Field(default=None, alias="nivelConfianza")
+    other_confidence: str | None = Field(default=None, alias="nivelConfianzaOtro", max_length=100)
+    margin_of_error: str | None = Field(default=None, alias="margenError", max_length=100)
+    proportion: str | None = Field(default=None, alias="proporcion", max_length=100)
+    std_dev: str | None = Field(default=None, alias="desviacionTipica", max_length=100)
+    population_size: str | None = Field(default=None, alias="tamanoPoblacion", max_length=100)
+    sample_size: str | None = Field(default=None, alias="tamanoMuestra", max_length=100)
+
     def selection(self) -> SelectionRequest:
         return SelectionRequest(
             variables=tuple(self.variables),
@@ -94,6 +112,17 @@ class SelectionQuery(BaseModel):
             grouped=self.grouped,
             line_order=self.line_order or None,
             order_variable=self.order_variable or None,
+            sampling=SamplingEntry(
+                calculation=self.calculation,
+                parameter=self.parameter,
+                confidence=self.confidence,
+                other_confidence=self.other_confidence,
+                margin_of_error=self.margin_of_error,
+                proportion=self.proportion,
+                std_dev=self.std_dev,
+                population_size=self.population_size,
+                sample_size=self.sample_size,
+            ),
         )
 
 
@@ -157,7 +186,9 @@ def selection_context(
     view: SelectionView | None = None
     empty = ""
     if module == "muestra":
+        # El formulario del muestreo: sin variables ni datos (RF-MUE-09).
         empty = t("variables_muestra")
+        view = build_selection((), module, request, {})
     elif not data.available:
         empty = t("variables_sin_base_de_datos")
     elif not data.typed:
@@ -172,6 +203,7 @@ def selection_context(
         "leyendas": {scale: t(key) for scale, key in _LEGENDS.items()},
         "consulta": "grafico" if module == "graficos" else "medida",
         "retiradas": () if view is None else view.withdrawn,
+        "conservar": request.kept(module),
     }
 
 
@@ -180,7 +212,10 @@ async def variables_fragment(
     request: Request, query: Annotated[SelectionQuery, Query()]
 ) -> HTMLResponse:
     """La zona D para el módulo y la selección. Los resultados del lienzo no se tocan (Tabla 13)."""
-    data = await selection_data(request, labels=_needs_labels(query))
+    if query.module == "muestra":
+        data = SelectionData()  # el muestreo no lee la sesión (RF-MUE-09)
+    else:
+        data = await selection_data(request, labels=_needs_labels(query))
     context = selection_context(query.module, query.selection(), data)
     return templates.TemplateResponse(request, "fragmentos/variables_respuesta.html", context)
 

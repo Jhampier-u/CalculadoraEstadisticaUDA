@@ -13,10 +13,14 @@ from app.api.examples import error_examples, validation_examples
 from app.schemas.errors import ErrorBody
 
 __all__ = [
+    "ANALYSIS_NOT_FOUND",
+    "BODY_DATASET_NOT_FOUND",
     "CHART_SERVICES_UNAVAILABLE",
     "COMMON_RESPONSES",
     "DATABASE_UNAVAILABLE",
-    "NOT_FOUND",
+    "DATASET_NOT_FOUND",
+    "EXPORT_ITEM_NOT_FOUND",
+    "VARIABLE_NOT_FOUND",
     "error_doc",
     "success_doc",
     "validation_doc",
@@ -82,7 +86,21 @@ COMMON_RESPONSES: Responses = {
     **error_doc(429, error_examples(429, "limite")),
     **error_doc(500, error_examples(500, "interno")),
 }
-NOT_FOUND: Responses = error_doc(404, error_examples(404, "no_encontrado"))
+# El 404 de cada ruta, con lo que no existe localizado donde lo cita esa ruta (RF-API-03).
+DATASET_NOT_FOUND: Responses = error_doc(404, error_examples(404, "conjunto_en_la_ruta"))
+VARIABLE_NOT_FOUND: Responses = error_doc(
+    404,
+    {**error_examples(404, "conjunto_en_la_ruta"), **error_examples(404, "variable_en_la_ruta")},
+)
+BODY_DATASET_NOT_FOUND: Responses = error_doc(404, error_examples(404, "conjunto_en_el_cuerpo"))
+ANALYSIS_NOT_FOUND: Responses = error_doc(404, error_examples(404, "analisis_en_la_ruta"))
+EXPORT_ITEM_NOT_FOUND: Responses = error_doc(
+    404,
+    {
+        **error_examples(404, "analisis_de_un_elemento"),
+        **error_examples(404, "conjunto_de_un_elemento"),
+    },
+)
 DATABASE_UNAVAILABLE: Responses = error_doc(503, error_examples(503, "base_de_datos"))
 CHART_SERVICES_UNAVAILABLE: Responses = error_doc(
     503,

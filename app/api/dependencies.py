@@ -11,13 +11,13 @@ from fastapi.security import APIKeyCookie
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.config import Settings
-from app.errors import ApiError
+from app.errors import not_found
 from app.repositories.database import Database
 from app.repositories.documents import to_mongo_precision
-from app.resources import text
 from app.sessions import (
     ACCOUNT_COOKIE,
     SESSION_COOKIE,
+    UNVERIFIED_SESSIONS,
     account_of,
     cookie_options,
     is_valid_token,
@@ -34,6 +34,7 @@ __all__ = [
     "now",
     "request_id_of",
     "session_owner",
+    "session_unverified",
     "settings_of",
 ]
 
@@ -71,8 +72,9 @@ async def session_owner(
     llegar a usarse en ninguna consulta.
 
     Con la sesión de una cuenta iniciada (E-25), el propietario es el usuario: lo que guarde
-    es suyo y no caduca. La sesión anónima se renueva igualmente, así que al salir de la
-    cuenta el trabajo que tuviera sin guardar sigue donde estaba.
+    con un nombre es suyo y no caduca, y lo demás caduca como sin cuenta (decisión 16 del
+    E-28). La sesión anónima se renueva igualmente, así que al salir de la cuenta el trabajo
+    que tuviera sin guardar sigue donde estaba.
     """
     settings = settings_of(request)
     account = account_owner(request)
@@ -93,6 +95,17 @@ def account_owner(request: Request) -> str | None:
     return None if user is None else f"usuario:{user}"
 
 
+def session_unverified(request: Request, cookie: str) -> bool:
+    """Si la petición trajo esa sesión firmada y no se pudo comprobar, porque la base de datos no
+    respondía (E-28, ASVS 4.0.3 V3.3.1).
+
+    Las rutas la ven como si no estuviera, que es lo seguro para usarla; pero salir no puede dar
+    por cerrada una sesión que sigue abierta en el servidor.
+    """
+    state = request.scope.get("state") or {}
+    return cookie in state.get(UNVERIFIED_SESSIONS, frozenset())
+
+
 Owner = Annotated[str, Depends(session_owner)]
 """El propietario de la petición, para las rutas que trabajan con datos del usuario."""
 
@@ -100,11 +113,6 @@ Owner = Annotated[str, Depends(session_owner)]
 def now() -> datetime:
     """El instante actual, en UTC y al milisegundo, como lo guarda MongoDB."""
     return to_mongo_precision(datetime.now(UTC))
-
-
-def not_found() -> ApiError:
-    """404: el recurso no existe o no es de la sesión, que para ella es lo mismo (RF-SES-10)."""
-    return ApiError(404, "no_encontrado", text("errores", "no_encontrado"))
 
 
 def request_id_of(request: Request) -> str:

@@ -1,7 +1,18 @@
-{# La zona D: variables por escala y, según el módulo, las medidas o los gráficos que admiten todas las elegidas. Lo demás se consulta aparte (PR-3). #}
+{# La zona D: variables por escala y, según el módulo, las medidas o los gráficos que admiten todas las elegidas. Lo demás se consulta aparte (PR-3). Con el tamaño de muestra, su formulario (CU-07). #}
+{% macro recuentos(variable) %}{{ t('variable_recuentos', validos=variable.valid_n, omitidos=variable.missing_n) }}{% if variable.categories_n is not none %} · {{ t('variable_categorias', categorias=variable.categories_n) }}{% endif %}{% if variable.uninterpretable_n %} · {{ t('variable_no_interpretables', n=variable.uninterpretable_n) }}{% endif %}{% endmacro %}
 <p class="variables__ayuda">{{ ayuda }}</p>
-{% if seleccion is none %}
+{% if seleccion is not none and seleccion.sampling is not none %}
+{% include "fragmentos/muestreo.html" %}
+{% elif seleccion is none %}
 <p class="variables__vacio">{{ vacio }}</p>
+{% if conservar %}
+{# Sin datos no hay selección que pintar, pero lo escrito en el tamaño de muestra no se pierde al cambiar de módulo. #}
+<form id="seleccion" hidden>
+  {% for nombre, valor in conservar %}
+  <input type="hidden" name="{{ nombre }}" value="{{ valor }}">
+  {% endfor %}
+</form>
+{% endif %}
 {% else %}
 <form class="seleccion" id="seleccion" hx-get="/fragmentos/variables" hx-trigger="change" hx-target="#variables-contenido" hx-sync="#variables-contenido:replace" hx-include="#zona-modulos input[name='modulo']:checked">
   {% for grupo in seleccion.groups %}
@@ -13,11 +24,13 @@
       <div class="opcion opcion--casilla">
         <input class="opcion__control" type="checkbox" id="variable-{{ variable.position }}" name="variables" value="{{ variable.name }}"{% if variable.checked %} checked{% endif %} aria-describedby="variable-{{ variable.position }}-recuentos">
         <label class="opcion__etiqueta" for="variable-{{ variable.position }}">{{ variable.name }}</label>
-        <span class="opcion__detalle" id="variable-{{ variable.position }}-recuentos">{{ t('variable_recuentos', validos=variable.valid_n, omitidos=variable.missing_n) }}{% if variable.categories_n is not none %} · {{ t('variable_categorias', categorias=variable.categories_n) }}{% endif %}{% if variable.uninterpretable_n %} · {{ t('variable_no_interpretables', n=variable.uninterpretable_n) }}{% endif %}</span>
+        <span class="opcion__detalle" id="variable-{{ variable.position }}-recuentos">{{ recuentos(variable) }}</span>
       </div>
       {% else %}
+      {# Un identificador no se elige, pero dice sus recuentos como las demás (RF-TIP-07). #}
       <div class="opcion opcion--atenuada">
         <p class="opcion__nombre">{{ variable.name }}</p>
+        <p class="opcion__detalle" id="variable-{{ variable.position }}-recuentos">{{ recuentos(variable) }}</p>
         <p class="opcion__motivo">{{ variable.excluded }}</p>
         <button class="boton boton--discreto" type="button" hx-post="/fragmentos/rejilla/identificador" hx-vals='{"columna": {{ variable.position }}}' hx-include="#rejilla-estado" hx-swap="none" hx-sync="#zona-datos:queue all">{{ t('variable_incluir', variable=variable.name) }}</button>
       </div>
@@ -61,6 +74,10 @@
   {% elif seleccion.percentiles %}
   <input type="hidden" name="percentiles" value="{{ seleccion.percentiles }}">
   {% endif %}
+  {# Lo escrito en el tamaño de muestra, para no perderlo al volver a ese módulo. #}
+  {% for nombre, valor in conservar %}
+  <input type="hidden" name="{{ nombre }}" value="{{ valor }}">
+  {% endfor %}
 
   {% if seleccion.charts %}
   <fieldset class="grupo seleccion__grupo">
@@ -120,7 +137,7 @@
   {% if seleccion.calculable %}
   {# E-20: la selección añade su tarjeta al lienzo, con el convenio vigente, sin tocar las demás. #}
   <div class="seleccion__acciones">
-    <button class="boton boton--principal" type="button" hx-post="/fragmentos/tarjetas" hx-include="#seleccion, #zona-modulos input[name='modulo']:checked, #convenio-vigente, #tarjetas input[name='receta']" hx-target="#tarjetas" hx-swap="afterbegin show:#zona-resultados:top" hx-sync="#zona-resultados:queue all" hx-indicator="#seleccion-progreso, #lienzo-progreso">{{ t('calcular') }}</button>
+    <button class="boton boton--principal" id="seleccion-calcular" type="button" hx-post="/fragmentos/tarjetas" hx-include="#seleccion, #zona-modulos input[name='modulo']:checked, #convenio-vigente, #tarjetas input[name='receta']" hx-target="#tarjetas" hx-swap="afterbegin show:#zona-resultados:top" hx-sync="#zona-resultados:queue all" hx-indicator="#seleccion-progreso, #lienzo-progreso">{{ t('calcular') }}</button>
     <p class="progreso" id="seleccion-progreso"><span class="progreso__barra"></span>{{ t('calculando') }}</p>
   </div>
   {% endif %}

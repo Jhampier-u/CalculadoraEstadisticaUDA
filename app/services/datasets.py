@@ -10,9 +10,11 @@ responde:
 - **Se responden las filas interpretadas** (RF-DAT-05): números con punto decimal, ``null`` en
   las celdas vacías y, en las incompatibles, lo que se escribió, señalado en «incidencias»
   (RF-DAT-07) para que la rejilla lo muestre.
-- **Caducidad** (RF-SES-02): 24 horas, o las de ``CE_HORAS_CADUCIDAD_SESION``, desde la última
-  modificación de un conjunto de una sesión anónima. Los de usuarios registrados, que llegan
-  con el E-25, no caducan.
+- **Caducidad** (RF-SES-02, decisión 16 del E-28): 24 horas, o las de
+  ``CE_HORAS_CADUCIDAD_SESION``, desde la última modificación de un conjunto, sea de una sesión
+  anónima o de una cuenta. Una cuenta conserva lo que guarda: el conjunto que respalda un
+  análisis guardado no caduca, y eso lo decide el repositorio al escribir
+  (:class:`app.repositories.datasets.DatasetRepository`).
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ from typing import Protocol
 from bson import ObjectId
 
 from app.config import Settings
-from app.errors import ApiError
+from app.errors import ApiError, not_found
 from app.repositories.datasets import StoredDataset
 from app.repositories.documents import ColumnDocument, DatasetDocument
 from app.resources import text
@@ -123,9 +125,12 @@ def check_limits(row_count: int, column_count: int, settings: Limits) -> None:
         raise ApiError(422, "validacion", text("errores", "validacion"), details)
 
 
-def expiry(owner: str, now: datetime, settings: Settings) -> datetime | None:
-    """Caducidad de un conjunto modificado ahora (RF-SES-02)."""
-    return now + timedelta(hours=settings.session_hours) if owner.startswith("sesion:") else None
+def expiry(now: datetime, settings: Settings) -> datetime:
+    """Caducidad de lo que se modifica ahora, con cuenta o sin ella (RF-SES-02, decisión 16).
+
+    Lo único que no caduca es lo que una cuenta guarda: un análisis con nombre y su conjunto.
+    """
+    return now + timedelta(hours=settings.session_hours)
 
 
 def _column_cells(rows: Sequence[Sequence[CellValue]], width: int) -> list[tuple[CellValue, ...]]:
@@ -257,7 +262,7 @@ def new_dataset_document(
             "nBloques": 0,
             "creadoEn": now,
             "modificadoEn": now,
-            "expiraEn": expiry(owner, now, settings),
+            "expiraEn": expiry(now, settings),
         }
     )
 
@@ -337,7 +342,7 @@ def change_variable(
     typed = typed_from_columns(columns, rows)
     index = next((i for i, column in enumerate(typed) if column.variable.name == name), None)
     if index is None:
-        raise ApiError(404, "no_encontrado", text("errores", "no_encontrado"))
+        raise not_found("variable_inexistente", ["path", "nombre"], column=name)
     before = typed[index]
 
     new_name = before.variable.name if update.name is None else update.name

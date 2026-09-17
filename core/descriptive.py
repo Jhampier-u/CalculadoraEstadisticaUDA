@@ -292,7 +292,10 @@ def _basis_label(basis: VarianceBasis) -> str:
 
 
 def count(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
-    """Número de observaciones válidas. Admite cualquier escala."""
+    """Número de observaciones válidas. Admite cualquier escala.
+
+    Referencia: Lind, Marchal y Wathen, cap. 3.
+    """
     del options
     return build_result(
         "n",
@@ -308,7 +311,10 @@ def count(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
 
 
 def missing_count(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
-    """Número de celdas vacías. Admite cualquier escala."""
+    """Número de celdas vacías. Admite cualquier escala.
+
+    Referencia: Lind, Marchal y Wathen, cap. 3.
+    """
     del options
     return build_result(
         "n_omitido",
@@ -328,7 +334,10 @@ def missing_count(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) ->
 
 
 def total(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
-    """Suma de los valores válidos. Anexo A.1."""
+    """Suma de los valores válidos. Anexo A.1.
+
+    Referencia: Lind, Marchal y Wathen, cap. 3.
+    """
     del options
     values = _metric_values("suma", variable)
     formula = r"\sum_{i=1}^{n} x_i"
@@ -369,7 +378,10 @@ def total(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
 
 
 def mean(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
-    """Media aritmética. Anexo A.1."""
+    """Media aritmética. Anexo A.1.
+
+    Referencia: Lind, Marchal y Wathen, cap. 3.
+    """
     del options
     values = _metric_values("media", variable)
     formula = r"\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i"
@@ -417,6 +429,8 @@ def median(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result
     Equivale al cuantil de orden 0.50, idéntico en los tipos 6 y 7, de modo que
     no depende del convenio de cuantil. En escala ordinal no se promedia: es el
     cuantil tipo 1 de orden 1/2, que calcula :mod:`core.position` (Anexo A.3).
+
+    Referencia: Lind, Marchal y Wathen, cap. 3; en escala ordinal, Hyndman y Fan (1996), tipo 1.
     """
     del options
     if variable.scale is Scale.ORDINAL:
@@ -495,6 +509,8 @@ def mode(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
     consuma no tenga que distinguir casos. Si ningún valor se repite, la tupla
     va vacía y el resultado lleva la advertencia correspondiente: devolver el
     primer valor sería inventarse una moda que no existe (RF-CAL-07).
+
+    Referencia: Lind, Marchal y Wathen, cap. 3.
     """
     del options
     values = variable.valid_values()
@@ -561,7 +577,13 @@ def mode(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
 
 
 def variance(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
-    """Varianza, en la base indicada por las opciones. Anexo A.2."""
+    """Varianza, en la base indicada por las opciones. Anexo A.2.
+
+    La fórmula es la de la obra de referencia; la doble pasada corregida con sumas exactas es
+    cómo se evalúa en coma flotante (RF-CAL-06), y la cabecera del módulo explica por qué.
+
+    Referencia: Lind, Marchal y Wathen, cap. 3.
+    """
     values = _metric_values("varianza", variable)
     sample_active = options.variance_basis is VarianceBasis.SAMPLE
     formula = (
@@ -634,7 +656,10 @@ def variance(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resu
 
 
 def std_dev(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
-    """Desviación típica: raíz de la varianza, en la misma base. Anexo A.2."""
+    """Desviación típica: raíz de la varianza, en la misma base. Anexo A.2.
+
+    Referencia: Lind, Marchal y Wathen, cap. 3.
+    """
     values = _metric_values("desv_tipica", variable)
     sample_active = options.variance_basis is VarianceBasis.SAMPLE
     formula = r"s = \sqrt{s^2}" if sample_active else r"\sigma = \sqrt{\sigma^2}"
@@ -713,6 +738,8 @@ def value_range(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> R
 
     El mínimo y el máximo por separado son medidas de posición y se exponen en
     :mod:`core.position`; aquí solo se usan para componer el rango.
+
+    Referencia: Lind, Marchal y Wathen, cap. 3.
     """
     del options
     values = _metric_values("rango", variable)
@@ -759,6 +786,8 @@ def cv(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
     Se calcula sobre la desviación típica de la base activa. No es calculable
     con media cero, y se advierte cuando supera el 100 %, porque en ese régimen
     la media deja de ser una referencia útil para relativizar la dispersión.
+
+    Referencia: Lind, Marchal y Wathen, cap. 3.
     """
     values = _metric_values("cv", variable)
     formula = r"CV = \frac{s}{\bar{x}} \times 100"
@@ -862,6 +891,8 @@ def standard_error(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -
     activa, tal y como fija el Anexo A.2. Es coherente con su naturaleza: el
     error típico describe la variabilidad de la media entre muestras, de modo
     que la base poblacional no le corresponde.
+
+    Referencia: Lind, Marchal y Wathen, cap. 8.
     """
     del options
     values = _metric_values("error_tipico", variable)

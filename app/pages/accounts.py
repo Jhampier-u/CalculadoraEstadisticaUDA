@@ -7,7 +7,8 @@ siquiera (SUP-2): la aplicación sigue funcionando en modo anónimo.
 - **Entrar es pedir un enlace.** Sin contraseña que robar y sin más datos personales que el
   correo institucional y la fecha de alta (RF-SES-04, RF-SES-09).
 - **Entrar no pierde lo que se estaba haciendo**: el trabajo de la sesión anónima pasa a la
-  cuenta. Guardarlo con un nombre es lo que le quita la caducidad (RF-SES-05).
+  cuenta, con su caducidad. Guardarlo con un nombre es lo que se la quita, a él y a su conjunto
+  (RF-SES-05); lo demás de la cuenta caduca como sin ella (decisión 16 del E-28).
 - **Recuperar no recalcula** (RF-SES-06): se presenta la instantánea guardada, con los convenios
   de entonces. Si la versión del motor ha cambiado, se advierte y se ofrece recalcular; si las
   dos difieren, se enseñan las dos (RF-SES-07, CU-11 5b). Si el conjunto ya no está, se dice y
@@ -21,6 +22,7 @@ from __future__ import annotations
 import time
 from datetime import timedelta
 from typing import Annotated, Any
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Form, Query, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -30,7 +32,7 @@ from pymongo.errors import ConnectionFailure
 from starlette.concurrency import run_in_threadpool
 
 from app.api.analyses import register_analysis
-from app.api.dependencies import account_owner, database_of, now, settings_of
+from app.api.dependencies import account_owner, database_of, now, session_unverified, settings_of
 from app.logging_config import exception_summary, get_logger
 from app.pages.canvas import cards_response
 from app.pages.identity import account_context, current_account
@@ -39,7 +41,10 @@ from app.repositories.analyses import AnalysisRepository
 from app.repositories.catalog import load_catalog
 from app.repositories.datasets import DatasetRepository
 from app.repositories.users import (
+    ADMINISTRATOR,
     Account,
+    Role,
+    assign_role,
     claim,
     delete_account,
     pending_verification,
@@ -63,14 +68,18 @@ from app.services.accounts import (
 from app.services.analyses import stored_analysis
 from app.services.canvas import CanvasError, Recipe, card_from_analysis, parse_recipe
 from app.services.catalog import stored_editorial
+from app.services.datasets import expiry
 from app.services.mail import MailError, registration_enabled
 from app.sessions import (
     ACCOUNT_COOKIE,
+    ADMIN_COOKIE,
     LINK_COOKIE,
     SESSION_COOKIE,
     account_cookie,
     account_options,
+    admin_options,
     cookie_options,
+    deletion_options,
     is_valid_token,
     link_mark,
     link_matches,
@@ -106,6 +115,18 @@ class AnalysisForm(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     analysis: str = Field(alias="analisis", max_length=24)
+
+
+class RemoveForm(AnalysisForm):
+    """Eliminar un análisis guardado: sin la confirmación explícita no se borra (RNF-USA-03)."""
+
+    confirmed: bool = Field(default=False, alias="confirmado")
+
+
+class OpenForm(AnalysisForm):
+    """Abrir un análisis guardado desde «Mi cuenta», o recalcularlo (RF-SES-05, RF-SES-07)."""
+
+    recalculate: str = Field(default="", alias="recalcular", max_length=10)
 
 
 class DeleteForm(BaseModel):
@@ -203,6 +224,7 @@ async def use_link(request: Request, query: Annotated[TokenQuery, Query()]) -> R
         if link_matches(request.cookies.get(LINK_COOKIE), digest, settings.session_secret):
             account = await verify(database, digest, now=now())
             if account is not None:
+                await _sync_role(database, account, settings.admin_emails)
                 await _claim_session(request, database, account)
         else:
             # Abierto en otro navegador: ni se entra ni se gasta. Quien lo pidió puede
@@ -239,6 +261,14 @@ async def use_link(request: Request, query: Annotated[TokenQuery, Query()]) -> R
     return response
 
 
+async def _sync_role(database: Database, account: Account, administrators: frozenset[str]) -> None:
+    """Al entrar, la cuenta recibe el rol de administrador si su correo está en ``CE_ADMIN_CORREO``,
+    y lo pierde si ha dejado de estar (RF-SES-11, decisión 12 del E-28)."""
+    role: Role = ADMINISTRATOR if account.email in administrators else "usuario"
+    if account.role != role:
+        await assign_role(database, account.id, role)
+
+
 async def _claim_session(request: Request, database: Database, account: Account) -> None:
     """Pasa a la cuenta lo que tenía la sesión anónima, para no perder el trabajo en curso."""
     token = request.cookies.get(SESSION_COOKIE)
@@ -256,26 +286,61 @@ async def leave(request: Request) -> Response:
     """Cierra la sesión de la cuenta y devuelve a la sesión anónima que hubiera.
 
     La cierra en el servidor, no solo en este navegador: sube la generación de sesión de la
-    cuenta, y ninguna copia de la cookie vuelve a valer (E-27, ASVS 4.0 V3.3.1).
+    cuenta, y ninguna copia de la cookie vuelve a valer (E-27, ASVS 4.0 V3.3.1). Con ella cae la
+    sesión de administración de la misma persona, si la tenía (decisión 12 del E-28).
+
+    Desde el E-28 (ASVS 4.0.3 V3.3.1 y V8.2.3):
+
+    - si la base de datos no responde, la sesión sigue abierta en el servidor, y no se finge lo
+      contrario: se dice, con 503, y la cookie se queda para volver a pulsar «Salir»;
+    - la cookie se borra con los mismos atributos con que se puso: el navegador no borra una
+      cookie ``__Host-`` sin ``Secure``;
+    - la pantalla entera se vuelve a cargar como anónima (``HX-Redirect``): la rejilla y el
+      lienzo de la cuenta no se quedan a la vista de quien se siente después.
     """
+    settings = settings_of(request)
     owner = account_owner(request)
+    if owner is None and session_unverified(request, ACCOUNT_COOKIE):
+        return _session_still_open(request)
     if owner is not None:
         try:
             await revoke_sessions(await database_of(request), owner.removeprefix("usuario:"))
         except ConnectionFailure as error:
             _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
+            return _session_still_open(request)
     response = _panel(
         request,
         {
             "cuenta": None,
-            "registro_activo": registration_enabled(settings_of(request)),
+            "registro_activo": registration_enabled(settings),
             "aviso_caducidad": True,
-            "horas_caducidad": settings_of(request).session_hours,
+            "horas_caducidad": settings.session_hours,
             "mensaje": t("cuenta_sesion_cerrada"),
         },
     )
-    response.delete_cookie(ACCOUNT_COOKIE, path="/")
+    _forget_sessions(response)
+    response.headers["HX-Redirect"] = "/"
     return response
+
+
+def _session_still_open(request: Request) -> HTMLResponse:
+    """El panel de una sesión que no se ha podido cerrar: lo dice y deja «Salir» a mano."""
+    settings = settings_of(request)
+    context = {
+        "cuenta": None,
+        "sesion_abierta": True,
+        "registro_activo": registration_enabled(settings),
+        "aviso_caducidad": False,
+        "horas_caducidad": settings.session_hours,
+        "mensaje": t("cuenta_salida_fallida"),
+    }
+    return _panel(request, context, status=503)
+
+
+def _forget_sessions(response: Response) -> None:
+    """Borra del navegador la sesión de la cuenta y la de administración, con sus atributos."""
+    response.delete_cookie(ACCOUNT_COOKIE, **deletion_options(account_options()))
+    response.delete_cookie(ADMIN_COOKIE, **deletion_options(admin_options()))
 
 
 # ─────────────────────────────── guardar y recuperar (CU-11) ───────────────────────────────
@@ -323,6 +388,25 @@ def _message(request: Request, message: str, status: int = 200) -> HTMLResponse:
     )
 
 
+def _page_message(request: Request, message: str, status: int) -> HTMLResponse:
+    """Una página de cuenta que solo dice algo y lleva de vuelta a la calculadora."""
+    return templates.TemplateResponse(
+        request,
+        "cuenta_enlace.html",
+        {"mensaje": message, "htmx_config": htmx_config()},
+        status_code=status,
+    )
+
+
+def _saved_list(request: Request, context: dict[str, Any]) -> HTMLResponse:
+    """La lista de análisis guardados de «Mi cuenta», con lo que haya que decir sobre ella."""
+    return templates.TemplateResponse(
+        request,
+        "fragmentos/cuenta_guardados.html",
+        {"motor_vigente": ENGINE_VERSION, "mensaje": "", **context},
+    )
+
+
 async def _saved(request: Request, owner: str) -> tuple[SavedView, ...]:
     database = await database_of(request)
     return saved_views(
@@ -357,6 +441,36 @@ async def account_page(request: Request) -> Response:
             "htmx_config": htmx_config(),
         },
     )
+
+
+@router.post("/cuenta/abrir", response_class=HTMLResponse)
+async def open_on_screen(request: Request, form: Annotated[OpenForm, Form()]) -> Response:
+    """Lleva un análisis guardado de «Mi cuenta» a la pantalla de trabajo (RF-SES-05, RF-SES-07).
+
+    «Mi cuenta» no tiene lienzo, así que abrir o recalcular no puede pintar tarjetas en ella: sus
+    botones apuntaban a un lienzo que la página no tiene (E-28). Esto deja abierto en la rejilla
+    el conjunto del análisis (CU-11, paso 4) y lleva a la pantalla, cuyo lienzo lo carga con las
+    mismas rutas que lo recuperan (:func:`open_saved`) y lo recalculan
+    (:func:`recalculate_saved`). Sin conjunto no se ofrece el recálculo: se abre la instantánea,
+    que lo explica (CU-11 E1).
+    """
+    owner = account_owner(request)
+    if owner is None:
+        return _page_message(request, t("cuenta_sin_sesion"), status=403)
+    try:
+        database = await database_of(request)
+        stored = await AnalysisRepository(database).get(form.analysis, owner, now=now())
+        if stored is None:
+            return _page_message(request, t("cuenta_analisis_no_encontrado"), status=404)
+        dataset_id = str(stored.document.dataset_id)
+        with_dataset = await DatasetRepository(database).touch(dataset_id, owner, now=now())
+    except ConnectionFailure as error:
+        _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
+        return _page_message(request, t("cuenta_sin_base_de_datos"), status=503)
+    query = {"analisis": form.analysis}
+    if form.recalculate == "true" and with_dataset:
+        query["recalcular"] = "true"
+    return RedirectResponse(f"/?{urlencode(query)}", status_code=303)
 
 
 @router.post("/fragmentos/cuenta/abrir", response_class=HTMLResponse)
@@ -433,28 +547,66 @@ async def recalculate_saved(request: Request, form: Annotated[AnalysisForm, Form
     return cards_response(request, message, cards=cards)
 
 
-@router.post("/fragmentos/cuenta/eliminar-analisis", response_class=HTMLResponse)
-async def remove_saved(request: Request, form: Annotated[AnalysisForm, Form()]) -> Response:
-    """Borra un análisis guardado (RF-SES-05)."""
+@router.get("/fragmentos/cuenta/guardados", response_class=HTMLResponse)
+async def saved_list(request: Request) -> Response:
+    """La lista de análisis guardados tal como está: lo que deja cancelar una eliminación."""
     owner = account_owner(request)
     if owner is None:
         return _message(request, t("cuenta_sin_sesion"), status=403)
     try:
-        database = await database_of(request)
-        removed = await AnalysisRepository(database).remove(form.analysis, owner)
         guardados = await _saved(request, owner)
     except ConnectionFailure as error:
         _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
         return _message(request, t("cuenta_sin_base_de_datos"), status=503)
-    if not removed:
+    return _saved_list(request, {"guardados": guardados})
+
+
+@router.post("/fragmentos/cuenta/eliminar-analisis", response_class=HTMLResponse)
+async def remove_saved(request: Request, form: Annotated[RemoveForm, Form()]) -> Response:
+    """Borra un análisis guardado, con confirmación explícita (RF-SES-05, RNF-USA-03).
+
+    Sin ella, la lista vuelve con el panel que dice qué se pierde, como en la rejilla (E-28).
+    Si era el último guardado de su conjunto, el conjunto vuelve a caducar a las 24 horas: una
+    cuenta solo conserva lo que guarda (decisión 16 del E-28), y el panel también lo dice.
+    """
+    owner = account_owner(request)
+    if owner is None:
+        return _message(request, t("cuenta_sin_sesion"), status=403)
+    if not form.confirmed:
+        return await _confirm_removal(request, owner, form.analysis)
+    try:
+        database = await database_of(request)
+        removed = await AnalysisRepository(database).remove(form.analysis, owner)
+        if removed is not None:
+            moment = now()
+            await DatasetRepository(database).release(
+                removed.dataset_id, owner, expires_at=expiry(moment, settings_of(request))
+            )
+        guardados = await _saved(request, owner)
+    except ConnectionFailure as error:
+        _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
+        return _message(request, t("cuenta_sin_base_de_datos"), status=503)
+    if removed is None:
         return _message(request, t("cuenta_analisis_no_encontrado"), status=404)
-    return templates.TemplateResponse(
+    _logger.info("analisis_guardado_eliminado")
+    return _saved_list(request, {"guardados": guardados, "mensaje": t("cuenta_analisis_eliminado")})
+
+
+async def _confirm_removal(request: Request, owner: str, analysis: str) -> Response:
+    """La lista con el panel de confirmación del análisis que se quiere eliminar (RNF-USA-03)."""
+    try:
+        guardados = await _saved(request, owner)
+    except ConnectionFailure as error:
+        _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
+        return _message(request, t("cuenta_sin_base_de_datos"), status=503)
+    if all(guardado.id != analysis for guardado in guardados):
+        return _message(request, t("cuenta_analisis_no_encontrado"), status=404)
+    return _saved_list(
         request,
-        "fragmentos/cuenta_guardados.html",
         {
             "guardados": guardados,
-            "motor_vigente": ENGINE_VERSION,
-            "mensaje": t("cuenta_analisis_eliminado"),
+            "confirmar": analysis,
+            "horas_caducidad": settings_of(request).session_hours,
         },
     )
 
@@ -477,6 +629,13 @@ async def erase(request: Request, form: Annotated[DeleteForm, Form()]) -> Respon
         _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
         return _message(request, t("cuenta_sin_base_de_datos"), status=503)
     _logger.info("cuenta_borrada")
-    response = _message(request, t("cuenta_borrada"))
-    response.delete_cookie(ACCOUNT_COOKIE, path="/")
+    # La página «Mi cuenta» enseña el correo y los análisis de una cuenta que ya no existe: la
+    # respuesta la sustituye entera, con el aviso y la vuelta a la calculadora (E-28, V8.2.3).
+    response = templates.TemplateResponse(
+        request,
+        "fragmentos/cuenta_borrada.html",
+        {},
+        headers={"HX-Retarget": "body", "HX-Reswap": "innerHTML"},
+    )
+    _forget_sessions(response)
     return response

@@ -1,0 +1,72 @@
+{# La zona D con el módulo «Tamaño de muestra» (CU-07): el formulario, sin variables ni datos (RF-MUE-09). Sus campos son los de POST /api/v1/sample-size, y cada cambio vuelve a pedir la zona con lo escrito: lo que no vale se dice junto a su campo, con el mensaje de la interfaz (RF-IUS-07), y lo que falta se pide. «Calcular» solo se ofrece cuando no falta nada. #}
+{% set m = seleccion.sampling %}
+<p class="variables__vacio">{{ vacio }}</p>
+<form class="seleccion muestreo" id="seleccion" hx-get="/fragmentos/variables" hx-trigger="change" hx-target="#variables-contenido" hx-sync="#variables-contenido:replace" hx-include="#zona-modulos input[name='modulo']:checked">
+  <fieldset class="grupo seleccion__grupo">
+    <legend class="grupo__leyenda">{{ t('muestra_calculo') }}</legend>
+    <div class="grupo__opciones">
+      {% for opcion in m.calculations %}
+      <div class="opcion">
+        <input class="opcion__control" type="radio" id="muestra-calculo-{{ opcion.value }}" name="calculo" value="{{ opcion.value }}"{% if opcion.checked %} checked{% endif %}>
+        <label class="opcion__etiqueta" for="muestra-calculo-{{ opcion.value }}">{{ opcion.label }}</label>
+      </div>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  <fieldset class="grupo seleccion__grupo">
+    <legend class="grupo__leyenda">{{ t('muestra_parametro_leyenda') }}</legend>
+    <div class="grupo__opciones">
+      {% for opcion in m.parameters %}
+      <div class="opcion">
+        <input class="opcion__control" type="radio" id="muestra-parametro-{{ opcion.value }}" name="parametro" value="{{ opcion.value }}"{% if opcion.checked %} checked{% endif %}>
+        <label class="opcion__etiqueta" for="muestra-parametro-{{ opcion.value }}">{{ opcion.label }}</label>
+      </div>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  {# RF-MUE-02: los seis niveles habituales y otro valor, entre 50 y 99.9 %. #}
+  <fieldset class="grupo seleccion__grupo muestreo__confianza">
+    <legend class="grupo__leyenda">{{ t('muestra_confianza_leyenda') }}</legend>
+    <div class="grupo__opciones">
+      {% for opcion in m.confidences %}
+      <div class="opcion">
+        <input class="opcion__control" type="radio" id="muestra-confianza-{{ opcion.value }}" name="nivelConfianza" value="{{ opcion.value }}"{% if opcion.checked %} checked{% endif %}>
+        <label class="opcion__etiqueta" for="muestra-confianza-{{ opcion.value }}">{{ opcion.label }}</label>
+      </div>
+      {% endfor %}
+    </div>
+    {% if m.other_confidence %}
+    {% set campo = m.other_confidence %}
+    {% include "fragmentos/muestreo_campo.html" %}
+    {% endif %}
+  </fieldset>
+
+  <fieldset class="grupo seleccion__grupo muestreo__datos">
+    <legend class="grupo__leyenda">{{ t('muestra_datos_leyenda') }}</legend>
+    {% for campo in m.fields %}
+    {% include "fragmentos/muestreo_campo.html" %}
+    {% endfor %}
+  </fieldset>
+
+  {# Lo escrito en campos que ahora no intervienen, y la selección de variables de los demás módulos: nada se pierde al cambiar. #}
+  {% for nombre, valor in m.kept %}
+  <input type="hidden" name="{{ nombre }}" value="{{ valor }}">
+  {% endfor %}
+  {% for nombre, valor in conservar %}
+  <input type="hidden" name="{{ nombre }}" value="{{ valor }}">
+  {% endfor %}
+
+  {% for pista in m.pending %}
+  <p class="seleccion__pista">{{ pista }}</p>
+  {% endfor %}
+
+  {% if seleccion.calculable %}
+  {# CU-07 paso 6: la tarjeta se añade al lienzo con el convenio vigente, como las demás (E-20). Con su identificador, HTMX le devuelve el foco cuando el cambio del último campo vuelve a pintar el formulario. #}
+  <div class="seleccion__acciones">
+    <button class="boton boton--principal" id="seleccion-calcular" type="button" hx-post="/fragmentos/tarjetas" hx-include="#seleccion, #zona-modulos input[name='modulo']:checked, #convenio-vigente, #tarjetas input[name='receta']" hx-target="#tarjetas" hx-swap="afterbegin show:#zona-resultados:top" hx-sync="#zona-resultados:queue all" hx-indicator="#seleccion-progreso, #lienzo-progreso">{{ t('calcular') }}</button>
+    <p class="progreso" id="seleccion-progreso"><span class="progreso__barra"></span>{{ t('calculando') }}</p>
+  </div>
+  {% endif %}
+</form>

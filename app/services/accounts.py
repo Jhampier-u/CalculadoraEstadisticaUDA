@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import re
 import secrets
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final
@@ -40,8 +41,11 @@ __all__ = [
 INSTITUTIONAL_EMAIL: Final = re.compile(r"[a-z0-9._%+-]+@([a-z0-9-]+\.)*uazuay\.edu\.ec")
 """El correo institucional de la Universidad del Azuay (RF-SES-04), como en el documento."""
 
-VERIFICATION_MINUTES: Final = 30
-"""Lo que vale un enlace. Suficiente para abrir el correo, poco para dejarlo olvidado."""
+VERIFICATION_MINUTES: Final = 10
+"""Lo que vale un enlace. Suficiente para abrir el correo, poco para dejarlo olvidado.
+
+Diez minutos desde el E-28, que es lo que ASVS 4.0.3 V2.7.2 fija para un código enviado por otro
+canal; hasta entonces eran 30."""
 
 LINK_RESEND_SECONDS: Final = 60
 """Lo que hay que esperar para pedir otro enlace a la misma dirección (E-27, ASVS 4.0 V2.2.1).
@@ -93,9 +97,14 @@ class SavedView:
     outdated: bool
     """Si se calculó con otra versión del motor que la vigente (RF-SES-07)."""
 
+    last_of_dataset: bool = False
+    """Si es el único análisis guardado de su conjunto: borrarlo le devuelve al conjunto la
+    caducidad, y la confirmación lo dice (decisión 16 y RNF-USA-03, E-28)."""
+
 
 def saved_views(analyses: list[SavedAnalysis], *, engine_version: str) -> tuple[SavedView, ...]:
     """Los análisis guardados de un usuario, listos para mostrar."""
+    per_dataset = Counter(saved.document.dataset_id for saved in analyses)
     return tuple(
         SavedView(
             id=saved.id,
@@ -104,6 +113,7 @@ def saved_views(analyses: list[SavedAnalysis], *, engine_version: str) -> tuple[
             created_on=saved.document.created_at.strftime("%d/%m/%Y %H:%M"),
             engine_version=saved.document.engine_version,
             outdated=saved.document.engine_version != engine_version,
+            last_of_dataset=per_dataset[saved.document.dataset_id] == 1,
         )
         for saved in analyses
     )

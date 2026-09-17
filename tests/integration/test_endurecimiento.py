@@ -21,6 +21,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import re
+import unicodedata
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -224,6 +225,66 @@ def test_el_aviso_dice_que_se_conserva_cuanto_tiempo_y_con_que_finalidad(
     assert "24 horas" in texto
     for titular in ("Qué se conserva", "Cuánto tiempo", "Con qué finalidad"):
         assert titular in texto, titular
+
+
+def _sin_tildes(texto: str) -> str:
+    """El texto en minúsculas y sin tildes, con un espacio entre palabras."""
+    descompuesto = unicodedata.normalize("NFD", texto.casefold())
+    llano = "".join(c for c in descompuesto if not unicodedata.combining(c))
+    return re.sub(r"\s+", " ", llano)
+
+
+def _seccion(pagina: Nodo, titulo: str) -> list[str]:
+    """Los puntos de una sección del aviso, por el identificador de su titular."""
+    (seccion,) = pagina.buscar(
+        lambda nodo: nodo.etiqueta == "section" and nodo.get("aria-labelledby") == titulo
+    )
+    return [_sin_tildes(punto.texto()) for punto in seccion.buscar(lambda n: n.etiqueta == "li")]
+
+
+def test_el_aviso_dice_lo_que_se_conserva_de_una_cuenta_y_lo_que_caduca(
+    cliente: TestClient,
+) -> None:
+    """RNF-PRI-03 y decisión 16 del E-28: no basta con los titulares, lo que dice tiene que ser
+    lo que hace la aplicación.
+
+    Una cuenta conserva lo que guarda: cada análisis guardado con su nombre y el conjunto con el
+    que se calculó, hasta que su dueño lo borre. Lo demás caduca como sin cuenta, a las horas
+    configuradas desde su última modificación; al borrar el último análisis guardado de un
+    conjunto, el conjunto vuelve a caducar; y entrar no vuelve permanente el trabajo anónimo.
+    """
+    pagina = _pagina(cliente, "/privacidad")
+    puntos = _seccion(pagina, "privacidad-cuanto")
+    todo = " ".join(puntos)
+
+    def punto(*frases: str) -> str:
+        (encontrado,) = [p for p in puntos if all(frase in p for frase in frases)]
+        return encontrado
+
+    sin_cuenta = punto("sin cuenta", "24 horas", "ultima modificacion")
+    assert "irreversible" in sin_cuenta
+    guardado = punto("con cuenta", "analisis", "guarda")
+    assert "conjunto de datos" in guardado and "hasta que usted" in guardado
+    resto = punto("24 horas", "no respaldan ningun analisis guardado")
+    assert "analisis calculados que no se han guardado" in resto
+    assert "ultimo analisis guardado" in resto
+    entrar = punto("entrar")
+    assert "mismo plazo" in entrar
+    copias = punto("copias de seguridad")
+    assert "cifradas" in copias and "no llevan nada de lo que caduca" in copias
+    # Lo que decía antes del E-28, y que la aplicación ya no hace ni hacía entonces del todo.
+    assert "lo que guarde se conserva hasta que usted lo borre" not in todo
+    assert "deja de caducar" not in todo
+
+
+def test_el_aviso_dice_que_la_descarga_trae_tambien_lo_que_no_se_ha_guardado(
+    cliente: TestClient,
+) -> None:
+    """RNF-PRI-04 y decisión 16: la portabilidad trae lo que se conserva, guardado o no."""
+    derechos = _seccion(_pagina(cliente, "/privacidad"), "privacidad-derechos")
+    (portabilidad,) = [p for p in derechos if p.startswith("portabilidad")]
+    assert "conjuntos de datos" in portabilidad
+    assert "analisis, guardados o no" in portabilidad
 
 
 def test_el_aviso_nombra_los_derechos_y_lleva_a_ejercerlos(cliente: TestClient) -> None:

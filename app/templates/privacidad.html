@@ -9,7 +9,10 @@
       <p class="cabecera__institucion">{{ t('institucion') }}</p>
     </div>
   </div>
-  <p class="cabecera__sesion"><a class="enlace-boton" href="/">{{ t('privacidad_volver') }}</a></p>
+  <div class="cabecera__enlaces">
+    <a class="enlace-boton" href="/?recorrido=empezar">{{ t('tutorial') }}</a>
+    <a class="enlace-boton" href="/">{{ t('privacidad_volver') }}</a>
+  </div>
 </header>
 <main class="pagina-texto">
   <p class="pagina-texto__entrada">{{ t('privacidad_entrada') }}</p>
@@ -19,6 +22,7 @@
     <ul class="pagina-texto__lista">
       <li>{{ t('privacidad_que_datos') }}</li>
       <li>{{ t('privacidad_que_cuenta') }}</li>
+      <li>{{ t('privacidad_que_auditoria') }}</li>
       <li>{{ t('privacidad_que_cookies') }}</li>
       <li>{{ t('privacidad_que_registro') }}</li>
     </ul>
@@ -29,6 +33,8 @@
     <ul class="pagina-texto__lista">
       <li>{{ t('privacidad_cuanto_anonima', horas=horas_caducidad) }}</li>
       <li>{{ t('privacidad_cuanto_cuenta') }}</li>
+      <li>{{ t('privacidad_cuanto_cuenta_sin_guardar', horas=horas_caducidad) }}</li>
+      <li>{{ t('privacidad_cuanto_entrar') }}</li>
       <li>{{ t('privacidad_cuanto_copias') }}</li>
     </ul>
   </section>

@@ -9,7 +9,10 @@
       <p class="cabecera__institucion">{{ cuenta.email }}</p>
     </div>
   </div>
-  <p class="cabecera__sesion"><a class="enlace-boton" href="/">{{ t('cuenta_volver') }}</a></p>
+  <div class="cabecera__enlaces">
+    <a class="enlace-boton" href="/?recorrido=empezar">{{ t('tutorial') }}</a>
+    <a class="enlace-boton" href="/">{{ t('cuenta_volver') }}</a>
+  </div>
 </header>
 <main class="cuenta-pagina">
   <section class="cuenta__seccion" aria-labelledby="cuenta-guardados-titulo">

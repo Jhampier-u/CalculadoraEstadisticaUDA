@@ -1,10 +1,10 @@
 {# Zona B: rejilla de datos (E-18). Todas sus peticiones van en cola, en orden, y llevan la versión del contenido que se muestra. #}
-<section class="zona zona--datos" id="zona-datos" aria-labelledby="datos-titulo" tabindex="-1" hx-sync="this:queue all" hx-include="#rejilla-estado" data-mensaje-sin-conexion="{{ t('rejilla_sin_conexion') }}" data-mensaje-error="{{ t('rejilla_error', estado='{estado}') }}">
+<section class="zona zona--datos" id="zona-datos" aria-labelledby="datos-titulo" tabindex="-1" hx-sync="this:queue all" hx-include="#rejilla-estado" data-mensaje-sin-conexion="{{ t('rejilla_sin_conexion') }}"{% for estado in estados_de_error %} data-mensaje-{{ estado }}="{{ t('rejilla_error_' ~ estado) }}"{% endfor %} data-mensaje-error="{{ t('rejilla_error_desconocido', estado='{estado}') }}">
   <div class="zona__cabecera">
     <h2 class="zona__titulo" id="datos-titulo">{{ t('datos') }}</h2>
     {% if aviso_caducidad %}
-    {# RF-SES-03: visible y antes de que se carguen datos. Con una cuenta iniciada no hace falta. #}
-    <p class="aviso-caducidad" id="aviso-caducidad">{{ t('caducidad_aviso', horas=horas_caducidad) }}</p>
+    {# RF-SES-03: visible y antes de que se carguen datos. Con una cuenta iniciada no hace falta. Sin registro no hay cuenta a la que mandar: se conserva exportando. #}
+    <p class="aviso-caducidad" id="aviso-caducidad">{{ t('caducidad_aviso' if registro_activo else 'caducidad_aviso_sin_registro', horas=horas_caducidad) }}</p>
     {% endif %}
     {% if rejilla_disponible %}
     <div class="datos__acciones">

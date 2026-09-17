@@ -3,8 +3,9 @@
 Lo mínimo que hace falta para que el administrador edite el catálogo y el tutorial dejando
 constancia:
 
-- **La cuenta** del administrador la crea :func:`app.repositories.users.admin_user`, con el
-  correo de la configuración y ya verificada: sin una cuenta no hay a quién atribuir un cambio.
+- **Quién** es la cuenta institucional que abrió la sesión de administración, con su correo
+  (decisión 12 del E-28). Hasta el E-28 era una cuenta compartida, creada con el correo de la
+  configuración, a la que se atribuían los cambios de todos los que sabían la clave.
 - **La auditoría.** Una entrada por cambio: quién, qué colección, qué clave, qué hizo y cuándo.
   Nada de los usuarios: ni sus datos, ni sus análisis, ni su sesión (RF-SES-10).
 """
@@ -30,15 +31,17 @@ async def record_change(
     db: AsyncDatabase[dict[str, Any]],
     *,
     actor: str,
+    email: str,
     action: ChangeAction,
     collection: AuditedCollection,
     key: str,
     now: datetime,
 ) -> None:
-    """Deja constancia de un cambio de contenido (Tabla 22)."""
+    """Deja constancia de un cambio de contenido (Tabla 22): la cuenta y su correo."""
     entry = AuditEntryDocument.model_validate(
         {
             "quien": f"usuario:{actor}",
+            "correo": email,
             "accion": action,
             "coleccion": collection,
             "clave": key,

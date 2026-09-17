@@ -427,6 +427,75 @@ def test_un_analisis_que_no_existe_no_se_exporta(pantalla: Pantalla) -> None:
     assert respuesta.json()["codigo"] == "no_encontrado"
 
 
+def _no_encontrado(respuesta: Any, tipo: str, ubicacion: list[str | int]) -> None:
+    """RF-API-03 y RF-IUS-07: qué no existe, en qué elemento y qué hacer."""
+    assert respuesta.status_code == 404, respuesta.text
+    mensaje = text("errores", tipo)
+    assert respuesta.json() == {
+        "codigo": "no_encontrado",
+        "mensaje": mensaje,
+        "detalles": [
+            {
+                "ubicacion": ubicacion,
+                "fila": None,
+                "columna": None,
+                "tipo": tipo,
+                "mensaje": mensaje,
+            }
+        ],
+    }
+
+
+def test_lo_que_no_existe_se_localiza_en_su_elemento_de_la_exportacion(pantalla: Pantalla) -> None:
+    """Una exportación de varios elementos dice cuál es el que no existe, por su posición."""
+    identificador = _analisis(pantalla, ["media"])
+    grafico = {"conjuntoId": _conjunto(pantalla), "variable": "Puntaje", "tipo": "histograma"}
+    otro_conjunto = {**grafico, "conjuntoId": "6650a1b2c3d4e5f6a7b8c9d0"}
+    sin_conjunto = pantalla.cliente.post(
+        "/api/v1/exports/xlsx",
+        json={
+            "elementos": [
+                {"tipo": "analisis", "analisisId": identificador},
+                {"tipo": "grafico", "grafico": otro_conjunto},
+            ]
+        },
+    )
+    _no_encontrado(
+        sin_conjunto, "conjunto_inexistente", ["body", "elementos", 1, "grafico", "conjuntoId"]
+    )
+    sin_analisis = pantalla.cliente.post(
+        "/api/v1/exports/pdf",
+        json={
+            "elementos": [
+                {"tipo": "grafico", "grafico": grafico},
+                {"tipo": "analisis", "analisisId": "6650a1b2c3d4e5f6a7b8ca01"},
+            ]
+        },
+    )
+    _no_encontrado(sin_analisis, "analisis_inexistente", ["body", "elementos", 1, "analisisId"])
+
+
+def test_un_analisis_cuyo_conjunto_ya_no_existe_lo_dice_en_su_elemento(
+    pantalla: Pantalla, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """El análisis sigue, pero sus datos no: sin ellos no hay resumen de origen que exportar."""
+    identificador = _analisis(pantalla, ["media"])
+
+    async def sin_datos(
+        self: DatasetRepository, dataset_id: str, owner: str, *, now: datetime
+    ) -> StoredDataset | None:
+        return None
+
+    monkeypatch.setattr(DatasetRepository, "get", sin_datos)
+    respuesta = pantalla.cliente.post(
+        "/api/v1/exports/pdf",
+        json={"elementos": [{"tipo": "analisis", "analisisId": identificador}]},
+    )
+    _no_encontrado(
+        respuesta, "conjunto_del_analisis_inexistente", ["body", "elementos", 0, "analisisId"]
+    )
+
+
 def test_la_misma_peticion_da_el_mismo_libro(pantalla: Pantalla) -> None:
     """RF-API-04: exportar dos veces lo mismo da el mismo archivo, salvo la hora de generación."""
     identificador = _analisis(pantalla, ["media"])

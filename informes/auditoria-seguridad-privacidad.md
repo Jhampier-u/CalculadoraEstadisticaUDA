@@ -373,3 +373,54 @@ python tasks.py cobertura
 Despliegue construido desde cero con la imagen definitiva, a través del proxy con TLS: documentación
 sin terceros, `no-store` donde corresponde, aviso y descarga de datos, las cuatro cabeceras de
 RF-COM-03, imágenes PNG y SVG, y ninguna conexión fuera de las redes del despliegue.
+
+## Revisión E-28
+
+La revisión de conformidad del E-28 ([`conformidad.md`](conformidad.md)) volvió sobre RNF-SEG-01 y
+encontró que esta auditoría había dado por cumplido el nivel 1 de ASVS sin recorrerlo control a
+control: el apartado «RNF-SEG-01» de arriba repasa capítulos, no requisitos, y se le escaparon
+cinco controles que fallaban. Al hacer la matriz completa
+([`asvs-nivel-1.md`](asvs-nivel-1.md), 125 controles de nivel 1 de ASVS 4.0.3) aparecieron siete
+más (V2.2.1, V2.7.2, V3.4.4, V8.3.3, V12.5.1, V14.4.1 y V14.4.7), además de los dos que ya habían
+señalado las decisiones 4 y 12 del E-28 (V3.2.2 y V2.5.4). Todos están corregidos, con una prueba
+escrita antes de la corrección y vista fallar.
+
+### Lo que el E-27 no detectó
+
+| Control | Qué fallaba | Por qué no se vio | Corrección | Pruebas |
+|---|---|---|---|---|
+| V4.2.2, V13.2.3 | **No había protección contra CSRF.** `SameSite=Lax` no frena una página de otro subdominio de uazuay.edu.ec, que es el mismo sitio: podía borrar la cuenta de quien la visitara | El hallazgo 4 trató la falsificación del acceso por enlace, y se dio por hecho que `SameSite` cubría lo demás | `CrossOriginMiddleware` (`app/security.py`): en toda petición que modifica algo, `Sec-Fetch-Site` tiene que ser `same-origin` o `none`; sin ella, `Origin` tiene que ser el de `CE_URL_BASE` o el de la propia petición; sin ninguna de las dos no es un navegador y se atiende. 403 `origen_no_permitido` | `test_seguridad_asvs.py`: `test_una_peticion_de_otro_sitio_se_rechaza`, `test_una_peticion_de_un_subdominio_hermano_se_rechaza`, `test_sin_sec_fetch_site_se_decide_por_el_origin`, `test_una_lectura_nunca_se_rechaza_por_su_origen`; `test_seguridad_cuentas.py`: `test_otra_web_de_la_universidad_no_puede_borrar_la_cuenta` |
+| V4.3.1 | **La administración no tenía doble factor**: bastaba la clave compartida | Se consideró una puerta provisional pendiente de las cuentas | Decisión 12: cuenta institucional con el rol de administrador, que da `CE_ADMIN_CORREO`, y clave de administración. La sesión de administración va ligada a la cuenta | `test_rutas_admin.py`: `test_sin_cuenta_no_se_entra_ni_con_la_clave`, `test_con_una_cuenta_sin_el_rol_tampoco`, `test_con_el_rol_y_una_clave_equivocada_no_se_entra`, `test_sin_registro_de_cuentas_no_hay_administracion`, `test_la_administracion_queda_ligada_a_la_cuenta_que_la_abrio` |
+| V3.3.1 | **Salir no borraba la cookie** en el navegador: las rutas de salir la borraban sin `Secure`, y el navegador no borra así una cookie `__Host-`. Y con MongoDB caído, salir decía que se había salido sin revocar nada | El hallazgo 12 comprobó el borrado que hace el middleware, que sí llevaba los atributos, y el almacén de cookies del cliente de pruebas no aplica los prefijos | Borrado con los mismos atributos con que se puso (`deletion_options` en `app/sessions.py`); si la revocación falla o la sesión no se pudo comprobar, 503 sin borrar la cookie | `test_salir_borra_la_cookie_con_los_mismos_atributos_con_que_se_puso`, `test_salir_borra_las_dos_cookies_con_los_atributos_con_que_se_pusieron`, sobre la cabecera tal como llega; `test_salir_de_la_cuenta_sin_base_de_datos_no_finge_que_se_ha_salido`, `test_salir_de_la_administracion_sin_base_de_datos_no_finge_que_se_ha_salido` (sin servicios); `test_salir_sin_poder_cerrar_la_sesion_en_el_servidor_no_finge_que_se_ha_salido` (cuenta y administración) |
+| V8.2.3 | **Salir no retiraba de la pantalla lo de la cuenta**: solo se repintaba el panel, y la rejilla y el lienzo seguían a la vista | Se revisó la caché (V8.2.1), no el DOM | `HX-Redirect: /` al salir; borrar la cuenta sustituye la página entera | `test_salir_vuelve_a_cargar_la_pantalla_entera_como_anonima`, `test_borrar_la_cuenta_retira_de_la_pantalla_todo_lo_de_la_cuenta` |
+| V14.4.2 | **Las respuestas JSON de la interfaz no llevaban `Content-Disposition`** | V14 se revisó por las cabeceras del proxy | `ResponseHeadersMiddleware`: `attachment; filename="api.json"` en toda respuesta JSON de `/api/`, también las de error y el error interno, salvo las que ya dicen su nombre | `test_toda_respuesta_json_de_la_api_se_descarga_como_archivo` y cinco más en `test_seguridad_asvs.py`; `test_una_exportacion_de_la_interfaz_conserva_su_nombre_de_archivo` |
+
+### Lo que salió al recorrer la matriz
+
+| Control | Qué fallaba | Corrección | Pruebas |
+|---|---|---|---|
+| V3.2.2, RNF-SEG-05 | Las sesiones de cuenta y de administración no llevaban ningún testigo aleatorio: `usuario:generación:caducidad:firma` | Decisión 4: aleatorio de 256 bits en cada sesión, cubierto por la firma y validado al leerla; la revocación por generación sigue igual. Al arrancar se rechazan las claves de ejemplo, cortas o poco variadas | `test_sesiones.py`: `test_dos_entradas_dan_cookies_distintas`, `test_la_cookie_lleva_un_aleatorio_de_256_bits`, `test_alterar_el_aleatorio_invalida_la_cookie`; `test_configuracion.py`: `test_una_clave_de_ejemplo_se_rechaza_al_arrancar` y siguientes |
+| V3.4.4 | La cookie de administración llevaba `__Secure-` con `Path=/admin`, y el control pide `__Host-` | `__Host-ce_admin`, `Path=/`, `SameSite=Strict` | `test_la_cookie_lleva_el_prefijo_que_impide_fijarla_desde_otro_subdominio`, `test_la_cookie_de_administracion_es_segura_tambien_en_desarrollo` |
+| V2.5.4 | Existía una cuenta compartida: la de administración, creada con `CE_ADMIN_CORREO` y usada por todos los que sabían la clave | Desaparece (decisión 12); la auditoría guarda el correo de la persona | `test_la_auditoria_guarda_el_correo_de_quien_cambia` |
+| V2.2.1 | La clave de administración solo tenía el límite por dirección, 120 peticiones por minuto; y una clave con caracteres fuera de ASCII daba 500 | Diez intentos fallidos por cuenta en una hora; la clave se compara por su huella | `test_la_clave_no_se_puede_probar_sin_freno`, `test_una_clave_que_no_es_ascii_no_rompe_la_puerta` |
+| V2.7.2 | El enlace de acceso valía 30 minutos; un código fuera de banda, 10 | `VERIFICATION_MINUTES = 10` | `test_el_enlace_de_acceso_caduca_a_los_diez_minutos` |
+| V8.3.3 | El formulario donde se da el correo no decía qué se guarda | Texto claro y enlace al aviso; el aviso dice además que la auditoría guarda el correo de quien administra | `test_quien_pide_el_enlace_lee_antes_que_se_guarda_de_su_correo` |
+| V12.5.1 | `/static` servía cualquier archivo del directorio, también los ocultos | Solo hojas de estilos, scripts, SVG y licencias | `test_static_solo_sirve_las_extensiones_de_la_pantalla`, `test_static_no_sirve_ocultos_ni_directorios` |
+| V14.4.1, V14.4.7 | Los SVG salían sin juego de caracteres, y faltaba `X-Frame-Options` junto a `frame-ancestors` | Los añade `ResponseHeadersMiddleware` | `test_lo_que_es_xml_declara_su_juego_de_caracteres`, `test_ninguna_respuesta_se_deja_enmarcar` |
+
+### Lo que queda abierto
+
+Nada de lo que se sabe que falla queda sin corregir, pero el nivel 1 no se puede dar por cerrado
+todavía (criterio 8 del apartado 7.4):
+
+- **Tres salvedades que hay que decidir**, explicadas en la matriz: el correo como único factor de
+  una cuenta (V2.2.2, V2.7.1), que ASVS no admite como autenticador fuera de banda aunque RF-SES-04
+  lo pide; y lo que viaja en la dirección (V8.3.1): el testigo del enlace de acceso y los nombres de
+  variables en dos fragmentos de lectura y en la ruta de la Tabla 14.
+- **Cuatro comprobaciones del despliegue**: cifrado de la entrega del correo institucional (V2.7.4),
+  autenticación de MongoDB (V4.1.3, RNF-BDD-05, en otro paquete del E-28), cifrados de TLS 1.2 con
+  una herramienta como testssl.sh (V9.1.2) y el DNS del nombre del servicio (V10.3.3).
+- **Una demostración en el navegador**: Swagger UI con `Content-Disposition` en `openapi.json`,
+  salir con datos en la rejilla y la entrada en la administración con los dos factores.
+- **La lista de controles** se ha construido con ASVS 4.0.3 sin poder descargar su archivo oficial
+  en este entorno: conviene cotejarla con la columna L1 del CSV de OWASP.

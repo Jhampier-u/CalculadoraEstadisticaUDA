@@ -21,7 +21,7 @@ from pymongo.asynchronous.database import AsyncDatabase
 from starlette.concurrency import run_in_threadpool
 
 from app.api import API_PREFIX
-from app.api.dependencies import Owner, database_of, not_found, now, request_id_of
+from app.api.dependencies import Owner, database_of, not_found, now, request_id_of, settings_of
 from app.api.examples import (
     ANALYSIS_REQUESTS,
     ANALYSIS_RESPONSES,
@@ -29,9 +29,10 @@ from app.api.examples import (
     STORED_ANALYSIS_RESPONSES,
 )
 from app.api.responses import (
+    ANALYSIS_NOT_FOUND,
+    BODY_DATASET_NOT_FOUND,
     COMMON_RESPONSES,
     DATABASE_UNAVAILABLE,
-    NOT_FOUND,
     success_doc,
     validation_doc,
 )
@@ -49,7 +50,7 @@ from app.services.analyses import (
     snapshot_bytes,
     stored_analysis,
 )
-from app.services.datasets import typed_columns
+from app.services.datasets import expiry, typed_columns
 
 __all__ = ["register_analysis", "router"]
 
@@ -92,7 +93,7 @@ AnalysisId = Annotated[
     ),
     responses={
         **success_doc(201, "Análisis calculado y registrado.", ANALYSIS_RESPONSES, location=True),
-        **NOT_FOUND,
+        **BODY_DATASET_NOT_FOUND,
         **validation_doc("percentil_sin_orden", "variable_inexistente"),
         **DATABASE_UNAVAILABLE,
     },
@@ -106,7 +107,7 @@ async def run_analysis(
     db = await database_of(request)
     stored = await DatasetRepository(db).get(body.dataset_id, owner, now=now())
     if stored is None:
-        raise not_found()
+        raise not_found("conjunto_inexistente", ["body", "conjuntoId"])
     analysis = await register_analysis(request, db, stored, body, owner=owner)
     response.headers["Location"] = f"{API_PREFIX}/analyses/{analysis.id}"
     return analysis
@@ -136,11 +137,12 @@ async def register_analysis(
         created_at=created_at,
         request_id=request_id_of(request),
     )
+    # Caduca con su conjunto; sobre el conjunto de un análisis guardado, que no caduca, a las
+    # 24 horas de calcularse: solo se conserva lo que se guarda (decisión 16 del E-28).
+    expires_at = stored.document.expires_at or expiry(created_at, settings_of(request))
     saved = await AnalysisRepository(database).save(
         identifier,
-        analysis_document(
-            body, owner=owner, created_at=created_at, expires_at=stored.document.expires_at
-        ),
+        analysis_document(body, owner=owner, created_at=created_at, expires_at=expires_at),
         snapshot,
     )
     _logger.info(
@@ -183,7 +185,7 @@ def _computed(
     ),
     responses={
         **success_doc(200, "El análisis guardado.", STORED_ANALYSIS_RESPONSES),
-        **NOT_FOUND,
+        **ANALYSIS_NOT_FOUND,
         **validation_doc("identificador"),
         **DATABASE_UNAVAILABLE,
     },
@@ -191,5 +193,5 @@ def _computed(
 async def get_analysis(request: Request, analysis_id: AnalysisId, owner: Owner) -> StoredAnalysis:
     stored = await AnalysisRepository(await database_of(request)).get(analysis_id, owner, now=now())
     if stored is None:
-        raise not_found()
+        raise not_found("analisis_inexistente", ["path", "id"])
     return stored_analysis(stored.snapshot, created_at=stored.document.created_at)

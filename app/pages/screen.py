@@ -20,6 +20,7 @@ interacción pide a HTMX un fragmento y sustituye solo su parte de la pantalla.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Annotated, Any, Final, get_args
 
@@ -29,12 +30,19 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from app.api.dependencies import account_owner
 from app.pages.grid import work_screen_grid
 from app.pages.identity import account_context
 from app.pages.templating import htmx_config, t, templates
-from app.pages.tutorial import tour_context
+from app.pages.tutorial import TOUR_START, remember_started_tour, tour_context
 from app.pages.variables import screen_selection_data, selection_context
-from app.schemas.common import CalculationOptions, IntervalRule, OutlierRule, VarianceBase
+from app.schemas.common import (
+    RESOURCE_ID_PATTERN,
+    CalculationOptions,
+    IntervalRule,
+    OutlierRule,
+    VarianceBase,
+)
 from app.services.conventions import ConventionError, Conventions, manual_intervals
 from app.services.selection import MODULES, Module, SelectionRequest
 
@@ -173,12 +181,44 @@ def _decimal_choices(options: CalculationOptions) -> tuple[Choice, ...]:
 # ─────────────────────────────── rutas ───────────────────────────────
 
 
+class ScreenQuery(BaseModel):
+    """Lo que puede pedir otra página al abrir la pantalla (E-28).
+
+    Empezar el recorrido (RF-TUT-06), o cargar en el lienzo un análisis guardado de la cuenta,
+    tal como se guardó o recalculado con el motor vigente (RF-SES-05, RF-SES-07).
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    tour: str = Field(default="", alias="recorrido")
+    analysis: str = Field(default="", alias="analisis")
+    recalculate: str = Field(default="", alias="recalcular")
+
+
+def _saved_analysis_load(request: Request, query: ScreenQuery) -> dict[str, str] | None:
+    """El análisis guardado que el lienzo carga al pintarse, si la pantalla viene de «Mi cuenta».
+
+    La cuenta deja abierto su conjunto y lleva aquí (:func:`app.pages.accounts.open_on_screen`):
+    el lienzo lo pide a las mismas rutas que lo recuperan y lo recalculan, que comprueban que el
+    análisis es de quien lo pide. Sin cuenta no hay nada guardado que cargar.
+    """
+    if account_owner(request) is None or re.fullmatch(RESOURCE_ID_PATTERN, query.analysis) is None:
+        return None
+    action = "recalcular" if query.recalculate == "true" else "abrir"
+    return {"ruta": f"/fragmentos/cuenta/{action}", "analisis": query.analysis}
+
+
 @router.get("/", response_class=HTMLResponse)
-async def work_screen(request: Request) -> HTMLResponse:
-    """La pantalla de trabajo, con los datos de la sesión y los convenios por defecto (Tabla 17)."""
+async def work_screen(request: Request, query: Annotated[ScreenQuery, Query()]) -> HTMLResponse:
+    """La pantalla de trabajo, con los datos de la sesión y los convenios por defecto (Tabla 17).
+
+    Abierta desde otra página con ``?recorrido=empezar``, trae el recorrido empezado (RF-TUT-06);
+    desde «Mi cuenta», con ``?analisis=``, carga en el lienzo ese análisis guardado (RF-SES-05).
+    """
     options = CalculationOptions()
     grid = await work_screen_grid(request)
     selection = screen_selection_data(grid.typed, available=grid.available)
+    tour = await tour_context(request, start=query.tour == TOUR_START)
     context: dict[str, Any] = {
         "htmx_config": htmx_config(),
         "modulos": _module_choices(_DEFAULT_MODULE),
@@ -188,13 +228,15 @@ async def work_screen(request: Request) -> HTMLResponse:
         "vigente": Conventions(options).fields(),
         "formatos": export_formats(),
         "imagenes": image_formats(),
+        "cuenta_carga": _saved_analysis_load(request, query),
         **selection_context(_DEFAULT_MODULE, SelectionRequest(), selection),
         **grid.context,
-        **await tour_context(request),
+        **tour,
         **await account_context(request),
     }
     response = templates.TemplateResponse(request, "pantalla.html", context)
     grid.renew_session(response)
+    remember_started_tour(response, tour)
     return response
 
 

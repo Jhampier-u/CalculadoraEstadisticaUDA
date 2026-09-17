@@ -8,16 +8,35 @@ pasaría inadvertida en lugar de impedir el arranque con un mensaje que la nombr
 
 La aplicación no lee ``.env``. En desarrollo se cargan las variables al arrancar
 (``uvicorn … --env-file .env``) y en los contenedores las inyecta docker compose.
+
+**Las claves se comprueban al arrancar** (RNF-SEG-05, decisión 4 del E-28). Una sesión firmada
+es tan secreta como la clave que la firma: con la de ``.env.example``, que está publicada en el
+repositorio, cualquiera fabricaría la cookie de cualquier cuenta. La aplicación no arranca con
+una clave de ejemplo, corta o poco variada, y el error dice cuál es y por qué, sin repetirla.
 """
 
 from __future__ import annotations
 
+import re
+from collections import Counter
 from enum import StrEnum
+from typing import Annotated, Final
 
-from pydantic import AnyHttpUrl, Field, MongoDsn, SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import AfterValidator, AnyHttpUrl, BeforeValidator, Field, MongoDsn, SecretStr
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-__all__ = ["BackupSettings", "Environment", "LogLevel", "Settings"]
+from app.resources import text
+
+__all__ = [
+    "EXAMPLE_SECRET_MARK",
+    "SECRET_MIN_DISTINCT",
+    "SECRET_MIN_LENGTH",
+    "BackupSettings",
+    "Environment",
+    "LogLevel",
+    "Settings",
+    "weak_secret_reason",
+]
 
 
 class Environment(StrEnum):
@@ -47,6 +66,77 @@ _CONFIGURACION = SettingsConfigDict(
 )
 
 
+# ─────────────────── claves fuertes (RNF-SEG-05, decisión 4 del E-28) ───────────────────
+
+SECRET_MIN_LENGTH: Final = 32
+"""Lo mínimo que se acepta. Las que se generan con ``secrets.token_urlsafe(32)`` tienen 43."""
+
+SECRET_MIN_DISTINCT: Final = 8
+"""Caracteres distintos que debe tener una clave, como mínimo."""
+
+EXAMPLE_SECRET_MARK: Final = "cambiar-esto"
+"""Lo que llevan las tres claves de ``.env.example``, que son públicas."""
+
+
+def weak_secret_reason(value: str) -> str | None:
+    """Por qué una clave no sirve, o nada si sirve.
+
+    Tres reglas, en este orden: que no sea una de ejemplo, que tenga al menos
+    :data:`SECRET_MIN_LENGTH` caracteres y que no repita casi siempre los mismos: al menos
+    :data:`SECRET_MIN_DISTINCT` distintos, y ninguno en más de la mitad de la clave. No miden la
+    entropía, que no se puede medir en un valor suelto: rechazan los errores de configuración
+    que se ven, como copiar el ejemplo o escribir «aaaa…» para salir del paso.
+    """
+    if EXAMPLE_SECRET_MARK in value.lower():
+        return text("errores", "clave_de_ejemplo")
+    if len(value) < SECRET_MIN_LENGTH:
+        return text("errores", "clave_corta", minimo=SECRET_MIN_LENGTH)
+    most_repeated = Counter(value).most_common(1)[0][1]
+    if len(set(value)) < SECRET_MIN_DISTINCT or most_repeated * 2 > len(value):
+        return text("errores", "clave_poco_variada", minimo=SECRET_MIN_DISTINCT)
+    return None
+
+
+def _strong_secret(secret: SecretStr) -> SecretStr:
+    reason = weak_secret_reason(secret.get_secret_value())
+    if reason is not None:
+        raise ValueError(reason)
+    return secret
+
+
+def _strong_or_empty_secret(secret: SecretStr) -> SecretStr:
+    """Vacía es una decisión, no una clave débil: sin clave de copias no se hace ninguna copia."""
+    return secret if not secret.get_secret_value() else _strong_secret(secret)
+
+
+StrongSecret = Annotated[SecretStr, AfterValidator(_strong_secret)]
+StrongOrEmptySecret = Annotated[SecretStr, AfterValidator(_strong_or_empty_secret)]
+
+
+# ─────────────── administradores de contenidos (RF-SES-11, decisión 12 del E-28) ───────────────
+
+_INSTITUTIONAL_EMAIL: Final = re.compile(r"[a-z0-9._%+-]+@([a-z0-9-]+\.)*uazuay\.edu\.ec")
+
+
+def _email_list(value: object) -> object:
+    """``CE_ADMIN_CORREO`` es una lista separada por comas: «a@uazuay.edu.ec, b@uazuay.edu.ec».
+
+    Un solo correo, como hasta el E-28, es una lista de uno. Los espacios y las mayúsculas no
+    cuentan, porque el correo con el que se entra se escribe en minúsculas.
+    """
+    if not isinstance(value, str):
+        return value
+    emails = [email.strip().lower() for email in value.split(",") if email.strip()]
+    if not emails:
+        raise ValueError(text("errores", "administradores_sin_correo"))
+    if not all(_INSTITUTIONAL_EMAIL.fullmatch(email) for email in emails):
+        raise ValueError(text("errores", "administradores_no_institucionales"))
+    return frozenset(emails)
+
+
+AdminEmails = Annotated[frozenset[str], NoDecode, BeforeValidator(_email_list)]
+
+
 class Settings(BaseSettings):
     """Configuración tipada. Cada campo se lee de la variable indicada en su alias."""
 
@@ -70,9 +160,9 @@ class Settings(BaseSettings):
     max_rows: int = Field(validation_alias="CE_MAX_FILAS", ge=1)
     max_columns: int = Field(validation_alias="CE_MAX_COLUMNAS", ge=1)
 
-    # ── sesiones (RF-SES-02, RNF-PRI-02) ──
+    # ── sesiones (RF-SES-02, RNF-PRI-02, RNF-SEG-05) ──
     session_hours: int = Field(validation_alias="CE_HORAS_CADUCIDAD_SESION", ge=1)
-    session_secret: SecretStr = Field(validation_alias="CE_CLAVE_SESION", min_length=32)
+    session_secret: StrongSecret = Field(validation_alias="CE_CLAVE_SESION")
 
     # ── cuentas institucionales (RF-SES-04, SUP-2) ──
     # Sin un mecanismo de correo no hay registro: el sistema opera solo en modo anónimo, que
@@ -81,14 +171,11 @@ class Settings(BaseSettings):
     smtp_url: str = Field(validation_alias="CE_SMTP_URL")
     mail_sender: str = Field(validation_alias="CE_CORREO_REMITENTE")
 
-    # ── administración de contenidos (RF-SES-11, E-24) ──
-    # Puerta provisional: el E-25 la sustituye por la cuenta institucional con rol de
-    # administrador y su enlace de verificación de un solo uso (RF-SES-04).
-    admin_secret: SecretStr = Field(validation_alias="CE_CLAVE_ADMIN", min_length=32)
-    admin_email: str = Field(
-        validation_alias="CE_ADMIN_CORREO",
-        pattern=r"^[a-z0-9._%+-]+@([a-z0-9-]+\.)*uazuay\.edu\.ec$",
-    )
+    # ── administración de contenidos (RF-SES-11, decisión 12 del E-28) ──
+    # Dos factores: la cuenta institucional de un correo de la lista, que recibe el rol de
+    # administrador al entrar, y la clave de administración.
+    admin_secret: StrongSecret = Field(validation_alias="CE_CLAVE_ADMIN")
+    admin_emails: AdminEmails = Field(validation_alias="CE_ADMIN_CORREO")
 
     # ── límite de frecuencia de peticiones (RF-API-05) ──
     requests_per_minute: int = Field(validation_alias="CE_PETICIONES_POR_MINUTO", ge=1)
@@ -107,8 +194,9 @@ class BackupSettings(BaseSettings):
 
     model_config = _CONFIGURACION
 
-    passphrase: SecretStr = Field(validation_alias="CE_CLAVE_COPIAS")
-    """Con lo que se cifra la copia. Vacía, no se escribe ninguna copia (RNF-PRI-07)."""
+    passphrase: StrongOrEmptySecret = Field(validation_alias="CE_CLAVE_COPIAS")
+    """Con lo que se cifra la copia. Vacía, no se escribe ninguna copia (RNF-PRI-07); puesta, tiene
+    que ser tan fuerte como las demás claves (decisión 4 del E-28)."""
 
     directory: str = Field(validation_alias="CE_COPIAS_DIRECTORIO", min_length=1)
     hour: int = Field(validation_alias="CE_COPIAS_HORA", ge=0, le=23)

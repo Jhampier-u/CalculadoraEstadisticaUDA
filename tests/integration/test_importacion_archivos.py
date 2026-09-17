@@ -171,6 +171,7 @@ def test_el_anexo_b1_se_importa_igual_en_cada_codificacion_y_delimitador(
             "identificador": False,
             "nOmitido": 0,
             "nNoInterpretable": 0,
+            "separadorDecimal": None,
         },
         {
             "nombre": "Facultad",
@@ -180,6 +181,7 @@ def test_el_anexo_b1_se_importa_igual_en_cada_codificacion_y_delimitador(
             "identificador": False,
             "nOmitido": 0,
             "nNoInterpretable": 0,
+            "separadorDecimal": None,
         },
     ]
     # RF-IMP-07: las 20 primeras filas, con las tildes intactas en las tres codificaciones.
@@ -232,6 +234,7 @@ def test_la_coma_decimal_se_decide_con_la_columna_completa(cliente: TestClient) 
     assert vista["confirmacionesPendientes"] == []
     assert [fila[1] for fila in vista["filas"]] == [p / 10 for p in PUNTAJE[:20]]
     assert vista["columnas"][1]["escalaInferida"] == "metrica"
+    assert [c["separadorDecimal"] for c in vista["columnas"]] == [None, "coma"]
 
 
 def test_el_separador_decimal_ambiguo_no_se_decide_y_pide_confirmacion(cliente: TestClient) -> None:
@@ -246,16 +249,20 @@ def test_el_separador_decimal_ambiguo_no_se_decide_y_pide_confirmacion(cliente: 
     )
     # Mientras no se decide, los valores se enseñan tal como están escritos.
     assert vista["filas"][0] == [1, "1,550"]
+    assert vista["columnas"][1]["separadorDecimal"] is None
 
 
 def test_confirmar_con_la_ambiguedad_pendiente_se_rechaza_en_su_campo(cliente: TestClient) -> None:
+    """La decisión pendiente se señala en el campo que la responde, que es por columna desde la
+    decisión 1 tras la revisión E-28: antes se señalaba en «separadorDecimal», el de todo el
+    archivo, que sigue pudiendo responderla."""
     respuesta = _importar(
         cliente, "ponderado.csv", _archivo("anexo_b1_decimal_ambiguo.csv"), confirmar="true"
     )
     (detalle,) = _detalles(respuesta)
     assert respuesta.json()["codigo"] == "importacion"
     assert (detalle["ubicacion"], detalle["columna"], detalle["tipo"]) == (
-        ["body", "separadorDecimal"],
+        ["body", "separadoresDecimales", "Puntaje ponderado"],
         "Puntaje ponderado",
         "separador_decimal_ambiguo",
     )
@@ -282,6 +289,96 @@ def test_la_eleccion_del_usuario_resuelve_la_ambiguedad(
     assert vista["separadorDecimal"] == separador
     assert vista["confirmacionesPendientes"] == []
     assert [fila[1] for fila in vista["filas"]] == esperados
+
+
+DOS_AMBIGUAS = b"Caso;Nota;Ponderado;Bonificado\r\n1;74,5;1,550;2,125\r\n2;68;1,775;3,250\r\n3;81,25;1,700;2,000\r\n"
+"""Nota lleva coma decimal; Ponderado y Bonificado pueden llevar coma decimal o de miles."""
+
+
+def _separadores(**por_columna: str) -> str:
+    return json.dumps(por_columna, ensure_ascii=False)
+
+
+def test_cada_columna_ambigua_se_confirma_por_separado(cliente: TestClient) -> None:
+    """RF-IMP-05 y decisión 1 tras la revisión E-28: la coma de Nota no decide Ponderado ni
+    Bonificado. Cada una se pregunta, y se responde por columna en «separadoresDecimales»."""
+    vista = _vista(_importar(cliente, "dos.csv", DOS_AMBIGUAS))
+    assert [p["columna"] for p in vista["confirmacionesPendientes"]] == ["Ponderado", "Bonificado"]
+    assert [c["separadorDecimal"] for c in vista["columnas"]] == [None, "coma", None, None]
+
+    una = _separadores(Ponderado="coma")
+    respondida = _vista(_importar(cliente, "dos.csv", DOS_AMBIGUAS, separadoresDecimales=una))
+    assert [p["columna"] for p in respondida["confirmacionesPendientes"]] == ["Bonificado"]
+    assert [c["separadorDecimal"] for c in respondida["columnas"]] == [None, "coma", "coma", None]
+    assert respondida["filas"][0] == [1, 74.5, 1.55, "2,125"]
+
+    (detalle,) = _detalles(
+        _importar(cliente, "dos.csv", DOS_AMBIGUAS, confirmar="true", separadoresDecimales=una)
+    )
+    assert (detalle["ubicacion"], detalle["columna"], detalle["tipo"]) == (
+        ["body", "separadoresDecimales", "Bonificado"],
+        "Bonificado",
+        "separador_decimal_ambiguo",
+    )
+
+    las_dos = _separadores(Ponderado="coma", Bonificado="punto")
+    todas = _vista(_importar(cliente, "dos.csv", DOS_AMBIGUAS, separadoresDecimales=las_dos))
+    assert (todas["confirmacionesPendientes"], todas["separadorDecimal"]) == ([], None)
+    assert todas["filas"][0] == [1, 74.5, 1.55, 2125]
+
+
+def test_el_separador_de_todo_el_archivo_y_el_de_una_columna_se_combinan(
+    cliente: TestClient,
+) -> None:
+    """«separadorDecimal» sigue fijando el de todo el archivo; lo respondido para una columna
+    manda en ella. El del archivo es el de sus columnas con decimales cuando coinciden."""
+    vista = _vista(
+        _importar(
+            cliente,
+            "dos.csv",
+            DOS_AMBIGUAS,
+            separadorDecimal="coma",
+            separadoresDecimales=_separadores(Bonificado="punto"),
+        )
+    )
+    assert [c["separadorDecimal"] for c in vista["columnas"]] == [None, "coma", "coma", "punto"]
+    assert (vista["separadorDecimal"], vista["filas"][0]) == (None, [1, 74.5, 1.55, 2125])
+    comun = _vista(_importar(cliente, "dos.csv", DOS_AMBIGUAS, separadorDecimal="coma"))
+    assert comun["separadorDecimal"] == "coma"
+
+
+@pytest.mark.parametrize(
+    ("separadores", "ubicacion", "tipo", "columna"),
+    [
+        ("coma", ["body", "separadoresDecimales"], "separadores_no_json", None),
+        ('["coma"]', ["body", "separadoresDecimales"], "dict_type", None),
+        ('{"Ponderado": "auto"}', ["body", "separadoresDecimales", "Ponderado"], "literal_error", "Ponderado"),
+        ('{"Nota final": "coma"}', ["body", "separadoresDecimales", "Nota final"], "columna_inexistente", "Nota final"),
+    ],
+    ids=["no_es_json", "no_es_un_objeto", "valor_no_admitido", "columna_inexistente"],
+)  # fmt: skip
+def test_unos_separadores_por_columna_mal_escritos_se_rechazan_en_su_campo(
+    cliente: TestClient,
+    separadores: str,
+    ubicacion: list[str],
+    tipo: str,
+    columna: str | None,
+) -> None:
+    """RF-IUS-07, como en «escalas»: la causa, la ubicación dentro del campo y qué corregir."""
+    detalles = _detalles(
+        _importar(cliente, "dos.csv", DOS_AMBIGUAS, separadoresDecimales=separadores)
+    )
+    assert [(d["ubicacion"], d["tipo"], d["columna"]) for d in detalles] == [
+        (ubicacion, tipo, columna)
+    ]
+    assert detalles[0]["mensaje"] != text("validacion", "por_defecto")
+
+
+def test_el_separador_de_cada_columna_se_documenta_en_el_contrato(cliente: TestClient) -> None:
+    esquemas = cliente.get("/api/v1/openapi.json").json()["components"]["schemas"]
+    formulario = esquemas["ImportForm"]["properties"]
+    assert "coma" in formulario["separadoresDecimales"]["description"]
+    assert "separadorDecimal" in esquemas["PreviewColumn"]["properties"]
 
 
 # ─────────────────────────────── escalas declaradas (CU-02, 7a) ───────────────────────────────
@@ -388,6 +485,19 @@ def test_unas_escalas_mal_escritas_se_rechazan_en_su_campo_con_su_motivo(
     assert detalles[0]["mensaje"] != text("validacion", "por_defecto")
 
 
+def test_un_archivo_enviado_como_texto_se_rechaza_en_su_campo_con_su_motivo(
+    cliente: TestClient,
+) -> None:
+    """RF-IUS-07. La revisión E-28 lo encontró respondiendo «El valor no es válido»."""
+    respuesta = cliente.post("/api/v1/datasets/import", data={"archivo": "anexo_b1.csv"})
+    (detalle,) = _detalles(respuesta)
+    assert (detalle["ubicacion"], detalle["tipo"], detalle["mensaje"]) == (
+        ["body", "archivo"],
+        "archivo_no_adjunto",
+        text("validacion", "archivo_no_adjunto"),
+    )
+
+
 def test_el_campo_de_escalas_se_documenta_en_el_contrato(cliente: TestClient) -> None:
     especificacion = cliente.get("/api/v1/openapi.json").json()
     formulario = especificacion["components"]["schemas"]["ImportForm"]["properties"]
@@ -427,6 +537,7 @@ def test_las_celdas_vacias_son_ausentes_nunca_cero(cliente: TestClient) -> None:
             "identificador": False,
             "nOmitido": 1,
             "nNoInterpretable": 0,
+            "separadorDecimal": None,
         }
     ]
 
@@ -485,6 +596,19 @@ def test_un_xlsx_danado_se_rechaza(cliente: TestClient) -> None:
 def test_un_formato_no_admitido_se_rechaza_con_415(cliente: TestClient) -> None:
     respuesta = _importar(cliente, "anexo_b1.txt", _archivo("anexo_b1_utf8_coma.csv"))
     assert (respuesta.status_code, respuesta.json()["codigo"]) == (415, "formato_no_admitido")
+    # RF-IUS-07 y RF-API-03: la causa, qué hacer, con las extensiones que se admiten, y dónde.
+    mensaje = text("errores", "formato_no_admitido")
+    assert all(extension in mensaje for extension in (".csv", ".tsv", ".xlsx"))
+    assert respuesta.json()["mensaje"] == mensaje
+    assert respuesta.json()["detalles"] == [
+        {
+            "ubicacion": ["body", "archivo"],
+            "fila": None,
+            "columna": None,
+            "tipo": "formato_no_admitido",
+            "mensaje": mensaje,
+        }
+    ]
 
 
 def test_un_archivo_sin_datos_no_crea_ningun_conjunto(cliente: TestClient) -> None:
@@ -683,9 +807,10 @@ NEGATIVA_GENERAL_DEL_PROXY = "/interno/envio-demasiado-grande"
 """Donde el proxy pide el mensaje de cualquier otro envío que no cabe."""
 
 
-def test_la_negativa_general_del_proxy_indica_el_limite_y_el_tamano_recibido() -> None:
+def test_la_negativa_general_indica_limite_tamano_y_como_cargar_un_conjunto_grande() -> None:
     """Medido: un conjunto de 100 000 × 50 decimales en JSON (24 MB) recibía la página de Nginx.
-    No es un archivo: el mensaje habla del envío."""
+    No es un archivo: el mensaje habla del envío. Y dice cómo se carga un conjunto de ese tamaño,
+    que por JSON no cabe: importándolo como archivo (decisión 2 tras la revisión E-28, RNF-REN-02)."""
     with _cliente() as cliente:
         respuesta = cliente.get(
             NEGATIVA_GENERAL_DEL_PROXY,
@@ -694,17 +819,21 @@ def test_la_negativa_general_del_proxy_indica_el_limite_y_el_tamano_recibido() -
     assert respuesta.status_code == 413
     assert respuesta.json() == {
         "codigo": "envio_demasiado_grande",
-        "mensaje": "El envío ocupa 24.25 MB y no puede superar 10 MB.",
+        "mensaje": (
+            "El envío ocupa 24.25 MB y no puede superar 10 MB. Para cargar un conjunto de datos "
+            "grande, impórtelo como archivo CSV, TSV o XLSX, que ocupa menos que en JSON."
+        ),
         "detalles": [],
     }
 
 
-def test_sin_tamano_declarado_la_negativa_general_indica_el_limite() -> None:
+def test_sin_tamano_la_negativa_general_indica_el_limite_y_como_cargar_un_conjunto_grande() -> None:
     with _cliente(CE_MAX_MB_ARCHIVO=3) as cliente:
         respuesta = cliente.get(NEGATIVA_GENERAL_DEL_PROXY)
     assert (respuesta.status_code, respuesta.json()["mensaje"]) == (
         413,
-        "El envío supera el máximo de 3 MB.",
+        "El envío supera el máximo de 3 MB. Para cargar un conjunto de datos grande, impórtelo "
+        "como archivo CSV, TSV o XLSX, que ocupa menos que en JSON.",
     )
 
 

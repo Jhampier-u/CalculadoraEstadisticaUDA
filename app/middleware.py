@@ -34,7 +34,17 @@ from app.logging_config import exception_summary, get_logger
 from app.repositories.users import session_generation
 from app.resources import text
 from app.services.importing import MIB, megabytes
-from app.sessions import ACCOUNT_COOKIE, ADMIN_COOKIE, SessionClaim, account_claim, admin_claim
+from app.sessions import (
+    ACCOUNT_COOKIE,
+    ADMIN_COOKIE,
+    UNVERIFIED_SESSIONS,
+    SessionClaim,
+    account_claim,
+    account_options,
+    admin_claim,
+    admin_options,
+    deletion_header,
+)
 
 __all__ = [
     "UPLOAD_FORM_ALLOWANCE",
@@ -144,7 +154,9 @@ class RevokedSessionMiddleware:
     estuviera— y la respuesta la borra del navegador.
 
     Si MongoDB no responde, la cookie tampoco se usa en esa petición, pero no se borra: una sesión
-    no se pierde por un corte, y una revocada no se cuela por él.
+    no se pierde por un corte, y una revocada no se cuela por él. Queda anotada en el estado de la
+    petición (:data:`app.sessions.UNVERIFIED_SESSIONS`), para que salir no la dé por cerrada
+    (E-28, ASVS 4.0.3 V3.3.1).
 
     Solo cuesta una consulta, por el índice de ``_id``, a las peticiones que traen una sesión
     firmada. Lo de ``/static`` no la necesita y no la hace.
@@ -212,12 +224,13 @@ class RevokedSessionMiddleware:
             return ignored, set(ignored)
         except PyMongoError as error:
             _logger.warning("sesion_no_comprobada", **exception_summary(error))
+            scope.setdefault("state", {})[UNVERIFIED_SESSIONS] = frozenset(signed)
             return set(signed), set()
 
 
 _DELETION: Final = {
-    ACCOUNT_COOKIE: f"{ACCOUNT_COOKIE}=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=lax",
-    ADMIN_COOKIE: f"{ADMIN_COOKIE}=; Max-Age=0; Path=/admin; Secure; HttpOnly; SameSite=strict",
+    ACCOUNT_COOKIE: deletion_header(ACCOUNT_COOKIE, account_options()),
+    ADMIN_COOKIE: deletion_header(ADMIN_COOKIE, admin_options()),
 }
 """La cookie revocada, borrada con los mismos atributos con que se puso: si no, no se borra."""
 

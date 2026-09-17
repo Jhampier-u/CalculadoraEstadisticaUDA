@@ -26,11 +26,11 @@ from app.api.examples import EXPORT_REQUESTS
 from app.api.responses import (
     CHART_SERVICES_UNAVAILABLE,
     COMMON_RESPONSES,
-    NOT_FOUND,
+    EXPORT_ITEM_NOT_FOUND,
     validation_doc,
 )
 from app.capacity import PDF_PICTURE_BYTES, reserve_memory
-from app.errors import ApiError
+from app.errors import ApiError, NotFound
 from app.repositories.analyses import AnalysisRepository
 from app.repositories.catalog import load_catalog
 from app.repositories.datasets import DatasetRepository, StoredDataset
@@ -169,10 +169,13 @@ def chart_card(
     )
 
 
-async def _dataset(database: Database, dataset_id: str, owner: str) -> StoredDataset:
+async def _dataset(
+    database: Database, dataset_id: str, owner: str, kind: NotFound, location: list[str | int]
+) -> StoredDataset:
+    """El conjunto que cita un elemento; si no existe, el 404 lo localiza en ese elemento."""
     stored = await DatasetRepository(database).get(dataset_id, owner, now=now())
     if stored is None:
-        raise not_found()
+        raise not_found(kind, location)
     return stored
 
 
@@ -190,22 +193,30 @@ async def _collect(
 
     loaded: dict[str, StoredDataset] = {}
 
-    async def source_of(dataset_id: str) -> StoredDataset:
+    async def source_of(
+        dataset_id: str, kind: NotFound, location: list[str | int]
+    ) -> StoredDataset:
         # Un análisis y cinco gráficos del mismo conjunto lo leían seis veces, con todas sus
         # filas (medida de rendimiento, Tabla 21).
         if dataset_id not in loaded:
-            loaded[dataset_id] = stored = await _dataset(database, dataset_id, owner)
+            loaded[dataset_id] = stored = await _dataset(
+                database, dataset_id, owner, kind, location
+            )
             sources[dataset_id] = source_view(stored)
         return loaded[dataset_id]
 
     for number, item in enumerate(body.items, start=1):
+        # Lo que no existe se señala en su elemento, por su posición (RF-API-03).
+        element: list[str | int] = ["body", "elementos", number - 1]
         if item.kind == "analisis":
             assert item.analysis_id is not None
             saved = await AnalysisRepository(database).get(item.analysis_id, owner, now=moment)
             if saved is None:
-                raise not_found()
+                raise not_found("analisis_inexistente", [*element, "analisisId"])
             analysis = stored_analysis(saved.snapshot, created_at=saved.document.created_at)
-            await source_of(analysis.dataset_id)
+            await source_of(
+                analysis.dataset_id, "conjunto_del_analisis_inexistente", [*element, "analisisId"]
+            )
             cards.append(
                 CardExport(
                     view=card_from_analysis(analysis, number=number, labels=labels),
@@ -216,7 +227,9 @@ async def _collect(
             decimals = analysis.options.decimals
         elif item.kind == "grafico":
             assert item.chart is not None
-            stored = await source_of(item.chart.dataset_id)
+            stored = await source_of(
+                item.chart.dataset_id, "conjunto_inexistente", [*element, "grafico", "conjuntoId"]
+            )
             view = await run_in_threadpool(
                 chart_card,
                 item.chart,
@@ -230,7 +243,9 @@ async def _collect(
             decimals = item.chart.options.decimals
         else:
             assert item.sampling is not None
-            samplings.append(sampling_view(sampling_result(item.sampling), decimals=decimals))
+            # Con sus decimales, los de la Tabla 17: no trae convenio, y no toma el del elemento
+            # anterior (RF-OUT-05). La z, con seis, como en la pantalla (RF-MUE-04).
+            samplings.append(sampling_view(sampling_result(item.sampling), editorial=editorial))
 
     return ExportDocument(
         generated_at=moment,
@@ -411,7 +426,7 @@ async def export_response(
                 for media_type in EXPORT_MEDIA_TYPES.values()
             },
         },
-        **NOT_FOUND,
+        **EXPORT_ITEM_NOT_FOUND,
         **validation_doc("imagen_con_varios_elementos"),
         **CHART_SERVICES_UNAVAILABLE,
     },

@@ -132,6 +132,45 @@ def test_la_pantalla_de_trabajo_se_sirve_en_espanol(pagina: tuple[Any, Nodo]) ->
     assert "width=device-width" in str(vista.get("content"))
 
 
+def _pantalla_con(**cambios: object) -> Nodo:
+    """La pantalla servida con otra configuración, sin MongoDB."""
+    app = create_app(
+        settings=Settings.model_validate({**AJUSTES, **cambios}),
+        checks=[DependencyCheck(name="mongodb", probe=_responde)],
+        prepare_database=False,
+    )
+    with TestClient(app, base_url="https://testserver", raise_server_exceptions=False) as client:
+        respuesta = client.get("/")
+    assert respuesta.status_code == 200
+    return analizar(respuesta.text)
+
+
+def test_sin_registro_el_aviso_dice_que_el_trabajo_caduca_y_que_se_conserva_exportandolo(
+    pagina: tuple[Any, Nodo],
+) -> None:
+    """RF-SES-03 con el registro desactivado, que es la configuración por defecto (E-28).
+
+    La cabecera dice que no hay registro, así que el aviso no puede mandar a entrar con una
+    cuenta: dice que el trabajo caduca y que lo conserva exportándolo antes, en los formatos que
+    ofrece la barra de exportación.
+    """
+    _, raiz = pagina
+    assert _t("cuenta_sin_registro") in por_id(raiz, "cuenta").texto()
+    aviso = por_id(raiz, "aviso-caducidad")
+    assert aviso.texto() == _t("caducidad_aviso_sin_registro", horas=24)
+    assert "24" in aviso.texto()
+    for formato in ("exportar_pdf", "exportar_xlsx"):
+        assert _t(formato) in aviso.texto(), formato
+    assert aviso.texto() != _t("caducidad_aviso", horas=24)
+
+
+def test_con_registro_el_aviso_invita_a_entrar_para_conservar_el_trabajo() -> None:
+    """RF-SES-03 con el registro activo y un servidor de correo: el texto de siempre."""
+    raiz = _pantalla_con(CE_SMTP_URL="smtp+starttls://correo:clave@correo.uazuay.edu.ec:587")
+    assert raiz.buscar(lambda n: n.get("hx-post") == "/fragmentos/cuenta/entrar")
+    assert por_id(raiz, "aviso-caducidad").texto() == _t("caducidad_aviso", horas=24)
+
+
 def test_tiene_las_siete_zonas_de_la_tabla_13_en_su_orden_y_con_nombre(
     pagina: tuple[Any, Nodo],
 ) -> None:
@@ -608,6 +647,41 @@ def test_los_scripts_propios_no_evaluan_codigo_ni_incrustan_textos(script: str) 
     assert frases == []
 
 
+ESTADOS_DE_ERROR = (400, 403, 404, 405, 409, 413, 415, 422, 429, 500, 502, 503, 504)
+"""Los estados de error que puede recibir la rejilla: de la aplicación, del límite de peticiones,
+de la protección de los envíos y del proxy, que responde sin el cuerpo de error de la aplicación."""
+
+
+def test_la_zona_de_datos_declara_un_mensaje_con_causa_y_accion_para_cada_estado(
+    pagina: tuple[Any, Nodo],
+) -> None:
+    """RF-IUS-07 y RNF-USA-07: la rejilla ya no enseña «No se ha podido completar la operación
+    (código N)». Si una respuesta de error no trae el mensaje de la aplicación, el script usa el
+    que la pantalla declara para su estado; y para uno que no declara, uno que también dice qué
+    ha pasado y qué hacer, además del código."""
+    _, raiz = pagina
+    zona = por_id(raiz, "zona-datos")
+    declarados = {estado: zona.get(f"data-mensaje-{estado}") for estado in ESTADOS_DE_ERROR}
+    assert declarados == {estado: _t(f"rejilla_error_{estado}") for estado in ESTADOS_DE_ERROR}
+    assert len(set(declarados.values())) == len(ESTADOS_DE_ERROR)
+    desconocido = str(zona.get("data-mensaje-error"))
+    assert desconocido == _t("rejilla_error_desconocido", estado="{estado}")
+    for mensaje in (*map(str, declarados.values()), desconocido):
+        # La causa y, detrás, la acción: nunca un código solo.
+        assert re.search(r"[.:;] \S", mensaje), mensaje
+        assert len(mensaje.replace("{estado}", "").split()) >= 10, mensaje
+
+
+def test_el_script_de_la_rejilla_usa_el_mensaje_de_la_respuesta_o_el_de_su_estado() -> None:
+    """Primero el mensaje de la aplicación, que lleva la ubicación; si no lo hay, el de su estado; y
+    si el estado no tiene uno propio, el de un estado desconocido."""
+    codigo = _sin_comentarios("rejilla.js")
+    orden = ["cuerpo?.mensaje", "data-mensaje-${", "dataset.mensajeError"]
+    posiciones = [codigo.find(parte) for parte in orden]
+    assert -1 not in posiciones, dict(zip(orden, posiciones, strict=True))
+    assert posiciones == sorted(posiciones)
+
+
 def test_el_script_de_graficos_dibuja_la_especificacion_del_servidor_tal_cual() -> None:
     """RF-GRA-06 (E-21): la figura llega del servidor y se entrega a Plotly sin tocarla, y sin la
     barra de Plotly, cuyo botón de descarga dibujaría imágenes por una segunda ruta."""
@@ -643,6 +717,9 @@ def test_cambiar_de_modulo_devuelve_solo_el_fragmento_del_selector(
     assert _t(f"modulo_{modulo}_ayuda") in fragmento.texto()
     esperado = _t("variables_muestra") if modulo == "muestra" else _t("variables_vacio")
     assert esperado in fragmento.texto()
+    # Sin datos, solo el tamaño de muestra tiene algo que rellenar: su formulario (CU-07, RF-MUE-09).
+    campos = fragmento.buscar(lambda n: n.etiqueta == "input" and n.get("name") == "margenError")
+    assert len(campos) == (1 if modulo == "muestra" else 0)
 
 
 def test_un_modulo_que_no_existe_se_rechaza(cliente: TestClient) -> None:
@@ -795,6 +872,87 @@ def test_la_pantalla_no_forma_parte_del_contrato_de_la_interfaz(cliente: TestCli
     """La especificación OpenAPI describe los doce endpoints de la Tabla 14 y nada más."""
     rutas = cliente.get("/api/v1/openapi.json").json()["paths"]
     assert all(ruta.startswith("/api/v1/") for ruta in rutas)
+
+
+# ─────────────────────────────── lo que no se puede atender ───────────────────────────────
+
+NAVEGADOR = {"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
+"""Lo que envía un navegador al abrir una dirección."""
+
+
+@pytest.mark.parametrize("cabeceras", [NAVEGADOR, {}], ids=["navegador", "sin_accept"])
+def test_una_direccion_que_no_existe_abre_una_pagina_en_espanol_con_el_camino_de_vuelta(
+    cliente: TestClient, cabeceras: dict[str, str]
+) -> None:
+    """RNF-USA-07 y RF-IUS-07: quien abre en el navegador una dirección que no existe lee una página
+    en español con la causa y un enlace a la calculadora, no un cuerpo de error en JSON."""
+    respuesta = cliente.get("/resultados-de-ayer", headers=cabeceras)
+    assert respuesta.status_code == 404
+    assert respuesta.headers["content-type"] == "text/html; charset=utf-8"
+    assert "no-store" in respuesta.headers["cache-control"]
+    raiz = analizar(respuesta.text)
+    (html,) = raiz.buscar(lambda n: n.etiqueta == "html")
+    assert html.get("lang") == "es"
+    (titulo,) = raiz.buscar(lambda n: n.etiqueta == "title")
+    assert titulo.texto() == _t("titulo")
+    (principal,) = raiz.buscar(lambda n: n.etiqueta == "main")
+    (encabezado,) = raiz.buscar(lambda n: n.etiqueta == "h1")
+    assert encabezado.texto() == _t("no_encontrada_titulo")
+    assert _t("no_encontrada_causa") in principal.texto()
+    enlaces = principal.buscar(lambda n: n.etiqueta == "a" and n.get("href") == "/")
+    assert [nombre_accesible(raiz, enlace) for enlace in enlaces] == [_t("no_encontrada_volver")]
+    en_linea = [n for n in raiz.buscar(lambda n: n.etiqueta == "script") if not n.get("src")]
+    assert en_linea == []
+
+
+@pytest.mark.parametrize(
+    ("metodo", "ruta", "cabeceras"),
+    [
+        ("GET", "/api/v1/no-existe", NAVEGADOR),
+        ("GET", "/api/v1/datasets/6650a1b2c3d4e5f6a7b8c9d0/otra", NAVEGADOR),
+        ("GET", "/api", NAVEGADOR),
+        ("GET", "/api/v2/datasets", NAVEGADOR),
+        ("GET", "/fragmentos/no-existe", {**NAVEGADOR, "HX-Request": "true"}),
+        ("POST", "/no-existe", NAVEGADOR),
+    ],
+    ids=[
+        "interfaz",
+        "interfaz_anidada",
+        "raiz_de_la_interfaz",
+        "otra_version",
+        "fragmento",
+        "envio",
+    ],
+)
+def test_la_interfaz_los_fragmentos_y_los_envios_siguen_respondiendo_en_json(
+    cliente: TestClient, metodo: str, ruta: str, cabeceras: dict[str, str]
+) -> None:
+    """RF-API-03: la página es para quien abre una dirección en el navegador; lo demás lo lee un
+    programa o el script de la pantalla, que esperan el cuerpo de error común."""
+    respuesta = cliente.request(metodo, ruta, headers=cabeceras)
+    assert respuesta.status_code == 404
+    assert respuesta.headers["content-type"] == "application/json"
+    assert respuesta.json()["codigo"] == "no_encontrado"
+
+
+@pytest.mark.parametrize(
+    ("ruta", "datos", "ubicacion", "tipo"),
+    [
+        ("/fragmentos/rejilla/ejemplo", {"ejemplo": "anexo_b9"}, ["body", "ejemplo"], "ejemplo_inexistente"),
+        ("/fragmentos/rejilla/importacion", {"archivo": "notas.csv"}, ["body", "archivo"], "archivo_no_adjunto"),
+        ("/fragmentos/tarjetas/cerrar", {"receta": "{}"}, ["body", "receta"], "receta_no_valida"),
+    ],
+    ids=["ejemplo_que_no_existe", "archivo_como_texto", "receta_ilegible"],
+)  # fmt: skip
+def test_lo_que_la_pantalla_nunca_envia_se_rechaza_con_su_causa_y_su_accion(
+    cliente: TestClient, ruta: str, datos: dict[str, str], ubicacion: list[str], tipo: str
+) -> None:
+    """Una página de una versión anterior, o manipulada, no recibe «El valor no es válido»: la causa
+    y qué hacer, que casi siempre es recargar la página."""
+    respuesta = cliente.post(ruta, data=datos, headers={"HX-Request": "true"})
+    assert respuesta.status_code == 422, respuesta.text
+    (detalle,) = [d for d in respuesta.json()["detalles"] if d["ubicacion"] == ubicacion]
+    assert (detalle["tipo"], detalle["mensaje"]) == (tipo, text("validacion", tipo))
 
 
 # ─────────────────────────────── las plantillas ───────────────────────────────
