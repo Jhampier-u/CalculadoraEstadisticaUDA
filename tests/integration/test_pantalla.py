@@ -779,6 +779,20 @@ def test_sin_base_de_datos_la_pantalla_se_sirve_y_dice_que_no_puede_mostrar_los_
         )
         assert edicion.status_code == 503
         assert text("errores", "base_de_datos_no_disponible") in analizar(edicion.text).texto()
+        # Solo el mensaje, fuera de banda: sin HX-Reswap, el panel o la rejilla que apuntan a esta
+        # respuesta con outerHTML desaparecían de la página. También al mover una categoría.
+        assert edicion.headers["hx-reswap"] == "none"
+        orden = cliente.post(
+            "/fragmentos/rejilla/orden",
+            data={
+                "columna": "1",
+                "categoria": ["Alta", "Baja"],
+                "mover": "1",
+                "desplazamiento": "-1",
+            },
+            headers={"HX-Request": "true"},
+        )
+        assert (orden.status_code, orden.headers["hx-reswap"]) == (503, "none")
     finally:
         cliente.cookies.clear()
 
@@ -1057,6 +1071,12 @@ def test_el_arrastre_del_orden_usa_el_puntero_y_la_ruta_de_los_botones() -> None
     for campo in ("categoria", "mover", "desplazamiento"):
         assert re.search(rf"\b{campo}\s*:", codigo), campo
     assert '"Escape"' in codigo
+    # Lo que no llega a salir o falla vuelve a su sitio, también un error que rejilla.js da por bueno
+    # para pintar su mensaje: se mira el estado.
+    antes = _manejador(codigo, "htmx:beforeRequest")
+    assert "evento.defaultPrevented" in antes and "restaurar(actual)" in antes
+    despues = _manejador(codigo, "htmx:afterRequest")
+    assert re.search(r"estado >= 400", despues) and "restaurar(actual)" in despues
     assert re.search(r"matchMedia\(\s*\"\(prefers-reduced-motion: reduce\)\"\s*\)", codigo)
     assert ".animate(" in codigo
     assert not re.search(r"\.style\b|[\"']style[\"']|cssText", codigo)

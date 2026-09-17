@@ -499,7 +499,13 @@ def _panel(
 
 
 def _message(request: Request, message: _Message, *, status: int) -> HTMLResponse:
-    return _respond(request, _base(message), status=status)
+    """Solo el mensaje, fuera de banda, y nada que sustituir.
+
+    Quien lo pidió puede apuntar a la rejilla o al panel con ``outerHTML``, como «Insertar fila» o
+    los botones y el arrastre del orden: sustituirlos por esta respuesta, que no trae nada más, los
+    borraría de la página.
+    """
+    return _respond(request, _base(message), status=status, headers={"HX-Reswap": "none"})
 
 
 def _changes(

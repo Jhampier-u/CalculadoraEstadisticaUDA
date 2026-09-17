@@ -348,6 +348,27 @@ def test_una_celda_incompatible_se_senala_con_su_motivo_sin_impedir_la_edicion(
     assert rejilla.conjunto()["incidencias"] == []
 
 
+def test_un_rechazo_que_solo_trae_su_mensaje_no_borra_la_rejilla_ni_el_panel(
+    mongo_uri: str, nombre_base: str
+) -> None:
+    """Un rechazo, como pasar del límite de filas, vuelve solo con su mensaje fuera de banda. Los
+    botones que lo piden apuntan a la rejilla o al panel con ``outerHTML``, y sustituirlos por esa
+    respuesta, que no trae nada más, los borraba de la página: visto en el navegador con «Insertar
+    fila» y con el orden de las categorías (RF-TIP-05). La respuesta dice que no se sustituya nada."""
+    with TestClient(
+        create_app(_ajustes(mongo_uri, nombre_base, CE_MAX_FILAS=24)),
+        raise_server_exceptions=False,
+        base_url="https://testserver",
+    ) as cliente:
+        rejilla = Rejilla(cliente)
+        assert rejilla.pegar(B1_TSV, destino="nombres").status_code == 200
+        respuesta = rejilla.enviar("/fragmentos/rejilla/filas/insertar", fila=2)
+        assert respuesta.status_code == 422
+        assert respuesta.headers["hx-reswap"] == "none"
+        assert "24" in _mensaje(analizar(respuesta.text))
+        assert not analizar(respuesta.text).buscar(lambda n: n.get("id") == "rejilla")
+
+
 def test_escribir_mas_alla_del_limite_de_filas_se_rechaza_con_el_limite(
     mongo_uri: str, nombre_base: str
 ) -> None:

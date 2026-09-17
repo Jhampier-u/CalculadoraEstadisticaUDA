@@ -203,7 +203,8 @@
   });
 
   // Lo soltado que no llega a salir, porque la rejilla retiene sus envíos mientras reintenta guardar
-  // (rejilla.js), vuelve a su sitio; y lo que sale y falla, también.
+  // (rejilla.js), vuelve a su sitio; y lo que sale y falla, también. Un fallo se mira por su estado:
+  // rejilla.js da por buena la respuesta de error que trae HTML, para pintar su mensaje.
   document.addEventListener("htmx:beforeRequest", (evento) => {
     const actual = enviados.get(evento.detail?.etc?.values);
     if (actual !== undefined && evento.defaultPrevented) {
@@ -216,7 +217,8 @@
     const actual = enviados.get(evento.detail?.etc?.values);
     if (actual !== undefined) {
       enviados.delete(evento.detail.etc.values);
-      if (!evento.detail.successful) {
+      const estado = evento.detail.xhr?.status ?? 0;
+      if (!evento.detail.successful || estado === 0 || estado >= 400) {
         restaurar(actual);
       }
     }
