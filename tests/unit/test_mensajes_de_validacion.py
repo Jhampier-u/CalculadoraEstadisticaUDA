@@ -121,6 +121,7 @@ _VALIDADOR_DE_FASTAPI: object = getattr(UploadFile._validate, "__func__", Upload
 
 CAMPOS_EN_JSON: dict[str, TypeAdapter[Any]] = {
     "escalas": datasets_api._IMPORT_SCALES,
+    "separadoresDecimales": datasets_api._DECIMAL_SEPARATORS,
 }
 """Los campos de un formulario que llevan JSON y se validan dentro de su ruta."""
 

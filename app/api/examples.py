@@ -38,6 +38,7 @@ from app.schemas.charts import ChartRequest
 from app.schemas.datasets import (
     DataOrigin,
     Dataset,
+    DecimalSeparator,
     ImportPreview,
 )
 from app.schemas.errors import ErrorBody, ErrorDetail
@@ -252,11 +253,14 @@ def _delimited(rows: list[list[Any]]) -> bytes:
     return output.getvalue().encode("utf-8")
 
 
-def _preview(filename: str, data: bytes) -> ImportPreview:
-    """La vista previa que devuelve la importación, con las opciones automáticas."""
-    options = ImportOptions()
+def _preview(filename: str, data: bytes, options: ImportOptions | None = None) -> ImportPreview:
+    """La vista previa que devuelve la importación, con las opciones automáticas si no se dan."""
     return import_file(
-        data, filename=filename, name=None, options=options, limits=_IMPORT_LIMITS
+        data,
+        filename=filename,
+        name=None,
+        options=options or ImportOptions(),
+        limits=_IMPORT_LIMITS,
     ).preview
 
 
@@ -272,14 +276,17 @@ def _import_rejection(filename: str, data: bytes) -> Any:
 _B1_HEADER = ["Puntaje", "Facultad"]
 _B1_PREVIEW = _preview("anexo_b1.csv", _delimited([_B1_HEADER, *_B1_ROWS]))
 _B8_PREVIEW = _preview("anexo_b8.csv", _delimited([["Satisfacción"], *_B8_ROWS]))
-_WEIGHTED_PREVIEW = _preview(
+_WEIGHTED = _delimited(
+    [
+        ["Caso", "Puntaje ponderado"],
+        *[[case, f"{score * 25:,}"] for case, score in enumerate(B1_PUNTAJE, start=1)],
+    ]
+)
+_WEIGHTED_PREVIEW = _preview("ponderado.csv", _WEIGHTED)
+_WEIGHTED_ANSWERED = _preview(
     "ponderado.csv",
-    _delimited(
-        [
-            ["Caso", "Puntaje ponderado"],
-            *[[case, f"{score * 25:,}"] for case, score in enumerate(B1_PUNTAJE, start=1)],
-        ]
-    ),
+    _WEIGHTED,
+    ImportOptions(decimal_separators={"Puntaje ponderado": DecimalSeparator.POINT}),
 )
 _DAMAGED_B1 = (
     _delimited([_B1_HEADER, *_B1_ROWS[:4]])
@@ -307,6 +314,13 @@ IMPORT_PREVIEW_RESPONSES: dict[str, Example] = {
         "El Puntaje del Anexo B.1 multiplicado por 25, con separador de miles. «1,550» "
         "puede ser 1550 o 1.55, y ningún valor de la columna lo resuelve: en lugar de "
         "decidir, la vista previa pide elegir (RF-IMP-05).",
+    ),
+    "separador_respondido_por_columna": _example(
+        "Separador decimal respondido para su columna",
+        _dump(_WEIGHTED_ANSWERED),
+        'El mismo archivo con separadoresDecimales = {"Puntaje ponderado": "punto"}: la coma '
+        "es de miles, «1,550» es 1550 y ya no queda nada por confirmar. Cada columna ambigua "
+        "se pregunta y se responde por separado; la evidencia de otra columna no la decide.",
     ),
 }
 

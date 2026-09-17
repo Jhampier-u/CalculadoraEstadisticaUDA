@@ -28,6 +28,8 @@ responde la vista previa en el panel. Cada corrección vuelve a enviar el archiv
 el servidor lo lee y lo borra en la misma petición (RNF-SEG-03). La vista previa y el conjunto que
 se crea son los de ``POST /api/v1/datasets/import``, con el mismo servicio. Importar sustituye el
 conjunto de la rejilla, y la vista previa lo avisa antes: su botón «Importar» es la confirmación.
+Cada columna de separador decimal ambiguo se responde en su propio desplegable, y no se importa
+mientras quede alguna sin responder (RF-IMP-05).
 
 **Respuestas.** Una celda cambia con sustituciones fuera de banda (``hx-swap-oob``) de las
 celdas y cabeceras que cambian. Si cambia la forma de la rejilla, o tras pegar, insertar o
@@ -205,6 +207,11 @@ class ImportForm(GridState):
     scales: list[MeasurementScale] = Field(default_factory=list, alias="escala")
     inferred: list[MeasurementScale] = Field(default_factory=list, alias="inferida")
     orders: list[str] = Field(default_factory=list, alias="orden")
+    # El desplegable del separador de cada columna ambigua: su columna y lo elegido (RF-IMP-05).
+    separator_columns: list[str] = Field(default_factory=list, alias="separadorColumna")
+    separator_answers: list[Literal["", "punto", "coma"]] = Field(
+        default_factory=list, alias="separadorDeColumna"
+    )
 
 
 class ImportOrderForm(_Form):
@@ -1136,7 +1143,12 @@ async def _confirm_import(
             else t("importacion_orden_pendiente", columna=unordered)
         )
         view = import_view.import_view(
-            preview, filename=filename, replaces_data=grid.content.has_data(), notice=notice
+            preview,
+            filename=filename,
+            replaces_data=grid.content.has_data(),
+            notice=notice,
+            decimal_choice=options.decimal_separator,
+            decimal_answers=options.decimal_separators,
         )
         return _import_response(request, {"vista": view}, status=422, retarget=True)
     typed, rows = await run_in_threadpool(typed_from_import, result)
@@ -1188,6 +1200,9 @@ async def import_file(
         decimal_separator=form.decimal_separator,
         sheet=form.sheet or None,
         scales=import_view.declarations(form.columns, form.scales, form.inferred, form.orders),
+        decimal_separators=import_view.decimal_answers(
+            form.separator_columns, form.separator_answers
+        ),
     )
     # Antes de leerlo: leer un archivo ocupa en memoria varias veces su tamaño (RNF-REN-04).
     await reserve_memory(import_memory(form.file.size or 0, confirm=form.confirm))
@@ -1217,7 +1232,11 @@ async def import_file(
     except ConnectionFailure as error:
         return _unavailable(request, error)
     view = import_view.import_view(
-        result.preview, filename=filename, replaces_data=grid.content.has_data()
+        result.preview,
+        filename=filename,
+        replaces_data=grid.content.has_data(),
+        decimal_choice=options.decimal_separator,
+        decimal_answers=options.decimal_separators,
     )
     # Recién elegido el archivo, el foco va a la vista previa; al corregirla, se queda en el control.
     return _import_response(request, {"vista": view, "nueva": not form.columns}, session=response)

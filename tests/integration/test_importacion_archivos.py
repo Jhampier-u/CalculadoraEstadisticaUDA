@@ -171,6 +171,7 @@ def test_el_anexo_b1_se_importa_igual_en_cada_codificacion_y_delimitador(
             "identificador": False,
             "nOmitido": 0,
             "nNoInterpretable": 0,
+            "separadorDecimal": None,
         },
         {
             "nombre": "Facultad",
@@ -180,6 +181,7 @@ def test_el_anexo_b1_se_importa_igual_en_cada_codificacion_y_delimitador(
             "identificador": False,
             "nOmitido": 0,
             "nNoInterpretable": 0,
+            "separadorDecimal": None,
         },
     ]
     # RF-IMP-07: las 20 primeras filas, con las tildes intactas en las tres codificaciones.
@@ -232,6 +234,7 @@ def test_la_coma_decimal_se_decide_con_la_columna_completa(cliente: TestClient) 
     assert vista["confirmacionesPendientes"] == []
     assert [fila[1] for fila in vista["filas"]] == [p / 10 for p in PUNTAJE[:20]]
     assert vista["columnas"][1]["escalaInferida"] == "metrica"
+    assert [c["separadorDecimal"] for c in vista["columnas"]] == [None, "coma"]
 
 
 def test_el_separador_decimal_ambiguo_no_se_decide_y_pide_confirmacion(cliente: TestClient) -> None:
@@ -246,16 +249,20 @@ def test_el_separador_decimal_ambiguo_no_se_decide_y_pide_confirmacion(cliente: 
     )
     # Mientras no se decide, los valores se enseñan tal como están escritos.
     assert vista["filas"][0] == [1, "1,550"]
+    assert vista["columnas"][1]["separadorDecimal"] is None
 
 
 def test_confirmar_con_la_ambiguedad_pendiente_se_rechaza_en_su_campo(cliente: TestClient) -> None:
+    """La decisión pendiente se señala en el campo que la responde, que es por columna desde la
+    decisión 1 tras la revisión E-28: antes se señalaba en «separadorDecimal», el de todo el
+    archivo, que sigue pudiendo responderla."""
     respuesta = _importar(
         cliente, "ponderado.csv", _archivo("anexo_b1_decimal_ambiguo.csv"), confirmar="true"
     )
     (detalle,) = _detalles(respuesta)
     assert respuesta.json()["codigo"] == "importacion"
     assert (detalle["ubicacion"], detalle["columna"], detalle["tipo"]) == (
-        ["body", "separadorDecimal"],
+        ["body", "separadoresDecimales", "Puntaje ponderado"],
         "Puntaje ponderado",
         "separador_decimal_ambiguo",
     )
@@ -282,6 +289,96 @@ def test_la_eleccion_del_usuario_resuelve_la_ambiguedad(
     assert vista["separadorDecimal"] == separador
     assert vista["confirmacionesPendientes"] == []
     assert [fila[1] for fila in vista["filas"]] == esperados
+
+
+DOS_AMBIGUAS = b"Caso;Nota;Ponderado;Bonificado\r\n1;74,5;1,550;2,125\r\n2;68;1,775;3,250\r\n3;81,25;1,700;2,000\r\n"
+"""Nota lleva coma decimal; Ponderado y Bonificado pueden llevar coma decimal o de miles."""
+
+
+def _separadores(**por_columna: str) -> str:
+    return json.dumps(por_columna, ensure_ascii=False)
+
+
+def test_cada_columna_ambigua_se_confirma_por_separado(cliente: TestClient) -> None:
+    """RF-IMP-05 y decisión 1 tras la revisión E-28: la coma de Nota no decide Ponderado ni
+    Bonificado. Cada una se pregunta, y se responde por columna en «separadoresDecimales»."""
+    vista = _vista(_importar(cliente, "dos.csv", DOS_AMBIGUAS))
+    assert [p["columna"] for p in vista["confirmacionesPendientes"]] == ["Ponderado", "Bonificado"]
+    assert [c["separadorDecimal"] for c in vista["columnas"]] == [None, "coma", None, None]
+
+    una = _separadores(Ponderado="coma")
+    respondida = _vista(_importar(cliente, "dos.csv", DOS_AMBIGUAS, separadoresDecimales=una))
+    assert [p["columna"] for p in respondida["confirmacionesPendientes"]] == ["Bonificado"]
+    assert [c["separadorDecimal"] for c in respondida["columnas"]] == [None, "coma", "coma", None]
+    assert respondida["filas"][0] == [1, 74.5, 1.55, "2,125"]
+
+    (detalle,) = _detalles(
+        _importar(cliente, "dos.csv", DOS_AMBIGUAS, confirmar="true", separadoresDecimales=una)
+    )
+    assert (detalle["ubicacion"], detalle["columna"], detalle["tipo"]) == (
+        ["body", "separadoresDecimales", "Bonificado"],
+        "Bonificado",
+        "separador_decimal_ambiguo",
+    )
+
+    las_dos = _separadores(Ponderado="coma", Bonificado="punto")
+    todas = _vista(_importar(cliente, "dos.csv", DOS_AMBIGUAS, separadoresDecimales=las_dos))
+    assert (todas["confirmacionesPendientes"], todas["separadorDecimal"]) == ([], None)
+    assert todas["filas"][0] == [1, 74.5, 1.55, 2125]
+
+
+def test_el_separador_de_todo_el_archivo_y_el_de_una_columna_se_combinan(
+    cliente: TestClient,
+) -> None:
+    """«separadorDecimal» sigue fijando el de todo el archivo; lo respondido para una columna
+    manda en ella. El del archivo es el de sus columnas con decimales cuando coinciden."""
+    vista = _vista(
+        _importar(
+            cliente,
+            "dos.csv",
+            DOS_AMBIGUAS,
+            separadorDecimal="coma",
+            separadoresDecimales=_separadores(Bonificado="punto"),
+        )
+    )
+    assert [c["separadorDecimal"] for c in vista["columnas"]] == [None, "coma", "coma", "punto"]
+    assert (vista["separadorDecimal"], vista["filas"][0]) == (None, [1, 74.5, 1.55, 2125])
+    comun = _vista(_importar(cliente, "dos.csv", DOS_AMBIGUAS, separadorDecimal="coma"))
+    assert comun["separadorDecimal"] == "coma"
+
+
+@pytest.mark.parametrize(
+    ("separadores", "ubicacion", "tipo", "columna"),
+    [
+        ("coma", ["body", "separadoresDecimales"], "separadores_no_json", None),
+        ('["coma"]', ["body", "separadoresDecimales"], "dict_type", None),
+        ('{"Ponderado": "auto"}', ["body", "separadoresDecimales", "Ponderado"], "literal_error", "Ponderado"),
+        ('{"Nota final": "coma"}', ["body", "separadoresDecimales", "Nota final"], "columna_inexistente", "Nota final"),
+    ],
+    ids=["no_es_json", "no_es_un_objeto", "valor_no_admitido", "columna_inexistente"],
+)  # fmt: skip
+def test_unos_separadores_por_columna_mal_escritos_se_rechazan_en_su_campo(
+    cliente: TestClient,
+    separadores: str,
+    ubicacion: list[str],
+    tipo: str,
+    columna: str | None,
+) -> None:
+    """RF-IUS-07, como en «escalas»: la causa, la ubicación dentro del campo y qué corregir."""
+    detalles = _detalles(
+        _importar(cliente, "dos.csv", DOS_AMBIGUAS, separadoresDecimales=separadores)
+    )
+    assert [(d["ubicacion"], d["tipo"], d["columna"]) for d in detalles] == [
+        (ubicacion, tipo, columna)
+    ]
+    assert detalles[0]["mensaje"] != text("validacion", "por_defecto")
+
+
+def test_el_separador_de_cada_columna_se_documenta_en_el_contrato(cliente: TestClient) -> None:
+    esquemas = cliente.get("/api/v1/openapi.json").json()["components"]["schemas"]
+    formulario = esquemas["ImportForm"]["properties"]
+    assert "coma" in formulario["separadoresDecimales"]["description"]
+    assert "separadorDecimal" in esquemas["PreviewColumn"]["properties"]
 
 
 # ─────────────────────────────── escalas declaradas (CU-02, 7a) ───────────────────────────────
@@ -440,6 +537,7 @@ def test_las_celdas_vacias_son_ausentes_nunca_cero(cliente: TestClient) -> None:
             "identificador": False,
             "nOmitido": 1,
             "nNoInterpretable": 0,
+            "separadorDecimal": None,
         }
     ]
 

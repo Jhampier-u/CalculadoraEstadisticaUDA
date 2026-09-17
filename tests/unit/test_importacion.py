@@ -231,13 +231,62 @@ def test_una_columna_con_las_dos_convenciones_es_ambigua() -> None:
     assert _decision(Nota=["74,5", "74.25"]) == (None, ("Nota",))
 
 
-def test_la_evidencia_de_otra_columna_resuelve_la_ambiguedad() -> None:
-    """Un archivo usa una sola convención: si Nota tiene coma decimal, «1,550» es 1.55."""
-    assert _decision(Nota=["74,5"], Ponderado=["1,550", "1,775"]) == (DecimalSeparator.COMMA, ())
+def test_la_evidencia_de_otra_columna_no_resuelve_la_ambiguedad() -> None:
+    """Decisión 1 tras la revisión E-28 (RF-IMP-05, CU-02 4a): cada columna se decide solo con sus
+    propios valores, y si sigue siendo ambigua se pregunta por ella. Que Nota lleve coma decimal
+    no dice nada de «1,550». Antes la decidía sin preguntar, suponiendo que un archivo usa una
+    sola convención: la decisión 1 lo descarta."""
+    decision = decide_decimal_separator([("Nota", ["74,5"]), ("Ponderado", ["1,550", "1,775"])])
+    assert (dict(decision.separators), decision.undecided) == (
+        {"Nota": DecimalSeparator.COMMA},
+        ("Ponderado",),
+    )
+    assert decision.separator is None
 
 
-def test_dos_columnas_con_convenciones_opuestas_piden_confirmar_las_dos() -> None:
-    assert _decision(Estatura=["1,72"], Peso=["68.25"]) == (None, ("Estatura", "Peso"))
+def test_dos_columnas_con_convenciones_opuestas_se_leen_cada_una_con_la_suya() -> None:
+    """Decisión 1: ninguna de las dos es ambigua, así que no hay nada que preguntar. Antes se
+    preguntaba por las dos, porque la otra columna contradecía la convención: ya no cuenta. El
+    archivo no tiene un separador común, y la vista previa da el de cada columna."""
+    decision = decide_decimal_separator([("Estatura", ["1,72"]), ("Peso", ["68.25"])])
+    assert (dict(decision.separators), decision.undecided, decision.separator) == (
+        {"Estatura": DecimalSeparator.COMMA, "Peso": DecimalSeparator.POINT},
+        (),
+        None,
+    )
+
+
+def test_la_respuesta_para_una_columna_la_decide_a_ella_y_a_ninguna_otra() -> None:
+    """La confirmación es por columna (decisión 1): responder Ponderado no responde Bonificado."""
+    columnas = [("Ponderado", ["1,550"]), ("Bonificado", ["2,125"])]
+    decision = decide_decimal_separator(columnas, answers={"Ponderado": DecimalSeparator.COMMA})
+    assert (dict(decision.separators), decision.undecided) == (
+        {"Ponderado": DecimalSeparator.COMMA},
+        ("Bonificado",),
+    )
+
+
+def test_el_separador_de_todo_el_archivo_decide_las_columnas_que_no_tienen_respuesta() -> None:
+    """Sigue siendo posible fijarlo para todo el archivo; la respuesta de una columna manda en ella."""
+    columnas = [("Nota", ["74,5"]), ("Ponderado", ["1,550"]), ("Bonificado", ["2,125"])]
+    decision = decide_decimal_separator(
+        columnas, chosen=DecimalSeparator.POINT, answers={"Bonificado": DecimalSeparator.COMMA}
+    )
+    assert dict(decision.separators) == {
+        "Nota": DecimalSeparator.POINT,
+        "Ponderado": DecimalSeparator.POINT,
+        "Bonificado": DecimalSeparator.COMMA,
+    }
+    assert decision.undecided == ()
+
+
+def test_una_columna_sin_decimales_no_tiene_separador_aunque_se_elija_uno() -> None:
+    decision = decide_decimal_separator(
+        [("Puntaje", ["62", "71"]), ("Facultad", ["Diseño"])],
+        chosen=DecimalSeparator.COMMA,
+        answers={"Puntaje": DecimalSeparator.POINT},
+    )
+    assert (dict(decision.separators), decision.undecided, decision.separator) == ({}, (), None)
 
 
 def test_sin_ningun_separador_no_hay_nada_que_decidir() -> None:
@@ -510,6 +559,80 @@ def test_lo_que_se_crea_es_lo_que_muestra_la_vista_previa() -> None:
     variable = _tipificada(resultado, "Nota")
     assert (variable.typing.scale, variable.inferred) == (Scale.NOMINAL, True)
     assert variable.variable.valid_values() == ("74,5", "74.25")
+
+
+DOS_AMBIGUAS = _csv(
+    "Caso;Nota;Ponderado;Bonificado",
+    "1;74,5;1,550;2,125",
+    "2;68;1,775;3,250",
+    "3;81,25;1,700;2,000",
+)
+"""Nota lleva coma decimal; Ponderado y Bonificado pueden llevar coma decimal o de miles."""
+
+
+def test_la_vista_previa_da_el_separador_de_cada_columna_y_pregunta_por_cada_ambigua() -> None:
+    """RF-IMP-05 y decisión 1: una confirmación pendiente por columna ambigua, y el separador de
+    cada columna, null si no tiene decimales o si está pendiente."""
+    resultado = _importar(DOS_AMBIGUAS, delimiter=Delimiter.SEMICOLON)
+    vista = resultado.preview
+    assert [(c.name, c.decimal_separator) for c in vista.columns] == [
+        ("Caso", None),
+        ("Nota", DecimalSeparator.COMMA),
+        ("Ponderado", None),
+        ("Bonificado", None),
+    ]
+    assert [(p.kind, p.column) for p in vista.pending] == [
+        ("separador_decimal_ambiguo", "Ponderado"),
+        ("separador_decimal_ambiguo", "Bonificado"),
+    ]
+    assert vista.decimal_separator is None
+    assert vista.rows[0] == [1, 74.5, "1,550", "2,125"]
+
+
+def test_cada_columna_se_lee_con_el_separador_que_se_responde_para_ella() -> None:
+    resultado = _importar(
+        DOS_AMBIGUAS,
+        delimiter=Delimiter.SEMICOLON,
+        decimal_separators={
+            "Ponderado": DecimalSeparator.COMMA,
+            "Bonificado": DecimalSeparator.POINT,
+        },
+    )
+    vista = resultado.preview
+    assert vista.pending == []
+    assert [c.decimal_separator for c in vista.columns] == [
+        None,
+        DecimalSeparator.COMMA,
+        DecimalSeparator.COMMA,
+        DecimalSeparator.POINT,
+    ]
+    # Las columnas con decimales no coinciden: el archivo no tiene un separador común.
+    assert vista.decimal_separator is None
+    assert vista.rows[0] == [1, 74.5, 1.55, 2125]
+    assert _tipificada(resultado, "Ponderado").variable.valid_values() == (1.55, 1.775, 1.7)
+    assert _tipificada(resultado, "Bonificado").variable.valid_values() == (2125, 3250, 2000)
+
+
+def test_el_separador_del_archivo_es_el_de_sus_columnas_con_decimales_si_coinciden() -> None:
+    resultado = _importar(
+        DOS_AMBIGUAS,
+        delimiter=Delimiter.SEMICOLON,
+        decimal_separators={
+            "Ponderado": DecimalSeparator.COMMA,
+            "Bonificado": DecimalSeparator.COMMA,
+        },
+    )
+    assert resultado.preview.decimal_separator is DecimalSeparator.COMMA
+
+
+def test_la_respuesta_para_una_columna_que_no_existe_se_informa_sin_aplicarse() -> None:
+    resultado = _importar(
+        DOS_AMBIGUAS,
+        delimiter=Delimiter.SEMICOLON,
+        decimal_separators={"Nota final": DecimalSeparator.COMMA},
+    )
+    assert resultado.unknown_separators == ("Nota final",)
+    assert [p.column for p in resultado.preview.pending] == ["Ponderado", "Bonificado"]
 
 
 def test_una_escala_declarada_en_una_columna_pendiente_espera_al_separador() -> None:

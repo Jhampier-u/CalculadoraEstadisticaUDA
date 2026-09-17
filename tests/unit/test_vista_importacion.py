@@ -10,7 +10,8 @@ from __future__ import annotations
 import json
 
 from app.schemas.common import MeasurementScale
-from app.services.import_view import declarations, moved_focus, order_view
+from app.schemas.datasets import DecimalSeparator
+from app.services.import_view import decimal_answers, declarations, moved_focus, order_view
 from app.services.importing import ScaleDeclaration
 from core.models import Scale
 
@@ -55,6 +56,16 @@ def test_una_ordinal_sin_orden_o_con_uno_mal_formado_recibe_el_de_aparicion() ->
     ):
         (declarada,) = declarations(["Satisfacción"], [ORDINAL], [NOMINAL], ordenes)
         assert declarada.categories is None, ordenes
+
+
+def test_lo_elegido_en_el_desplegable_de_cada_columna_es_su_respuesta() -> None:
+    """RF-IMP-05 y decisión 1: cada desplegable de columna envía su nombre y lo elegido. Sin elegir
+    no responde nada, y lo que la pantalla nunca ofrece no se toma por una respuesta."""
+    columnas = ["Ponderado", "Bonificado", "Nota", "Otra"]
+    assert decimal_answers(columnas, ["coma", "", "punto", "auto"]) == {
+        "Ponderado": DecimalSeparator.COMMA,
+        "Nota": DecimalSeparator.POINT,
+    }
 
 
 def test_cada_boton_del_orden_anade_solo_su_movimiento() -> None:

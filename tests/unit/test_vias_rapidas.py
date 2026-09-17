@@ -143,7 +143,8 @@ def _oraculo_typed_column(
     if name in decision.undecided:
         placeholders = [0 if isinstance(cell, str) else cell for cell in readable]
         return readable, _oraculo_infer_scale(placeholders), missing, unreadable
-    separator = decision.separator or DecimalSeparator.POINT
+    # Desde la decisión 1 tras la revisión E-28, el separador es el de la columna.
+    separator = decision.separators.get(name) or DecimalSeparator.POINT
     parsed = [
         _oraculo_parse_number(cell, separator) if isinstance(cell, str) else cell
         for cell in readable
@@ -432,30 +433,36 @@ def test_el_veredicto_de_una_columna_es_el_de_siempre(celdas: list[RawCell]) -> 
 
 
 @given(st.lists(_columnas_homogeneas(), min_size=1, max_size=4))
-def test_la_decision_del_separador_es_la_de_siempre(columnas: list[list[RawCell]]) -> None:
+def test_la_decision_del_separador_es_la_del_veredicto_de_cada_columna(
+    columnas: list[list[RawCell]],
+) -> None:
+    """Decisión 1 tras la revisión E-28 (RF-IMP-05): cada columna se decide solo con sus valores.
+    La que dice punto o coma se lee con él; la ambigua o la que mezcla las dos convenciones espera
+    confirmación; la que no dice nada no tiene separador. Antes, la evidencia de una columna
+    decidía las demás, y dos columnas con convenciones opuestas dejaban todas pendientes."""
     nombradas = [(f"C{i}", celdas) for i, celdas in enumerate(columnas)]
-    veredictos = {
-        nombre: veredicto
-        for nombre, celdas in nombradas
-        if (veredicto := _oraculo_column_verdict(celdas))
-    }
-    evidencia = {v for v in veredictos.values() if v in (_Verdict.POINT, _Verdict.COMMA)}
+    veredictos = {nombre: _oraculo_column_verdict(celdas) for nombre, celdas in nombradas}
     decision = decide_decimal_separator(nombradas)
-    if len(evidencia) == 2:
-        assert decision == DecimalDecision(separator=None, undecided=tuple(veredictos))
-    elif evidencia:
-        assert decision.separator is (
-            DecimalSeparator.POINT if _Verdict.POINT in evidencia else DecimalSeparator.COMMA
-        )
+    assert dict(decision.separators) == {
+        nombre: DecimalSeparator.POINT if veredicto is _Verdict.POINT else DecimalSeparator.COMMA
+        for nombre, veredicto in veredictos.items()
+        if veredicto in (_Verdict.POINT, _Verdict.COMMA)
+    }
+    assert decision.undecided == tuple(
+        nombre
+        for nombre, veredicto in veredictos.items()
+        if veredicto in (_Verdict.AMBIGUOUS, _Verdict.CONFLICT)
+    )
 
 
 # ─────────────────────────────── las columnas tipadas ───────────────────────────────
 
 _DECISIONES = st.one_of(
-    st.just(DecimalDecision(separator=None, undecided=())),
-    st.just(DecimalDecision(separator=DecimalSeparator.POINT, undecided=())),
-    st.just(DecimalDecision(separator=DecimalSeparator.COMMA, undecided=())),
-    st.just(DecimalDecision(separator=None, undecided=("C",))),
+    st.just(DecimalDecision(separators={}, undecided=())),
+    st.just(DecimalDecision(separators={"C": DecimalSeparator.POINT}, undecided=())),
+    st.just(DecimalDecision(separators={"C": DecimalSeparator.COMMA}, undecided=())),
+    st.just(DecimalDecision(separators={"Otra": DecimalSeparator.COMMA}, undecided=())),
+    st.just(DecimalDecision(separators={}, undecided=("C",))),
 )
 
 

@@ -591,7 +591,8 @@
                           "categorias": null,
                           "identificador": false,
                           "nOmitido": 0,
-                          "nNoInterpretable": 0
+                          "nNoInterpretable": 0,
+                          "separadorDecimal": null
                         },
                         {
                           "nombre": "Facultad",
@@ -600,7 +601,8 @@
                           "categorias": null,
                           "identificador": false,
                           "nOmitido": 0,
-                          "nNoInterpretable": 0
+                          "nNoInterpretable": 0,
+                          "separadorDecimal": null
                         }
                       ],
                       "filas": [
@@ -709,7 +711,8 @@
                           "categorias": null,
                           "identificador": false,
                           "nOmitido": 1,
-                          "nNoInterpretable": 0
+                          "nNoInterpretable": 0,
+                          "separadorDecimal": null
                         }
                       ],
                       "filas": [
@@ -777,7 +780,8 @@
                           "categorias": null,
                           "identificador": false,
                           "nOmitido": 0,
-                          "nNoInterpretable": 0
+                          "nNoInterpretable": 0,
+                          "separadorDecimal": null
                         },
                         {
                           "nombre": "Puntaje ponderado",
@@ -786,7 +790,8 @@
                           "categorias": null,
                           "identificador": false,
                           "nOmitido": 0,
-                          "nNoInterpretable": 0
+                          "nNoInterpretable": 0,
+                          "separadorDecimal": null
                         }
                       ],
                       "filas": [
@@ -882,6 +887,126 @@
                           "mensaje": "En esta columna no se puede saber si el separador decimal es la coma o el punto: indíquelo."
                         }
                       ]
+                    }
+                  },
+                  "separador_respondido_por_columna": {
+                    "summary": "Separador decimal respondido para su columna",
+                    "description": "El mismo archivo con separadoresDecimales = {\"Puntaje ponderado\": \"punto\"}: la coma es de miles, «1,550» es 1550 y ya no queda nada por confirmar. Cada columna ambigua se pregunta y se responde por separado; la evidencia de otra columna no la decide.",
+                    "value": {
+                      "nombre": "ponderado",
+                      "formato": "csv",
+                      "codificacion": "utf-8",
+                      "delimitador": "punto_y_coma",
+                      "separadorDecimal": "punto",
+                      "encabezado": true,
+                      "hojas": [],
+                      "hoja": null,
+                      "nFilas": 24,
+                      "columnas": [
+                        {
+                          "nombre": "Caso",
+                          "escalaInferida": "metrica",
+                          "escala": "metrica",
+                          "categorias": null,
+                          "identificador": false,
+                          "nOmitido": 0,
+                          "nNoInterpretable": 0,
+                          "separadorDecimal": null
+                        },
+                        {
+                          "nombre": "Puntaje ponderado",
+                          "escalaInferida": "metrica",
+                          "escala": "metrica",
+                          "categorias": null,
+                          "identificador": false,
+                          "nOmitido": 0,
+                          "nNoInterpretable": 0,
+                          "separadorDecimal": "punto"
+                        }
+                      ],
+                      "filas": [
+                        [
+                          1,
+                          1550
+                        ],
+                        [
+                          2,
+                          1775
+                        ],
+                        [
+                          3,
+                          1700
+                        ],
+                        [
+                          4,
+                          2125
+                        ],
+                        [
+                          5,
+                          1850
+                        ],
+                        [
+                          6,
+                          1975
+                        ],
+                        [
+                          7,
+                          2275
+                        ],
+                        [
+                          8,
+                          1700
+                        ],
+                        [
+                          9,
+                          800
+                        ],
+                        [
+                          10,
+                          1925
+                        ],
+                        [
+                          11,
+                          2075
+                        ],
+                        [
+                          12,
+                          1700
+                        ],
+                        [
+                          13,
+                          2250
+                        ],
+                        [
+                          14,
+                          1800
+                        ],
+                        [
+                          15,
+                          1600
+                        ],
+                        [
+                          16,
+                          2200
+                        ],
+                        [
+                          17,
+                          1900
+                        ],
+                        [
+                          18,
+                          2025
+                        ],
+                        [
+                          19,
+                          1750
+                        ],
+                        [
+                          20,
+                          2375
+                        ]
+                      ],
+                      "confirmacionesPendientes": []
                     }
                   }
                 }
@@ -1208,7 +1333,8 @@
                         {
                           "ubicacion": [
                             "body",
-                            "separadorDecimal"
+                            "separadoresDecimales",
+                            "Puntaje ponderado"
                           ],
                           "fila": null,
                           "columna": "Puntaje ponderado",
@@ -7511,8 +7637,20 @@
           },
           "separadorDecimal": {
             "$ref": "#/components/schemas/DecimalSeparator",
-            "description": "Se decide por columna completa; si sigue siendo ambiguo, se pregunta (RF-IMP-05).",
+            "description": "El separador decimal de todo el archivo. Con «auto», cada columna se decide con todos sus valores y solo con los suyos, y la que sigue siendo ambigua se pregunta en «confirmacionesPendientes» (RF-IMP-05).",
             "default": "auto"
+          },
+          "separadoresDecimales": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Separadoresdecimales",
+            "description": "El separador decimal de cada columna, que responde a lo que la vista previa pregunta por ella (RF-IMP-05), en JSON: un objeto con la columna, tal como la nombra la vista previa, y «punto» o «coma». En las columnas que nombra manda sobre «separadorDecimal». Por ejemplo: {\"Puntaje ponderado\": \"coma\"}."
           },
           "hoja": {
             "anyOf": [
@@ -7599,7 +7737,7 @@
                 "type": "null"
               }
             ],
-            "description": "Separador detectado; null si no hay decimales o si está pendiente de confirmar."
+            "description": "El separador decimal de todo el archivo: el de todas sus columnas con decimales, cuando coinciden; null si no hay decimales, si alguna columna está pendiente de confirmar o si no coinciden. El de cada columna está en «columnas»."
           },
           "encabezado": {
             "type": "boolean",
@@ -8404,6 +8542,17 @@
             "type": "integer",
             "title": "Nnointerpretable",
             "description": "Valores que no se han podido leer o que no encajan en la escala con la que se importará: se señalan y no se usan (RF-IMP-09, RF-DAT-07)."
+          },
+          "separadorDecimal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecimalSeparator"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "El separador decimal con que se leen los valores de la columna: el que dicen sus propios valores, el que se ha respondido para ella o el elegido para todo el archivo; null si la columna no tiene decimales o si está pendiente de confirmar (RF-IMP-05)."
           }
         },
         "additionalProperties": false,
@@ -8415,7 +8564,8 @@
           "categorias",
           "identificador",
           "nOmitido",
-          "nNoInterpretable"
+          "nNoInterpretable",
+          "separadorDecimal"
         ],
         "title": "PreviewColumn",
         "description": "Una columna de la vista previa, con la escala con la que se importará (RF-IMP-07, CU-02)."

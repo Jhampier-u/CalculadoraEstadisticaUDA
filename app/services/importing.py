@@ -16,11 +16,13 @@ ilegible y se cuenta (RF-IMP-09).
 las primeras filas, respetando las comillas, y gana el que da a más filas la misma
 anchura, y a igualdad, más columnas. El usuario puede corregirlo.
 
-**Separador decimal** (RF-IMP-05). Se decide con las columnas completas, nunca valor a
-valor. «74,5» solo puede ser un decimal, porque un separador de miles va siempre
-seguido de tres cifras, pero «1,550» puede ser 1550 o 1.55. Si ningún valor de ninguna
-columna lo resuelve, o si el archivo usa las dos convenciones, no se decide: la vista
-previa pide confirmación.
+**Separador decimal** (RF-IMP-05). Se decide columna a columna, cada una con todos sus
+valores y solo con los suyos, nunca valor a valor. «74,5» solo puede ser un decimal, porque
+un separador de miles va siempre seguido de tres cifras, pero «1,550» puede ser 1550 o 1.55.
+Si ningún valor de la columna lo resuelve, o si la columna usa las dos convenciones, no se
+decide: la vista previa pide confirmación por esa columna, aunque otra columna del archivo
+muestre la convención (decisión 1 tras la revisión E-28). Se responde por columna, o para
+todo el archivo de una vez.
 
 **Celdas.** Se recortan los espacios; una celda vacía es un valor ausente, nunca un
 cero (RF-DAT-06). Una fila en blanco entre filas con datos es un caso con todos sus
@@ -52,8 +54,8 @@ import shutil
 import tempfile
 import zipfile
 from collections import Counter
-from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from enum import Enum
 from pathlib import Path
@@ -194,9 +196,15 @@ class ImportOptions:
     encoding: TextEncoding = TextEncoding.AUTO
     header: bool = True
     decimal_separator: DecimalSeparator = DecimalSeparator.AUTO
+    """El separador de todo el archivo; con ``AUTO``, el que digan los valores de cada columna."""
+
     sheet: str | None = None
     scales: tuple[ScaleDeclaration, ...] = ()
     """Escalas declaradas por el usuario; las columnas que no aparecen, con la inferida."""
+
+    decimal_separators: Mapping[str, DecimalSeparator] = field(default_factory=dict)
+    """El separador que responde el usuario para cada columna (RF-IMP-05, decisión 1 tras la
+    revisión E-28). Manda, en su columna, sobre el de todo el archivo."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -229,6 +237,9 @@ class ImportResult:
     columns: tuple[TypedColumn, ...]
     unknown_scales: tuple[str, ...] = ()
     """Columnas con una escala declarada que el archivo no tiene: no se ha aplicado."""
+
+    unknown_separators: tuple[str, ...] = ()
+    """Columnas con un separador decimal respondido que el archivo no tiene: no se ha aplicado."""
 
 
 # ─────────────────────────────── errores ───────────────────────────────
@@ -399,14 +410,27 @@ class _Verdict(Enum):
 
 @dataclass(frozen=True, slots=True)
 class DecimalDecision:
-    """Separador decimal del archivo y columnas que esperan confirmación.
+    """El separador decimal de cada columna y las columnas que esperan confirmación (RF-IMP-05).
 
-    ``separator`` es la convención con que se leen las columnas decididas; ``None`` si
-    ningún valor la ha revelado.
+    ``separators`` tiene el de cada columna con decimales ya decidida: por sus propios valores,
+    por lo que el usuario ha respondido para ella o por lo que ha elegido para todo el archivo.
+    Una columna sin decimales no está, porque se lee igual con los dos. ``undecided`` son las
+    que siguen siendo ambiguas.
     """
 
-    separator: DecimalSeparator | None
-    undecided: tuple[str, ...]
+    separators: Mapping[str, DecimalSeparator] = field(default_factory=dict)
+    undecided: tuple[str, ...] = ()
+
+    @property
+    def separator(self) -> DecimalSeparator | None:
+        """El de todo el archivo: el de todas sus columnas con decimales, si coinciden.
+
+        ``None`` si no hay decimales, si alguna columna espera confirmación o si no coinciden.
+        """
+        distinct = set(self.separators.values())
+        if self.undecided or len(distinct) != 1:
+            return None
+        return distinct.pop()
 
 
 def _column_verdict(cells: Sequence[RawCell]) -> _Verdict | None:
@@ -449,29 +473,44 @@ def _column_verdict(cells: Sequence[RawCell]) -> _Verdict | None:
     return None
 
 
-def decide_decimal_separator(columns: Sequence[tuple[str, Sequence[RawCell]]]) -> DecimalDecision:
-    """Separador decimal a partir de las columnas completas (RF-IMP-05).
+_DECIDED: Final = {_Verdict.POINT: DecimalSeparator.POINT, _Verdict.COMMA: DecimalSeparator.COMMA}
 
-    Un archivo usa una sola convención, así que la evidencia de una columna resuelve
-    las ambiguas. Si hay evidencia de las dos convenciones, o de ninguna y alguna
-    columna es ambigua, no se decide y esas columnas esperan confirmación.
+
+def decide_decimal_separator(
+    columns: Sequence[tuple[str, Sequence[RawCell]]],
+    *,
+    chosen: DecimalSeparator = DecimalSeparator.AUTO,
+    answers: Mapping[str, DecimalSeparator] | None = None,
+) -> DecimalDecision:
+    """El separador decimal de cada columna, con todos sus valores y solo con los suyos (RF-IMP-05).
+
+    La evidencia de una columna no resuelve otra ambigua ni vuelve dudosa una decidida: «si la
+    ambigüedad persiste, deberá solicitar confirmación al usuario en lugar de decidir por su
+    cuenta», y se pregunta por cada columna (decisión 1 tras la revisión E-28). Lo que el usuario
+    responde para una columna manda sobre lo elegido para todo el archivo, y esto, sobre lo que
+    dicen los valores.
+
+    Args:
+        columns: el nombre y las celdas de cada columna, en su orden.
+        chosen: el separador elegido para todo el archivo; ``AUTO`` si no se ha elegido.
+        answers: el que se ha respondido para cada columna.
     """
-    verdicts = {name: verdict for name, cells in columns if (verdict := _column_verdict(cells))}
-    evidence = {
-        verdict for verdict in verdicts.values() if verdict in (_Verdict.POINT, _Verdict.COMMA)
-    }
-    if len(evidence) == 2:
-        return DecimalDecision(separator=None, undecided=tuple(verdicts))
-    conflicts = tuple(name for name, verdict in verdicts.items() if verdict is _Verdict.CONFLICT)
-    if evidence:
-        separator = DecimalSeparator.POINT if _Verdict.POINT in evidence else DecimalSeparator.COMMA
-        return DecimalDecision(separator=separator, undecided=conflicts)
-    undecided = tuple(
-        name
-        for name, verdict in verdicts.items()
-        if verdict in (_Verdict.AMBIGUOUS, _Verdict.CONFLICT)
-    )
-    return DecimalDecision(separator=None, undecided=undecided)
+    answered = answers or {}
+    separators: dict[str, DecimalSeparator] = {}
+    undecided: list[str] = []
+    for name, cells in columns:
+        verdict = _column_verdict(cells)
+        if verdict is None:
+            continue
+        if name in answered:
+            separators[name] = answered[name]
+        elif chosen is not DecimalSeparator.AUTO:
+            separators[name] = chosen
+        elif verdict in _DECIDED:
+            separators[name] = _DECIDED[verdict]
+        else:
+            undecided.append(name)
+    return DecimalDecision(separators=separators, undecided=tuple(undecided))
 
 
 # ─────────────────────────────── tabla ───────────────────────────────
@@ -811,7 +850,8 @@ def _typed_column(name: str, cells: Sequence[RawCell], decision: DecimalDecision
         # valores no se pueden leer hasta que el usuario elija. Se enseñan tal cual.
         placeholders = [0 if isinstance(cell, str) else cell for cell in readable]
         return TypedColumn(name, readable, infer_scale(placeholders), missing, unreadable)
-    separator = decision.separator or DecimalSeparator.POINT
+    # Una columna sin separador no tiene decimales: se lee igual con los dos.
+    separator = decision.separators.get(name, DecimalSeparator.POINT)
     kinds = cell_kinds - {type(None), Unreadable}
     if kinds <= {str} and "" not in readable:
         # Solo textos, ninguno vacío: se separan de las celdas vacías en C.
@@ -882,8 +922,10 @@ def _declaration_error(declaration: ScaleDeclaration, message: str) -> ApiError:
     return ApiError(422, "validacion", text("errores", "validacion"), [detail])
 
 
-def _preview_column(column: TypedColumn, *, pending: bool) -> PreviewColumn:
-    """Una columna de la vista previa, con la escala con la que se importará.
+def _preview_column(
+    column: TypedColumn, *, pending: bool, separator: DecimalSeparator | None
+) -> PreviewColumn:
+    """Una columna de la vista previa, con la escala y el separador con los que se importará.
 
     Con una escala declarada, los valores que no encajan en ella se cuentan con los que no
     se han podido leer (RF-IMP-09, RF-DAT-07). Los de una columna pendiente del separador
@@ -899,6 +941,7 @@ def _preview_column(column: TypedColumn, *, pending: bool) -> PreviewColumn:
             identifier=column.inference.identifier,
             missing_n=column.missing_n,
             uninterpretable_n=column.uninterpretable_n,
+            decimal_separator=separator,
         )
     incompatible = (
         0 if pending else type_variable(column.name, column.values, typing).incompatible_n
@@ -911,6 +954,7 @@ def _preview_column(column: TypedColumn, *, pending: bool) -> PreviewColumn:
         identifier=typing.identifier,
         missing_n=column.missing_n,
         uninterpretable_n=column.uninterpretable_n + incompatible,
+        decimal_separator=separator,
     )
 
 
@@ -983,10 +1027,11 @@ def import_file(
     ):
         raise _import_error("sin_datos", text("importacion", "sin_datos"))
 
-    if options.decimal_separator is DecimalSeparator.AUTO:
-        decision = decide_decimal_separator(list(zip(table.names, table.columns, strict=True)))
-    else:
-        decision = DecimalDecision(separator=options.decimal_separator, undecided=())
+    decision = decide_decimal_separator(
+        list(zip(table.names, table.columns, strict=True)),
+        chosen=options.decimal_separator,
+        answers=options.decimal_separators,
+    )
     declared = {declaration.column: declaration for declaration in options.scales}
     columns = tuple(
         _declared_column(_typed_column(column_name, cells, decision), declared[column_name])
@@ -1000,13 +1045,18 @@ def import_file(
         format=origin,
         encoding=encoding,
         delimiter=delimiter,
-        decimal_separator=None if decision.undecided else decision.separator,
+        decimal_separator=decision.separator,
         header=options.header,
         sheets=sheets,
         sheet=(sheets[0] if options.sheet is None else options.sheet) if sheets else None,
         row_count=table.row_count,
         columns=[
-            _preview_column(column, pending=column.name in decision.undecided) for column in columns
+            _preview_column(
+                column,
+                pending=column.name in decision.undecided,
+                separator=decision.separators.get(column.name),
+            )
+            for column in columns
         ],
         rows=[
             [column.values[index] for column in columns]
@@ -1018,6 +1068,7 @@ def import_file(
         preview=preview,
         columns=columns,
         unknown_scales=tuple(name for name in declared if name not in names),
+        unknown_separators=tuple(name for name in options.decimal_separators if name not in names),
     )
 
 
@@ -1054,16 +1105,24 @@ def import_upload(
     return result
 
 
+def _answered_in(pending: PendingDecision) -> list[str | int]:
+    """Dónde se responde una decisión pendiente: la hoja, o el separador de su columna."""
+    if pending.kind == "hoja_sin_elegir" or pending.column is None:
+        return ["body", "hoja"]
+    return ["body", "separadoresDecimales", pending.column]
+
+
 def check_confirmable(preview: ImportPreview) -> None:
     """Rechaza crear el conjunto mientras quede algo por decidir (RF-IMP-05, CU-02).
 
-    Cada decisión pendiente se señala en el campo del formulario que la resuelve.
+    Cada decisión pendiente se señala en el campo del formulario que la resuelve: el separador de
+    una columna ambigua, en la respuesta para esa columna (decisión 1 tras la revisión E-28).
     """
     if not preview.pending:
         return
     details = [
         ErrorDetail(
-            location=["body", "hoja" if pending.kind == "hoja_sin_elegir" else "separadorDecimal"],
+            location=_answered_in(pending),
             column=pending.column,
             type=pending.kind,
             message=pending.message,
