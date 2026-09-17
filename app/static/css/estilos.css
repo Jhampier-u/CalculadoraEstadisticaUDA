@@ -2115,3 +2115,53 @@ select {
   border-color: var(--color-aviso);
   color: var(--color-aviso);
 }
+
+/* Tamaño de muestra (CU-07) */
+
+/* Cada cambio del formulario vuelve a pintar la zona D, y HTMX inserta lo nuevo antes de quitar lo
+   viejo: si el navegador tomaba de ancla del desplazamiento algo de lo viejo, «compensaba» la altura
+   insertada y la página saltaba lejos del campo que se estaba rellenando (visto en el navegador,
+   también en Descriptivos con muchas medidas). La zona D no sirve de ancla. */
+.variables {
+  overflow-anchor: none;
+}
+
+/* Los niveles de confianza son cortos: varios por fila cuando caben, y «Otro valor» en un renglón. */
+.muestreo__confianza > .grupo__opciones {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
+}
+
+.muestreo__confianza > .muestreo__campo {
+  margin-top: var(--espacio-2);
+}
+
+.muestreo__campo + .muestreo__campo {
+  margin-top: var(--espacio-3);
+}
+
+/* Un error y la ayuda de su campo se leen seguidos, bajo el campo, sin separarse de él. */
+.muestreo__campo .campo__aviso + .campo__ayuda {
+  margin-top: 0;
+}
+
+/* Si se ha corregido por población finita (RF-MUE-06) no es una cifra: se señala antes de la tabla
+   de resultados, en su recuadro. Aplicada, con el fondo y el marco de lo elegido y la letra más
+   gruesa; sin aplicar, en un recuadro neutro. Lo dice siempre el texto, no solo el color. */
+.muestreo-tarjeta__correccion {
+  padding: var(--espacio-2) var(--espacio-3);
+  background: var(--color-superficie-alterna);
+  border-radius: var(--radio-control);
+  font-size: var(--texto-s);
+}
+
+.muestreo-tarjeta__correccion--aplicada {
+  background: var(--color-seleccion);
+  box-shadow: inset 3px 0 0 var(--color-acento);
+  font-weight: 600;
+}
+
+/* Un identificador dice sus recuentos bajo su nombre, sin la sangría de la casilla que no tiene
+   (RF-TIP-07). */
+.opcion--atenuada .opcion__detalle {
+  padding-left: 0;
+}

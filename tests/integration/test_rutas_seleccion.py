@@ -226,6 +226,36 @@ def test_las_variables_se_agrupan_por_escala_con_sus_recuentos(navegador: TestCl
     assert _t("seleccion_elija_variables") in raiz.texto()
 
 
+def test_un_identificador_dice_sus_validos_ausentes_y_categorias_como_las_demas(
+    navegador: TestClient,
+) -> None:
+    """RF-TIP-07: «para cada variable», también para la que queda fuera del análisis, y con valores
+    ausentes. Nombre tiene 20 nombres distintos y 4 celdas vacías; Puntaje, una."""
+    nombres = [*NOMBRES[:20], None, None, None, None]
+    puntajes = [*anexo_b.B1_PUNTAJE[:23], None]
+    creado = navegador.post(
+        "/api/v1/datasets",
+        json={
+            "nombre": "Con ausentes",
+            "columnas": [{"nombre": "Puntaje"}, {"nombre": "Nombre"}],
+            "filas": [[p, n] for p, n in zip(puntajes, nombres, strict=True)],
+        },
+    )
+    assert creado.status_code == 201, creado.text
+    _, raiz = _zona_d(navegador, modulo="descriptivos")
+    (atenuada,) = raiz.buscar(lambda n: "opcion--atenuada" in str(n.get("class")))
+    assert "«Nombre» está marcada como identificador" in atenuada.texto()
+    (recuentos,) = atenuada.buscar(lambda n: "opcion__detalle" in str(n.get("class")))
+    assert recuentos.texto() == (
+        f"{_t('variable_recuentos', validos=20, omitidos=4)} · "
+        f"{_t('variable_categorias', categorias=20)}"
+    )
+    casilla = por_id(raiz, "variable-1")
+    assert por_id(raiz, str(casilla.get("aria-describedby"))).texto() == _t(
+        "variable_recuentos", validos=23, omitidos=1
+    )
+
+
 def test_un_identificador_se_ve_atenuado_con_su_motivo_y_se_puede_incluir(
     navegador: TestClient,
 ) -> None:
@@ -326,12 +356,22 @@ def test_en_graficos_facultad_no_ofrece_el_histograma_y_su_consulta_lo_explica(
 def test_en_frecuencias_se_eligen_variables_y_en_muestra_no_hacen_falta(
     navegador: TestClient,
 ) -> None:
+    """En el tamaño de muestra, con datos cargados, la zona D no ofrece variables sino el
+    formulario del muestreo (CU-07, RF-MUE-09), que calcula en cuanto tiene su margen de error."""
     _, raiz = _zona_d(navegador, modulo="frecuencias", variables="Puntaje")
     assert _casillas(raiz, "variables")["Puntaje"] is True
     assert (_casillas(raiz, "medidas"), _casillas(raiz, "graficos")) == ({}, {})
     _, raiz = _zona_d(navegador, modulo="muestra", variables="Puntaje")
     assert _casillas(raiz, "variables") == {}
     assert _t("variables_muestra") in raiz.texto()
+    (margen,) = _control(raiz, "margenError")
+    assert nombre_accesible(raiz, margen) == _t("muestra_campo_margen")
+    assert _calcular(raiz) == []
+    _, raiz = _zona_d(navegador, modulo="muestra", variables="Puntaje", margenError="0.05")
+    assert len(_calcular(raiz)) == 1
+    # La variable elegida en otro módulo viaja oculta, para no perderla al volver a él.
+    (oculta,) = raiz.buscar(lambda n: n.get("name") == "variables")
+    assert (oculta.get("type"), oculta.get("value")) == ("hidden", "Puntaje")
 
 
 def _calcular(raiz: Nodo) -> list[Nodo]:

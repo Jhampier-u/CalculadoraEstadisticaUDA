@@ -643,6 +643,9 @@ def test_cambiar_de_modulo_devuelve_solo_el_fragmento_del_selector(
     assert _t(f"modulo_{modulo}_ayuda") in fragmento.texto()
     esperado = _t("variables_muestra") if modulo == "muestra" else _t("variables_vacio")
     assert esperado in fragmento.texto()
+    # Sin datos, solo el tamaño de muestra tiene algo que rellenar: su formulario (CU-07, RF-MUE-09).
+    campos = fragmento.buscar(lambda n: n.etiqueta == "input" and n.get("name") == "margenError")
+    assert len(campos) == (1 if modulo == "muestra" else 0)
 
 
 def test_un_modulo_que_no_existe_se_rechaza(cliente: TestClient) -> None:

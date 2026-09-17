@@ -1,0 +1,78 @@
+{# La tarjeta de un cálculo de muestreo (CU-07 pasos 7 y 8): si se ha corregido por población finita, señalado a la vista (RF-MUE-06); los resultados —el tamaño exigido y sin redondear (RF-MUE-05) y la z (RF-MUE-04) o, en el cálculo inverso, el margen alcanzable—, cada uno con su acceso a la explicación del cálculo (RF-EXP-01); la advertencia del censo (RF-MUE-07), la nota de p = 0.5 (RF-MUE-08) y los datos que se pidieron. Lo presentado es lo que da el servicio de POST /api/v1/sample-size, y lo mismo se exporta (RF-OUT-05). #}
+{% set m = tarjeta.sampling %}
+{% set panel = 'tarjeta-' ~ n ~ '-muestra-explicacion' %}
+{% set nombre = t('como_se_calculo_muestra', resultado=m.explanation.name) %}
+<section class="tarjeta__variable muestreo-tarjeta" data-muestra="resultados" aria-labelledby="tarjeta-{{ n }}-muestra-resultados">
+  <div class="tarjeta__variable-cabecera">
+    <h4 class="tarjeta__variable-titulo" id="tarjeta-{{ n }}-muestra-resultados">{{ t('muestra_resultados') }}</h4>
+  </div>
+  <p class="muestreo-tarjeta__correccion{% if m.corrected %} muestreo-tarjeta__correccion--aplicada{% endif %}" data-clave="correccion">{{ m.signal }}</p>
+  {% for aviso in m.warnings %}
+  <p class="tarjeta__retirada">{{ aviso }}</p>
+  {% endfor %}
+  {% set tabla_id = 'tarjeta-' ~ n ~ '-muestra-resultados-tabla' %}
+  <div class="tabla-marco">
+    <table class="medidas muestreo-tarjeta__tabla" id="{{ tabla_id }}">
+      <caption class="visualmente-oculto">{{ t('muestra_resultados') }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{{ t('muestra_tabla_resultado') }}</th>
+          <th scope="col">{{ t('tabla_medidas_valor') }}</th>
+          <th scope="col"><span class="visualmente-oculto">{{ t('tabla_medidas_explicacion') }}</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for fila in m.results %}
+        <tr class="medidas__fila medidas__fila--calculada" data-clave="{{ fila.key }}">
+          <th class="medidas__medida" scope="row">{{ fila.label }}</th>
+          <td class="medidas__valor"><span class="medidas__numero">{{ fila.value }}</span></td>
+          <td class="medidas__acceso">
+            <button class="enlace-boton" type="button" popovertarget="{{ panel }}" aria-label="{{ t('como_se_calculo_muestra', resultado=fila.label) }}">{{ t('como_se_calculo') }}</button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "fragmentos/copiar_tabla.html" %}
+  {% if m.note %}
+  <p class="frecuencias__nota">{{ m.note }}</p>
+  {% endif %}
+</section>
+<section class="tarjeta__variable muestreo-tarjeta" data-muestra="datos" aria-labelledby="tarjeta-{{ n }}-muestra-datos">
+  <div class="tarjeta__variable-cabecera">
+    <h4 class="tarjeta__variable-titulo" id="tarjeta-{{ n }}-muestra-datos">{{ t('muestra_datos') }}</h4>
+  </div>
+  {% set tabla_id = 'tarjeta-' ~ n ~ '-muestra-datos-tabla' %}
+  <div class="tabla-marco">
+    <table class="medidas muestreo-tarjeta__tabla" id="{{ tabla_id }}">
+      <caption class="visualmente-oculto">{{ t('muestra_datos') }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{{ t('muestra_tabla_dato') }}</th>
+          <th scope="col">{{ t('tabla_medidas_valor') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for fila in m.data %}
+        <tr class="medidas__fila medidas__fila--calculada" data-clave="{{ fila.key }}">
+          <th class="medidas__medida" scope="row">{{ fila.label }}</th>
+          <td class="medidas__valor"><span class="medidas__numero">{{ fila.value }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "fragmentos/copiar_tabla.html" %}
+</section>
+{# La explicación llega con la tarjeta: el muestreo no registra un análisis que consultar después. #}
+<div class="explicacion" id="{{ panel }}" popover="auto" role="dialog" aria-label="{{ nombre }}">
+  <div class="explicacion__cabecera">
+    <p class="explicacion__titulo">{{ nombre }}</p>
+    <button class="boton boton--discreto" type="button" popovertarget="{{ panel }}" popovertargetaction="hide">{{ t('explicacion_cerrar') }}</button>
+  </div>
+  <div class="explicacion__contenido">
+    {% set explicacion = m.explanation %}
+    {% include "fragmentos/tarjeta_explicacion.html" %}
+  </div>
+</div>

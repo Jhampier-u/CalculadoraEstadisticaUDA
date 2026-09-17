@@ -1028,21 +1028,27 @@ def test_la_zona_d_ofrece_calcular_solo_cuando_hay_algo_que_calcular(pantalla: P
 
     assert zona_d(modulo="descriptivos", variables="Puntaje")[1] == []
     assert zona_d(modulo="graficos", variables="Puntaje")[1] == []
-    assert zona_d(modulo="muestra")[1] == []
+    # El tamaño de muestra no elige variables: se calcula en cuanto tiene su margen (CU-07).
+    assert zona_d(modulo="muestra", variables="Puntaje")[1] == []
+    (muestra,) = zona_d(modulo="muestra", margenError="0.05")[1]
     assert len(zona_d(modulo="frecuencias", variables="Facultad")[1]) == 1
     raiz, (calcular,) = zona_d(modulo="descriptivos", variables="Puntaje", medidas="media")
     assert (calcular.texto(), calcular.get("type")) == (_t("calcular"), "button")
-    assert (
-        calcular.get("hx-include"),
-        calcular.get("hx-target"),
-        calcular.get("hx-swap"),
-        calcular.get("hx-sync"),
-    ) == (
-        "#seleccion, #zona-modulos input[name='modulo']:checked, #convenio-vigente, #tarjetas input[name='receta']",
-        "#tarjetas",
-        "afterbegin show:#zona-resultados:top",
-        "#zona-resultados:queue all",
-    )  # fmt: skip
+    for boton in (calcular, muestra):
+        assert (
+            boton.get("hx-include"),
+            boton.get("hx-target"),
+            boton.get("hx-swap"),
+            boton.get("hx-sync"),
+        ) == (
+            "#seleccion, #zona-modulos input[name='modulo']:checked, #convenio-vigente, #tarjetas input[name='receta']",
+            "#tarjetas",
+            "afterbegin show:#zona-resultados:top",
+            "#zona-resultados:queue all",
+        )  # fmt: skip
+        # Con identificador: al volver a pintar la zona D tras el último campo, HTMX le devuelve el
+        # foco que le había dado el tabulador (visto en el navegador).
+        assert boton.get("id") == "seleccion-calcular"
     # RF-IUS-05: el indicador de progreso, junto al botón y en el lienzo.
     assert calcular.get("hx-indicator") == "#seleccion-progreso, #lienzo-progreso"
     assert "progreso" in _clases(por_id(raiz, "seleccion-progreso"))
