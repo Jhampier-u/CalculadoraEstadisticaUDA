@@ -791,10 +791,12 @@ def _manejador(codigo: str, evento: str) -> str:
 
 
 def test_celdas_nombres_escalas_y_bloques_pegados_se_guardan_por_la_cola() -> None:
-    """Toda edición de la rejilla pasa por la cola, que es la única que la entrega a HTMX."""
+    """Toda edición de la rejilla pasa por la cola, que es la única que la entrega a HTMX. También
+    declarar una métrica discreta o continua (RF-TIP-06), que va a su propia ruta."""
     codigo = _sin_comentarios("rejilla.js")
-    for ruta in ("celda", "nombre", "escala", "pegado"):
+    for ruta in ("celda", "nombre", "escala", "discreta", "pegado"):
         assert re.search(rf"escribir\(\s*RUTAS\.{ruta}\b", codigo), ruta
+    assert re.search(r'discreta:\s*"/fragmentos/rejilla/discreta"', codigo)
     assert codigo.count("htmx.ajax(") == 1
     assert "htmx.ajax(" in _funcion(codigo, "entregar(escritura)")
 

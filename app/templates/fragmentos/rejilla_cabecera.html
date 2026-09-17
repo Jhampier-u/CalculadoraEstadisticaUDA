@@ -10,6 +10,13 @@
     <option value="{{ valor }}"{% if valor == columna.scale %} selected{% endif %}>{{ etiqueta }}</option>
     {% endfor %}
   </select>
+  {% if columna.discrete is not none %}
+  {# RF-TIP-06: una métrica se declara discreta o continua, y solo eso elige su tabla de frecuencias. Es una parada más de las flechas, en una fila entre la de las escalas (0) y la primera de datos (1). #}
+  <select class="rejilla__discreta" id="d-{{ columna.position }}" name="discreta" aria-label="{{ t('rejilla_discreta_de', columna=columna.label) }}" data-x="{{ columna.position }}" data-y="0.5" tabindex="-1">
+    <option value="false"{% if not columna.discrete %} selected{% endif %}>{{ t('rejilla_continua') }}</option>
+    <option value="true"{% if columna.discrete %} selected{% endif %}>{{ t('rejilla_discreta') }}</option>
+  </select>
+  {% endif %}
   {% if columna.name is not none and not columna.declared %}
   <span class="rejilla__marca">{{ t('rejilla_inferida') }}</span>
   {% endif %}

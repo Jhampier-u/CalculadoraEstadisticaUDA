@@ -3273,6 +3273,30 @@ select.campo__control {
   gap: var(--espacio-2) var(--espacio-3);
 }
 
+/* ────────────── WP-A · métrica discreta o continua en la cabecera de la rejilla (RF-TIP-06) ────────────── */
+
+/* Debajo de la escala y con su misma forma: un desplegable de la cabecera que solo tienen las
+   métricas. Dice siempre con su texto lo que está declarado, «Continua» o «Discreta». */
+.rejilla__discreta {
+  display: block;
+  width: 100%;
+  min-height: 2rem;
+  margin-top: var(--espacio-1);
+  padding-inline: var(--espacio-2);
+  color: var(--color-tinta);
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde-control);
+  border-radius: 6px;
+  font: inherit;
+  font-size: var(--texto-s);
+  cursor: pointer;
+}
+
+/* Dentro del marco, el contorno de foco va hacia dentro, como en el nombre y la escala. */
+.rejilla__discreta:focus-visible {
+  outline-offset: -3px;
+}
+
 /* ─────────────────────────────── adaptación al ancho (RF-IUS-06) ─────────────────────────────── */
 
 /* Hasta 40rem, lo que acompaña a los iconos de la cabecera se queda para los lectores de pantalla:

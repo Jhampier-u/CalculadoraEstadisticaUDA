@@ -12,7 +12,8 @@
   - Pegado (RF-DAT-04): un bloque con tabuladores o saltos de línea va entero al servidor.
   - No perder lo que se está escribiendo cuando llega la respuesta de una edición anterior.
   - No perder ninguna edición ante un fallo de red transitorio (RNF-FIA-05): celdas, nombres,
-    escalas y bloques pegados esperan en una cola hasta que el servidor los atiende.
+    escalas, métricas declaradas discretas o continuas (RF-TIP-06) y bloques pegados esperan en una
+    cola hasta que el servidor los atiende.
   - Mostrar los errores que no llegan en HTML y los fallos de conexión, con los textos que el
     servidor ha puesto en la página (RNF-I18N-01).
 */
@@ -23,6 +24,7 @@
     celda: "/fragmentos/rejilla/celda",
     nombre: "/fragmentos/rejilla/nombre",
     escala: "/fragmentos/rejilla/escala",
+    discreta: "/fragmentos/rejilla/discreta",
     pegado: "/fragmentos/rejilla/pegado",
   };
   const PREFIJO = "/fragmentos/rejilla";
@@ -57,11 +59,12 @@
 
   // ─────────────── la cola de escrituras (RNF-FIA-05) ───────────────
   //
-  // Cada edición —una celda, un nombre, una escala o un bloque pegado— entra en una cola, en el
-  // orden en que se hizo, y sale de ella cuando el servidor la ha atendido. Si nada ha fallado, se
-  // entrega a HTMX en cuanto se hace: la zona B envía sus peticiones de una en una y por orden
-  // (hx-sync), así que insertar una fila no se adelanta a lo escrito antes. De la cola solo sale la
-  // primera edición; si le llega el turno a otra, vuelve a esperar.
+  // Cada edición —una celda, un nombre, una escala, una métrica discreta o continua o un bloque
+  // pegado— entra en una cola, en el orden en que se hizo, y sale de ella cuando el servidor la ha
+  // atendido. Si nada ha fallado, se entrega a HTMX en cuanto se hace: la zona B envía sus
+  // peticiones de una en una y por orden (hx-sync), así que insertar una fila no se adelanta a lo
+  // escrito antes. De la cola solo sale la primera edición; si le llega el turno a otra, vuelve a
+  // esperar.
   //
   // Si la primera falla por la red o porque el servidor no responde (502, 503 o 504), no se sabe si
   // llegó a guardarse: se queda, y las demás esperan detrás. Se reintenta al volver la conexión, con
@@ -419,10 +422,18 @@
     }
   });
 
+  // La escala de una columna y, en una métrica, si es discreta o continua (RF-TIP-06): cada
+  // desplegable de la cabecera va a su ruta, por la cola, como cualquier otra edición.
   document.addEventListener("change", (evento) => {
     const desplegable = evento.target;
-    if (desplegable instanceof HTMLSelectElement && navegable(desplegable) && desplegable.value) {
-      escribir(RUTAS.escala, { columna: posicion(desplegable).x, escala: desplegable.value });
+    if (!(desplegable instanceof HTMLSelectElement) || !navegable(desplegable) || !desplegable.value) {
+      return;
+    }
+    const columna = posicion(desplegable).x;
+    if (desplegable.name === "discreta") {
+      escribir(RUTAS.discreta, { columna, discreta: desplegable.value });
+    } else {
+      escribir(RUTAS.escala, { columna, escala: desplegable.value });
     }
   });
 

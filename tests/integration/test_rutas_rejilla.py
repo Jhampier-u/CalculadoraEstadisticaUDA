@@ -487,6 +487,115 @@ def test_una_columna_sin_datos_no_puede_declararse_ordinal(navegador: TestClient
     assert _t("rejilla_ordinal_sin_categorias") in _mensaje(analizar(respuesta.text))
 
 
+# ─────────────────────── métrica discreta o continua (RF-TIP-06) ───────────────────────
+
+
+def _discreta(raiz: Nodo, columna: int) -> Nodo | None:
+    """El desplegable de una columna que dice si su métrica es discreta o continua, si lo tiene."""
+    controles = raiz.buscar(lambda n: n.get("id") == f"d-{columna}")
+    return controles[0] if controles else None
+
+
+def _elegida(control: Nodo | None) -> str:
+    assert control is not None
+    (opcion,) = control.buscar(lambda n: n.etiqueta == "option" and "selected" in n.atributos)
+    return str(opcion.get("value"))
+
+
+def test_solo_las_metricas_ofrecen_en_su_cabecera_declararse_discretas_o_continuas(
+    navegador: TestClient,
+) -> None:
+    """RF-TIP-06 y Tabla 13: junto al desplegable de la escala, y solo en las columnas métricas.
+    Es una parada más de las flechas en la cabecera, debajo de la escala, y no del tabulador."""
+    rejilla = Rejilla(navegador)
+    raiz = analizar(rejilla.pegar(B1_TSV, destino="nombres").text)
+    control = _discreta(raiz, 1)
+    assert control is not None
+    assert (
+        control.etiqueta,
+        control.get("name"),
+        control.get("data-x"),
+        control.get("tabindex"),
+    ) == ("select", "discreta", "1", "-1")
+    assert [
+        (o.get("value"), o.texto()) for o in control.buscar(lambda n: n.etiqueta == "option")
+    ] == [("false", _t("rejilla_continua")), ("true", _t("rejilla_discreta"))]
+    assert _elegida(control) == "false"
+    assert nombre_accesible(raiz, control) == _t("rejilla_discreta_de", columna="Puntaje")
+    cabecera = por_id(raiz, "h-1")
+    navegables = [n.get("id") for n in cabecera.elementos() if n.get("data-x") is not None]
+    assert navegables == ["n-1", "e-1", "d-1"]
+    # Su fila de las flechas va entre la de las escalas (0) y la primera de datos (1): a derecha e
+    # izquierda se pasa de una métrica a otra, sin mezclarse con los desplegables de la escala.
+    assert 0 < float(str(control.get("data-y"))) < 1
+    # Facultad es nominal, y la tercera columna todavía no es una variable.
+    assert (_discreta(raiz, 2), _discreta(raiz, 3)) == (None, None)
+
+    nominal = analizar(
+        rejilla.enviar("/fragmentos/rejilla/escala", columna=1, escala="nominal").text
+    )
+    assert por_id(nominal, "h-1").get("hx-swap-oob") == "true"
+    assert _discreta(nominal, 1) is None
+
+
+def test_declarar_discreta_una_metrica_se_guarda_con_su_version_y_avisa_de_los_datos_cambiados(
+    navegador: TestClient,
+) -> None:
+    """RF-TIP-06: como las demás ediciones de la rejilla, con la versión del conjunto y el aviso de
+    datos cambiados, que recalcula la zona D y las tarjetas. La columna queda declarada, y el mensaje
+    dice qué cambia: la tabla de frecuencias."""
+    rejilla = Rejilla(navegador)
+    rejilla.pegar(B1_TSV, destino="nombres")
+    respuesta = rejilla.enviar("/fragmentos/rejilla/discreta", columna=1, discreta="true")
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.headers["hx-trigger"] == "datos-cambiados"
+    raiz = analizar(respuesta.text)
+    assert _mensaje(raiz) == _t("rejilla_discreta_declarada", columna="Puntaje")
+    cabecera = por_id(raiz, "h-1")
+    assert cabecera.get("hx-swap-oob") == "true"
+    assert _elegida(_discreta(cabecera, 1)) == "true"
+    assert not cabecera.buscar(lambda n: n.texto() == _t("rejilla_inferida"))
+    puntaje = _variable(rejilla.conjunto(), "Puntaje")
+    assert (puntaje["escala"], puntaje["discreta"], puntaje["escalaInferida"]) == (
+        "metrica",
+        True,
+        False,
+    )
+    assert _elegida(_discreta(rejilla.raiz, 1)) == "true"
+
+    continua = rejilla.enviar("/fragmentos/rejilla/discreta", columna=1, discreta="false")
+    assert continua.status_code == 200, continua.text
+    assert _mensaje(analizar(continua.text)) == _t("rejilla_continua_declarada", columna="Puntaje")
+    assert _variable(rejilla.conjunto(), "Puntaje")["discreta"] is False
+
+
+def test_declarar_discreta_sobre_datos_que_han_cambiado_no_se_aplica(navegador: TestClient) -> None:
+    """Dos pestañas de la misma sesión: la que va por detrás recibe un 409 con el contenido actual."""
+    primera = Rejilla(navegador)
+    primera.pegar(B1_TSV, destino="nombres")
+    segunda = Rejilla(navegador)
+    assert segunda.celda(1, 1, "63").status_code == 200
+
+    respuesta = primera.enviar("/fragmentos/rejilla/discreta", columna=1, discreta="true")
+    assert respuesta.status_code == 409
+    assert _t("rejilla_desactualizada") in _mensaje(analizar(respuesta.text))
+    assert _variable(primera.conjunto(), "Puntaje")["discreta"] is False
+
+
+def test_lo_que_no_es_una_metrica_no_se_declara_discreto(navegador: TestClient) -> None:
+    """La pantalla no lo ofrece, y si llega se rechaza con su causa y qué hacer, sin cambiar nada."""
+    rejilla = Rejilla(navegador)
+    rejilla.pegar(B1_TSV, destino="nombres")
+    antes = rejilla.conjunto()
+    for columna in (2, 3):
+        respuesta = rejilla.enviar("/fragmentos/rejilla/discreta", columna=columna, discreta="true")
+        assert respuesta.status_code == 422, columna
+        assert _mensaje(analizar(respuesta.text)) == _t("rejilla_discreta_no_metrica")
+        assert "hx-trigger" not in respuesta.headers
+    despues = rejilla.conjunto()
+    assert (despues["variables"], despues["filas"]) == (antes["variables"], antes["filas"])
+
+
 # ─────────────────────────────── filas y columnas ───────────────────────────────
 
 

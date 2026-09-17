@@ -916,6 +916,46 @@ def test_un_cambio_en_los_datos_recalcula_las_tarjetas(pantalla: Pantalla) -> No
     assert pantalla.estado == _t("lienzo_recalculadas_datos", cambian=1, total=2)
 
 
+def test_declarar_discreta_una_metrica_pasa_su_tabla_de_frecuencias_de_intervalos_a_valores(
+    pantalla: Pantalla,
+) -> None:
+    """RF-TIP-06 y RF-FRE-02. El cambio sale del desplegable de la cabecera de la rejilla, con la
+    versión del conjunto, y avisa de que los datos han cambiado; con ese aviso se recalculan las
+    tarjetas, y la tabla de Puntaje pasa de los cinco intervalos de la Tabla 38 a una fila por valor."""
+
+    def tabla(tarjeta: Nodo) -> tuple[str, list[str], bool]:
+        bloque = _bloque(tarjeta, "Puntaje")
+        (thead,) = bloque.buscar(lambda n: n.etiqueta == "thead")
+        (tbody,) = bloque.buscar(lambda n: n.etiqueta == "tbody")
+        filas = [
+            fila.buscar(lambda n: n.etiqueta == "th")[0].texto()
+            for fila in tbody.buscar(lambda n: n.etiqueta == "tr")
+        ]
+        cierre = bool(bloque.buscar(lambda n: "frecuencias__cierre" in _clases(n)))
+        return thead.buscar(lambda n: n.etiqueta == "th")[0].texto(), filas, cierre
+
+    pantalla.calcular("frecuencias", ["Puntaje"])
+    (tarjeta,) = pantalla.tarjetas
+    assert tabla(tarjeta) == (_t("frecuencias_intervalo"), [f[0] for f in TABLA_38], True)
+
+    estado = _campos(por_id(pantalla.recargar(), "rejilla-estado"))
+    respuesta = pantalla.cliente.post(
+        "/fragmentos/rejilla/discreta",
+        data={**estado, "columna": "1", "discreta": "true"},
+        headers=HX,
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.headers.get("hx-trigger") == "datos-cambiados"
+    pantalla.recalcular("datos")
+
+    (tarjeta,) = pantalla.tarjetas
+    encabezado, valores, cierre = tabla(tarjeta)
+    assert (encabezado, cierre) == (_t("frecuencias_valor"), False)
+    assert [float(valor) for valor in valores] == sorted(set(PUNTAJE))
+    assert _aviso(tarjeta) == _t("tarjeta_recalculada_datos")
+    assert pantalla.estado == _t("lienzo_recalculadas_datos", cambian=1, total=1)
+
+
 def test_una_variable_que_desaparece_de_los_datos_se_dice_en_su_tarjeta(
     pantalla: Pantalla,
 ) -> None:

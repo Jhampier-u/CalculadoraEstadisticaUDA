@@ -67,6 +67,13 @@ class ColumnView:
     identifier: bool
     """Texto con más de 15 valores distintos, fuera del análisis (RF-TIP-02)."""
 
+    discrete: bool | None = None
+    """Si la métrica es discreta o continua (RF-TIP-06); ``None`` en lo que no es una métrica.
+
+    Solo elige la tabla de frecuencias, por valores o por intervalos, así que la cabecera solo lo
+    ofrece en las métricas: en una nominal, una ordinal o una columna vacía no significaría nada.
+    """
+
     @property
     def label(self) -> str:
         """Cómo se llama la columna para un lector de pantalla."""
@@ -172,6 +179,7 @@ def grid_view(
                     scale=column.scale,
                     declared=not column.inferred,
                     identifier=column.identifier,
+                    discrete=column.discrete if column.scale is MeasurementScale.METRIC else None,
                 )
             )
             continue

@@ -541,3 +541,32 @@ def test_la_vista_marca_los_identificadores() -> None:
         limits=LIMITES,
     ).content
     assert grid_view(contenido).columns[0].identifier
+
+
+# ─────────────────────── métrica discreta o continua (RF-TIP-06) ───────────────────────
+
+
+def test_declarar_discreta_una_metrica_la_declara_sin_retirar_nada() -> None:
+    """RF-TIP-06, con las reglas de ``PATCH …/variables/{nombre}``, que la rejilla reutiliza: el dato
+    solo elige la tabla de frecuencias, así que ninguna medida ni gráfico deja de admitirse."""
+    contenido, resultado = change_typing(_b1(), 0, _cambio(discreta=True), limits=LIMITES)
+    puntaje = contenido.columns[0]
+    assert (puntaje.scale, puntaje.discrete, puntaje.inferred) == (
+        MeasurementScale.METRIC,
+        True,
+        False,
+    )
+    assert (resultado.withdrawn_measures, resultado.withdrawn_charts) == ([], [])
+    assert contenido.typed()[0].variable.discrete
+    assert contenido.rows == _b1().rows
+
+
+def test_la_cabecera_de_una_metrica_dice_si_es_discreta_y_las_demas_no_lo_ofrecen() -> None:
+    """RF-TIP-06: el carácter discreto o continuo solo se declara en una métrica. En una nominal o
+    una ordinal, y en las columnas vacías de la derecha, la cabecera no lo ofrece (``None``)."""
+    assert grid_view(_b1()).columns[0].discrete is False
+    contenido, _ = change_typing(_b1(), 0, _cambio(discreta=True), limits=LIMITES)
+    puntaje, facultad, vacia = grid_view(contenido).columns[:3]
+    assert (puntaje.discrete, facultad.discrete, vacia.discrete) == (True, None, None)
+    nominal, _ = change_typing(contenido, 0, _cambio(escala="nominal"), limits=LIMITES)
+    assert grid_view(nominal).columns[0].discrete is None

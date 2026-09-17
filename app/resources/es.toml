@@ -776,6 +776,14 @@ paso_variables = "{n} variables"
 paso_una_tarjeta = "1 resultado"
 paso_tarjetas = "{n} resultados"
 paso_datos_opcional = "No hacen falta"
+# WP-A · Una métrica se declara discreta o continua en la cabecera de su columna (RF-TIP-06). El dato
+# solo elige la tabla de frecuencias, y el mensaje lo dice. El nombre de la columna es el del usuario.
+rejilla_discreta_de = "Métrica discreta o continua: {columna}"
+rejilla_continua = "Continua"
+rejilla_discreta = "Discreta"
+rejilla_discreta_declarada = "«{columna}» es ahora una métrica discreta: su tabla de frecuencias va por valores."
+rejilla_continua_declarada = "«{columna}» es ahora una métrica continua: su tabla de frecuencias va por intervalos."
+rejilla_discreta_no_metrica = "Solo una variable métrica se declara discreta o continua, y esta columna no lo es. Si hace falta, cambie antes su escala a métrica."
 
 [graficos]
 titulo_histograma = "Histograma de {variable}"

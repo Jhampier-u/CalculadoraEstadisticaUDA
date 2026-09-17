@@ -154,6 +154,13 @@ class ScaleForm(GridState):
     categories: list[str] = Field(default_factory=list, alias="categoria")
 
 
+class DiscreteForm(GridState):
+    """El desplegable de una métrica que dice si es discreta o continua (RF-TIP-06)."""
+
+    column: int = Field(alias="columna", ge=1)
+    discrete: bool = Field(alias="discreta")
+
+
 class OrderForm(_Form):
     column: int = Field(alias="columna", ge=1)
     categories: list[str] = Field(default_factory=list, alias="categoria")
@@ -870,6 +877,51 @@ async def change_scale(
             message=_Message(" ".join(part for part in parts if part)),
             session=response,
             close_panel=True,
+        )
+
+    return await _edit(request, owner, form, action)
+
+
+@router.post("/discreta", response_class=HTMLResponse)
+async def declare_discrete(
+    request: Request, response: Response, form: Annotated[DiscreteForm, Form()], owner: Owner
+) -> HTMLResponse:
+    """Declara una métrica discreta o continua desde el desplegable de su cabecera (RF-TIP-06).
+
+    El dato solo elige la tabla de frecuencias, por valores o por intervalos (``core.frequency``).
+    Se guarda con las reglas de ``PATCH /api/v1/datasets/{id}/variables/{nombre}``, así que la
+    columna queda declarada, y como todo cambio de los datos avisa con :data:`DATA_CHANGED`: la zona
+    D y las tarjetas se recalculan. Lo que no es una métrica no lo ofrece la cabecera, y si llega se
+    rechaza sin cambiar nada.
+    """
+
+    async def action(grid: _Grid) -> HTMLResponse:
+        content = grid.content
+        index = form.column - 1
+        if (
+            index >= content.column_count
+            or content.columns[index].scale is not MeasurementScale.METRIC
+        ):
+            return _message(
+                request, _Message(t("rejilla_discreta_no_metrica"), error=True), status=422
+            )
+        changed, _ = edits.change_typing(
+            content,
+            index,
+            VariableUpdate.model_validate({"discreta": form.discrete}),
+            limits=_limits(settings_of(request)),
+        )
+        stored = await _save(request, grid, changed)
+        column = changed.columns[index]
+        key = "rejilla_discreta_declarada" if column.discrete else "rejilla_continua_declarada"
+        return _changes(
+            request,
+            content,
+            stored,
+            page=form.page,
+            edited=None,
+            message=_Message(t(key, columna=column.name)),
+            session=response,
         )
 
     return await _edit(request, owner, form, action)
