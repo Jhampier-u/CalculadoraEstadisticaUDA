@@ -239,7 +239,10 @@ async def test_los_analisis_de_un_propietario_son_los_vigentes_guardados_o_no(ba
         _documento(conjunto, propietario=cuenta, creadoEn=ahora - timedelta(hours=2)),
         INSTANTANEA,
     )
-    assert await repositorio.keep(guardado, cuenta, name="Guardado") is not None
+    guardado_con_nombre = await repositorio.keep(
+        guardado, cuenta, name="Guardado", dataset_id=conjunto, now=ahora
+    )
+    assert guardado_con_nombre is not None
     await repositorio.save(
         sin_guardar,
         _documento(conjunto, propietario=cuenta, creadoEn=ahora - timedelta(hours=1)),
@@ -260,6 +263,89 @@ async def test_los_analisis_de_un_propietario_son_los_vigentes_guardados_o_no(ba
     propios = await repositorio.owned(cuenta, now=ahora)
     assert [analisis.id for analisis in propios] == [sin_guardar, guardado]
     assert [analisis.document.name for analisis in propios] == [None, "Guardado"]
+
+
+@pytest.mark.asyncio
+async def test_guardar_con_nombre_lleva_el_analisis_y_su_instantanea_a_la_copia_de_sus_datos(
+    base: Db,
+) -> None:
+    """CU-11 y decisión 16 (E-28): sin caducidad y sobre la copia de sus datos, para que la
+    rejilla se pueda vaciar o editar sin tocarlo. Primero los bloques, que nunca caducan antes
+    que sus metadatos."""
+    repositorio = AnalysisRepository(base, block_bytes=100)
+    cuenta = "usuario:" + "c" * 24
+    rejilla, copia = ObjectId(), ObjectId()
+    await repositorio.save(ANALISIS, _documento(rejilla, propietario=cuenta), INSTANTANEA)
+    ahora = _ahora()
+
+    ajeno = await repositorio.keep(
+        ANALISIS, "usuario:" + "d" * 24, name="Ajeno", dataset_id=copia, now=ahora
+    )
+    guardado = await repositorio.keep(
+        ANALISIS, cuenta, name="Guardado", dataset_id=copia, now=ahora
+    )
+
+    assert ajeno is None and guardado is not None
+    assert (guardado.name, guardado.dataset_id, guardado.expires_at) == ("Guardado", copia, None)
+    bloques = [
+        bloque
+        async for bloque in base[ANALYSES].find(
+            {"tipo": "bloque", "analisisId": ObjectId(ANALISIS)}
+        )
+    ]
+    assert len(bloques) > 1
+    assert all((bloque["conjuntoId"], bloque["expiraEn"]) == (copia, None) for bloque in bloques)
+    assert await base[ANALYSES].count_documents({"conjuntoId": rejilla}) == 0
+    leido = await repositorio.get(ANALISIS, cuenta, now=_ahora())
+    assert leido is not None and leido.snapshot == INSTANTANEA
+
+
+@pytest.mark.asyncio
+async def test_no_se_guarda_con_nombre_un_analisis_caducado_ni_uno_sin_cuenta(base: Db) -> None:
+    """RF-SES-05: guardar es de las cuentas, y lo caducado ya no existe aunque el índice TTL aún no
+    lo haya borrado."""
+    repositorio = AnalysisRepository(base, block_bytes=100)
+    cuenta = "usuario:" + "c" * 24
+    ahora = _ahora()
+    caducado, anonimo = "6650a1b2c3d4e5f6a7b8ca06", "6650a1b2c3d4e5f6a7b8ca07"
+    await repositorio.save(
+        caducado,
+        _documento(
+            ObjectId(),
+            propietario=cuenta,
+            creadoEn=ahora - timedelta(hours=30),
+            expiraEn=ahora - timedelta(hours=6),
+        ),
+        INSTANTANEA,
+    )
+    await repositorio.save(anonimo, _documento(ObjectId()), INSTANTANEA)
+
+    for analisis, propietario in ((caducado, cuenta), (anonimo, PROPIETARIO)):
+        guardado = await repositorio.keep(
+            analisis, propietario, name="No", dataset_id=ObjectId(), now=ahora
+        )
+        assert guardado is None, analisis
+    assert await base[ANALYSES].count_documents({"nombre": "No"}) == 0
+
+
+@pytest.mark.asyncio
+async def test_los_metadatos_de_un_analisis_se_leen_sin_su_instantanea(base: Db) -> None:
+    """Guardarlo con nombre solo necesita sus metadatos: sobre qué datos, y de qué versión, se
+    calculó (CU-11, paso 2)."""
+    repositorio = AnalysisRepository(base, block_bytes=100)
+    modificado = _ahora() - timedelta(minutes=5)
+    guardado = await repositorio.save(
+        ANALISIS, _documento(ObjectId(), conjuntoModificadoEn=modificado), INSTANTANEA
+    )
+    assert guardado.expires_at is not None
+
+    leido = await repositorio.metadata(ANALISIS, PROPIETARIO, now=_ahora())
+
+    assert leido == guardado and leido.dataset_modified_at == modificado
+    assert await repositorio.metadata(ANALISIS, OTRO, now=_ahora()) is None
+    assert await repositorio.metadata("no-es-un-identificador", PROPIETARIO, now=_ahora()) is None
+    despues = guardado.expires_at + timedelta(seconds=1)
+    assert await repositorio.metadata(ANALISIS, PROPIETARIO, now=despues) is None
 
 
 @pytest.mark.asyncio

@@ -15,8 +15,8 @@ tantas veces como se quiera: la aplicación la llama al arrancar.
 **Caducidad.** El índice TTL borra cada documento en cuanto pasa su ``expiraEn``, con
 ``expireAfterSeconds`` a 0: la fecha ya es la de caducidad, 24 horas después de la última
 modificación, con cuenta o sin ella. Un documento con ``expiraEn`` nulo no caduca: es lo que una
-cuenta guarda, un análisis con nombre y el conjunto con el que se calculó (decisión 16 del
-E-28). Los análisis siguen la misma política que su conjunto: su instantánea de resultados
+cuenta guarda, un análisis con nombre y la copia de los datos con que se calculó (decisión 16 y
+CU-11 del E-28). Los análisis siguen la misma política que su conjunto: su instantánea de resultados
 también contiene datos del usuario (RNF-PRI-02). MongoDB pasa a borrar cada 60 segundos, así
 que las lecturas filtran además lo que ya ha caducado.
 """

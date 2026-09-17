@@ -164,33 +164,58 @@ class AnalysisRepository:
             return None
         return StoredSnapshot(document=document, snapshot=snapshot)
 
+    async def metadata(
+        self, analysis_id: str, owner: str, *, now: datetime
+    ) -> AnalysisDocument | None:
+        """Los metadatos de un análisis vigente del propietario, sin traer su instantánea."""
+        check_owner(owner)
+        oid = object_id_or_none(analysis_id)
+        if oid is None:
+            return None
+        found = await self._analyses.find_one(
+            {"_id": oid, "tipo": "analisis", "propietario": owner, **alive(now)}
+        )
+        return None if found is None else AnalysisDocument.from_mongo(found)
+
     async def _find(self, oid: ObjectId, owner: str) -> AnalysisDocument | None:
         found = await self._analyses.find_one(
             {"_id": oid, "tipo": "analisis", "propietario": owner}
         )
         return None if found is None else AnalysisDocument.from_mongo(found)
 
-    async def keep(self, analysis_id: str, owner: str, *, name: str) -> AnalysisDocument | None:
-        """Guarda el análisis con un nombre y le quita la caducidad (RF-SES-05).
+    async def keep(
+        self, analysis_id: str, owner: str, *, name: str, dataset_id: ObjectId, now: datetime
+    ) -> AnalysisDocument | None:
+        """Guarda un análisis vigente con un nombre, sin caducidad y sobre la copia de sus datos.
 
-        Solo de un usuario registrado: lo de una sesión anónima caduca a las 24 horas, y
-        quitarle la fecha sería guardarlo sin cuenta a la que atribuirlo (RF-SES-02).
+        ``dataset_id`` es la copia de los datos con los que se calculó
+        (:meth:`DatasetRepository.save_copy`): con ella deja de depender del conjunto de la
+        rejilla, que se sigue editando, vaciando y sustituyendo (CU-11, E-28). Solo de un usuario
+        registrado: lo de una sesión anónima caduca a las 24 horas, y quitarle la fecha sería
+        guardarlo sin cuenta a la que atribuirlo (RF-SES-02).
+
+        El orden hace de transacción. Primero los bloques pasan a la copia, con su caducidad;
+        después los metadatos, que pierden la suya; y por último la pierden los bloques. Un
+        guardado interrumpido nunca deja bloques que caduquen antes que sus metadatos, ni bloques
+        sin caducidad de un análisis que no se ha guardado, y repetirlo lo completa.
         """
         check_owner(owner)
         oid = object_id_or_none(analysis_id)
         if oid is None or not owner.startswith("usuario:"):
             return None
+        current = {"_id": oid, "tipo": "analisis", "propietario": owner, **alive(now)}
+        if await self._analyses.find_one(current, projection={"_id": 1}) is None:
+            return None
+        blocks = {"analisisId": oid, "tipo": "bloque", "propietario": owner}
+        await self._analyses.update_many(blocks, {"$set": {"conjuntoId": dataset_id}})
         found = await self._analyses.find_one_and_update(
-            {"_id": oid, "tipo": "analisis", "propietario": owner},
-            {"$set": {"nombre": name, "expiraEn": None}},
+            current,
+            {"$set": {"nombre": name, "expiraEn": None, "conjuntoId": dataset_id}},
             return_document=ReturnDocument.AFTER,
         )
         if found is None:
             return None
-        await self._analyses.update_many(
-            {"analisisId": oid, "tipo": "bloque", "propietario": owner},
-            {"$set": {"expiraEn": None}},
-        )
+        await self._analyses.update_many(blocks, {"$set": {"expiraEn": None}})
         return AnalysisDocument.from_mongo(found)
 
     async def saved(self, owner: str) -> list[SavedAnalysis]:
@@ -224,8 +249,8 @@ class AnalysisRepository:
     async def remove(self, analysis_id: str, owner: str) -> AnalysisDocument | None:
         """Borra un análisis y su instantánea, y dice cuál era; nada si no era del propietario.
 
-        El conjunto no se toca: quien borra decide si, sin este análisis guardado, vuelve a
-        caducar (decisión 16 del E-28, :meth:`DatasetRepository.release`).
+        Sus datos no se tocan: quien borra decide si, sin este análisis guardado, la copia de sus
+        datos sobra (decisión 16 del E-28, :meth:`DatasetRepository.discard_saved`).
         """
         check_owner(owner)
         oid = object_id_or_none(analysis_id)

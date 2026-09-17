@@ -527,9 +527,16 @@ async def test_eliminar_un_conjunto_borra_sus_bloques_y_sus_analisis(base: Db) -
     assert not await repositorio.delete(str(identificador), PROPIETARIO)
 
 
-# ─────────────── lo que se conserva de una cuenta (decisión 16 del E-28) ───────────────
+# ─────────── lo que se conserva de una cuenta (decisión 16 y CU-11 del E-28) ───────────
+#
+# Guardar un análisis conservaba el conjunto de la rejilla, que se sigue editando, vaciando y
+# sustituyendo: lo fijaban «editar el conjunto de un análisis guardado no le pone caducidad», «un
+# análisis guardado mientras se edita su conjunto no lo deja caducar» y «liberar un conjunto le
+# devuelve la caducidad». CU-11 pide restaurar el conjunto «tal como se guardaron»: se conserva
+# una copia de los datos del análisis, que la rejilla no toca.
 
 CUENTA = "usuario:" + "c" * 24
+OTRA_CUENTA = "usuario:" + "d" * 24
 
 
 async def _analisis_de_la_cuenta(base: Db, conjunto: ObjectId, *, nombre: str | None) -> None:
@@ -549,37 +556,262 @@ async def _caducidades(base: Db, conjunto: ObjectId) -> set[datetime | None]:
     }
 
 
+async def _documentos(base: Db, conjunto: ObjectId) -> int:
+    """Cuántos documentos quedan de un conjunto: metadatos y bloques."""
+    return await base[DATASETS].count_documents(
+        {"$or": [{"_id": conjunto}, {"conjuntoId": conjunto}]}
+    )
+
+
+async def _con_copia(repositorio: DatasetRepository) -> tuple[ObjectId, ObjectId]:
+    """Un conjunto de la cuenta y la copia guardada de sus datos, ya sin caducidad."""
+    conjunto = await repositorio.create(
+        _conjunto(propietario=CUENTA, creado=_ahora() - timedelta(hours=1)), FILAS_B1
+    )
+    leido = await repositorio.get(str(conjunto), CUENTA, now=_ahora())
+    assert leido is not None
+    ahora = _ahora()
+    copia = await repositorio.save_copy(
+        conjunto,
+        CUENTA,
+        modified_at=leido.document.modified_at,
+        name="Guardado",
+        now=ahora,
+        expires_at=ahora + timedelta(hours=24),
+    )
+    assert copia is not None
+    assert await repositorio.keep_saved(copia, CUENTA)
+    return conjunto, copia
+
+
 @pytest.mark.asyncio
-async def test_editar_el_conjunto_de_un_analisis_guardado_no_le_pone_caducidad(base: Db) -> None:
-    """Decisión 16: lo que respalda un análisis guardado se conserva hasta que su dueño lo borre,
-    aunque la rejilla lo siga editando con la caducidad de cualquier modificación."""
+async def test_una_copia_guardada_tiene_las_filas_de_su_version_y_no_es_la_de_la_rejilla(
+    base: Db,
+) -> None:
+    """CU-11, paso 2: el conjunto se almacena tal como está, con todos sus bloques de filas."""
     await prepare_collections(base)
     repositorio = DatasetRepository(base, block_bytes=300)
-    conjunto = await repositorio.create(_conjunto(propietario=CUENTA, horas=None), FILAS_B1)
-    await _analisis_de_la_cuenta(base, conjunto, nombre="Guardado")
-
+    conjunto = await repositorio.create(
+        _conjunto(propietario=CUENTA, creado=_ahora() - timedelta(hours=1)), FILAS_B1
+    )
+    original = await repositorio.get(str(conjunto), CUENTA, now=_ahora())
+    assert original is not None and original.document.block_count > 1
     ahora = _ahora()
-    nuevo = await repositorio.replace(
+    caduca = ahora + timedelta(hours=24)
+
+    copia = await repositorio.save_copy(
+        conjunto,
+        CUENTA,
+        modified_at=original.document.modified_at,
+        name="Guardado",
+        now=ahora,
+        expires_at=caduca,
+    )
+
+    assert copia is not None and copia != conjunto
+    leida = await repositorio.get(str(copia), CUENTA, now=_ahora())
+    assert leida is not None
+    assert (leida.rows, leida.document.columns) == (original.rows, original.document.columns)
+    assert (leida.document.name, leida.document.saved_from) == ("Guardado", conjunto)
+    assert leida.document.modified_at == original.document.modified_at
+    assert leida.document.block_count == original.document.block_count
+    # Caduca hasta que se guarde el análisis: un guardado interrumpido no deja nada para siempre.
+    assert await _caducidades(base, copia) == {caduca}
+    # La rejilla sigue con su conjunto, intacto: una copia guardada nunca es la abierta.
+    ultimo = await repositorio.latest(CUENTA, now=_ahora())
+    assert ultimo is not None and (ultimo.id, ultimo.rows) == (conjunto, original.rows)
+
+
+@pytest.mark.asyncio
+async def test_sin_la_version_de_los_datos_del_analisis_no_se_copia_nada(base: Db) -> None:
+    """CU-11, paso 2: si los datos han cambiado desde el cálculo, o no son de la cuenta, no hay
+    copia; y sin cuenta no se guarda nada (RF-SES-05)."""
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base, block_bytes=300)
+    conjunto = await repositorio.create(_conjunto(propietario=CUENTA), FILAS_B1)
+    anonimo = await repositorio.create(_conjunto(), FILAS_B1)
+    original = await repositorio.get(str(conjunto), CUENTA, now=_ahora())
+    assert original is not None
+    version = original.document.modified_at
+    ahora = _ahora()
+    caduca = ahora + timedelta(hours=24)
+    antes = await base[DATASETS].count_documents({})
+
+    casos: list[tuple[ObjectId, str, datetime | None]] = [
+        (conjunto, CUENTA, version - timedelta(milliseconds=1)),
+        (conjunto, CUENTA, None),
+        (conjunto, OTRA_CUENTA, version),
+        (ObjectId(), CUENTA, version),
+        (anonimo, PROPIETARIO, version),
+    ]
+    for fuente, propietario, modificado in casos:
+        copia = await repositorio.save_copy(
+            fuente, propietario, modified_at=modificado, name="No", now=ahora, expires_at=caduca
+        )
+        assert copia is None, (fuente, propietario, modificado)
+    assert await base[DATASETS].count_documents({}) == antes
+
+
+@pytest.mark.asyncio
+async def test_guardar_otra_vez_con_los_mismos_datos_reutiliza_su_copia(base: Db) -> None:
+    """PR-5: dos análisis guardados con los mismos datos comparten una copia, y uno calculado
+    sobre la propia copia se guarda con ella. Con los datos editados, la copia es otra."""
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base, block_bytes=300)
+    conjunto, primera = await _con_copia(repositorio)
+    leido = await repositorio.get(str(conjunto), CUENTA, now=_ahora())
+    assert leido is not None
+    ahora = _ahora()
+    caduca = ahora + timedelta(hours=24)
+
+    for fuente in (conjunto, primera):
+        otra = await repositorio.save_copy(
+            fuente,
+            CUENTA,
+            modified_at=leido.document.modified_at,
+            name="Otro",
+            now=ahora,
+            expires_at=caduca,
+        )
+        assert otra == primera, fuente
+    assert await base[DATASETS].count_documents({"tipo": "conjunto", "guardadoDe": conjunto}) == 1
+
+    editado = await repositorio.replace(
         conjunto,
         CUENTA,
         columns=_conjunto().columns,
         rows=FILAS_B1[:10],
         expected_generation=None,
-        modified_at=ahora,
-        expires_at=ahora + timedelta(hours=24),
+        modified_at=_ahora(),
+        expires_at=_ahora() + timedelta(hours=24),
     )
-    assert nuevo is not None and nuevo.expires_at is None
-    assert await _caducidades(base, conjunto) == {None}
-
-    otra_vez = _ahora()
-    assert await repositorio.update_columns(
+    assert editado is not None
+    nueva = await repositorio.save_copy(
         conjunto,
         CUENTA,
-        _conjunto().columns,
-        modified_at=otra_vez,
-        expires_at=otra_vez + timedelta(hours=24),
+        modified_at=editado.modified_at,
+        name="Editado",
+        now=_ahora(),
+        expires_at=caduca,
     )
-    assert await _caducidades(base, conjunto) == {None}
+    assert nueva is not None and nueva != primera
+    for copia, filas in ((primera, 24), (nueva, 10)):
+        leida = await repositorio.get(str(copia), CUENTA, now=_ahora())
+        assert leida is not None and len(leida.rows) == filas
+
+
+@pytest.mark.asyncio
+async def test_una_copia_guardada_no_se_edita(base: Db) -> None:
+    """CU-11, paso 4: lo guardado se restaura tal como se guardó."""
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base, block_bytes=300)
+    _, copia = await _con_copia(repositorio)
+    antes = await repositorio.get(str(copia), CUENTA, now=_ahora())
+    assert antes is not None
+
+    sustituida = await repositorio.replace(
+        copia,
+        CUENTA,
+        columns=_conjunto().columns,
+        rows=FILAS_B1[:3],
+        expected_generation=antes.document.generation,
+        modified_at=_ahora(),
+        expires_at=_ahora() + timedelta(hours=24),
+    )
+    otras_columnas = tuple(
+        columna.model_copy(update={"name": f"Otra {columna.name}"})
+        for columna in antes.document.columns
+    )
+    cambiada = await repositorio.update_columns(
+        copia,
+        CUENTA,
+        otras_columnas,
+        modified_at=_ahora(),
+        expires_at=_ahora() + timedelta(hours=24),
+    )
+
+    assert sustituida is None and not cambiada
+    assert await repositorio.get(str(copia), CUENTA, now=_ahora()) == antes
+    assert await _caducidades(base, copia) == {None}
+
+
+@pytest.mark.asyncio
+async def test_conservar_una_copia_le_quita_la_caducidad_a_ella_y_a_sus_bloques(base: Db) -> None:
+    """Decisión 16: lo guardado se conserva hasta que su dueño lo borre; solo una copia guardada."""
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base, block_bytes=300)
+    conjunto, copia = await _con_copia(repositorio)
+
+    assert await _caducidades(base, copia) == {None}
+    assert await repositorio.keep_saved(copia, CUENTA)
+    assert not await repositorio.keep_saved(conjunto, CUENTA)
+    assert None not in await _caducidades(base, conjunto)
+    assert not await repositorio.keep_saved(copia, OTRA_CUENTA)
+    assert not await repositorio.keep_saved(ObjectId(), CUENTA)
+
+
+@pytest.mark.asyncio
+async def test_abrir_una_copia_crea_el_conjunto_de_la_rejilla_sin_tocarla(base: Db) -> None:
+    """CU-11, paso 4: se restaura el conjunto en la rejilla, que lo edita sin tocar lo guardado."""
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base, block_bytes=300)
+    conjunto, copia = await _con_copia(repositorio)
+    guardada = await repositorio.get(str(copia), CUENTA, now=_ahora())
+    assert guardada is not None
+    ahora = _ahora()
+    caduca = ahora + timedelta(hours=24)
+
+    abierto = await repositorio.open_saved(copia, CUENTA, now=ahora, expires_at=caduca)
+
+    assert abierto is not None and abierto not in {conjunto, copia}
+    leido = await repositorio.get(str(abierto), CUENTA, now=_ahora())
+    assert leido is not None
+    assert (leido.rows, leido.document.columns) == (guardada.rows, guardada.document.columns)
+    assert leido.document.saved_from is None
+    assert (leido.document.created_at, leido.document.modified_at) == (ahora, ahora)
+    assert await _caducidades(base, abierto) == {caduca}
+    ultimo = await repositorio.latest(CUENTA, now=_ahora())
+    assert ultimo is not None and ultimo.id == abierto
+
+    editado = await repositorio.replace(
+        abierto,
+        CUENTA,
+        columns=_conjunto().columns,
+        rows=FILAS_B1[:2],
+        expected_generation=leido.document.generation,
+        modified_at=_ahora(),
+        expires_at=_ahora() + timedelta(hours=24),
+    )
+    assert editado is not None
+    assert await repositorio.get(str(copia), CUENTA, now=_ahora()) == guardada
+    assert await repositorio.open_saved(ObjectId(), CUENTA, now=ahora, expires_at=caduca) is None
+    assert await repositorio.open_saved(copia, OTRA_CUENTA, now=ahora, expires_at=caduca) is None
+
+
+@pytest.mark.asyncio
+async def test_descartar_una_copia_solo_la_borra_si_ya_no_respalda_ningun_guardado(
+    base: Db,
+) -> None:
+    """Decisión 16 y PR-5: al borrar el último análisis guardado con unos datos, su copia se borra
+    entera, con los análisis sin guardar calculados sobre ella; la de la rejilla, nunca."""
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base, block_bytes=300)
+    conjunto, copia = await _con_copia(repositorio)
+    await _analisis_de_la_cuenta(base, copia, nombre="Queda otro")
+    await _analisis_de_la_cuenta(base, copia, nombre=None)
+
+    assert not await repositorio.discard_saved(copia, CUENTA)
+    assert await _documentos(base, copia) > 1
+
+    await base[ANALYSES].delete_one({"nombre": "Queda otro"})
+    assert not await repositorio.discard_saved(copia, OTRA_CUENTA)
+    assert await repositorio.discard_saved(copia, CUENTA)
+    assert await _documentos(base, copia) == 0
+    assert await base[ANALYSES].count_documents({"conjuntoId": copia}) == 0
+
+    await _analisis_de_la_cuenta(base, conjunto, nombre=None)
+    assert not await repositorio.discard_saved(conjunto, CUENTA)
+    assert await repositorio.get(str(conjunto), CUENTA, now=_ahora()) is not None
 
 
 @pytest.mark.asyncio
@@ -607,73 +839,6 @@ async def test_la_rejilla_de_una_cuenta_sin_analisis_guardados_caduca_como_sin_c
     )
     assert nuevo is not None and nuevo.expires_at == ahora + timedelta(hours=24)
     assert await _caducidades(base, conjunto) == {ahora + timedelta(hours=24)}
-
-
-@pytest.mark.asyncio
-async def test_un_analisis_guardado_mientras_se_edita_su_conjunto_no_lo_deja_caducar(
-    base: Db, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """La rejilla y el guardado van en colas distintas de la pantalla, así que pueden cruzarse.
-
-    Si el análisis se guarda después de que la edición haya mirado si el conjunto respalda
-    alguno, y antes de que escriba, la edición no puede dejarle la caducidad que traía.
-    """
-    await prepare_collections(base)
-    repositorio = DatasetRepository(base, block_bytes=300)
-    conjunto = await repositorio.create(_conjunto(propietario=CUENTA), FILAS_B1)
-    mirar = repositorio._backs_saved_analysis
-    vistas: list[bool] = []
-
-    async def guardado_a_destiempo(dataset_id: ObjectId, owner: str) -> bool:
-        respaldo = await mirar(dataset_id, owner)
-        if not vistas:
-            await _analisis_de_la_cuenta(base, conjunto, nombre="Guardado a destiempo")
-            assert await repositorio.keep(str(conjunto), CUENTA, name="Guardado a destiempo")
-        vistas.append(respaldo)
-        return respaldo
-
-    monkeypatch.setattr(repositorio, "_backs_saved_analysis", guardado_a_destiempo)
-    ahora = _ahora()
-    nuevo = await repositorio.replace(
-        conjunto,
-        CUENTA,
-        columns=_conjunto().columns,
-        rows=FILAS_B1[:5],
-        expected_generation=None,
-        modified_at=ahora,
-        expires_at=ahora + timedelta(hours=24),
-    )
-    assert nuevo is not None and nuevo.expires_at is None
-    assert vistas[0] is False
-    assert await _caducidades(base, conjunto) == {None}
-
-
-@pytest.mark.asyncio
-async def test_liberar_un_conjunto_le_devuelve_la_caducidad_si_ya_no_respalda_ningun_guardado(
-    base: Db,
-) -> None:
-    """Decisión 16: al borrar el último análisis guardado de un conjunto, vuelve a caducar."""
-    await prepare_collections(base)
-    repositorio = DatasetRepository(base, block_bytes=300)
-    conjunto = await repositorio.create(_conjunto(propietario=CUENTA, horas=None), FILAS_B1)
-    await _analisis_de_la_cuenta(base, conjunto, nombre="Queda otro")
-    await _analisis_de_la_cuenta(base, conjunto, nombre=None)
-    caduca = _ahora() + timedelta(hours=24)
-
-    # Mientras quede un análisis guardado, no.
-    assert not await repositorio.release(conjunto, CUENTA, expires_at=caduca)
-    assert await _caducidades(base, conjunto) == {None}
-
-    await base[ANALYSES].delete_one({"nombre": "Queda otro"})
-    assert await repositorio.release(conjunto, CUENTA, expires_at=caduca)
-    assert await _caducidades(base, conjunto) == {caduca}
-    leido = await repositorio.get(str(conjunto), CUENTA, now=_ahora())
-    assert leido is not None and leido.document.expires_at == caduca
-
-    # A uno que ya caduca no se le alarga el plazo, y uno ajeno no se toca.
-    assert not await repositorio.release(conjunto, CUENTA, expires_at=caduca + timedelta(hours=5))
-    assert await _caducidades(base, conjunto) == {caduca}
-    assert not await repositorio.release(conjunto, "usuario:" + "d" * 24, expires_at=caduca)
 
 
 # ─────────────────────────────── catálogo ───────────────────────────────

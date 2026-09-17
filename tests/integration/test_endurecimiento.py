@@ -248,10 +248,12 @@ def test_el_aviso_dice_lo_que_se_conserva_de_una_cuenta_y_lo_que_caduca(
     """RNF-PRI-03 y decisión 16 del E-28: no basta con los titulares, lo que dice tiene que ser
     lo que hace la aplicación.
 
-    Una cuenta conserva lo que guarda: cada análisis guardado con su nombre y el conjunto con el
-    que se calculó, hasta que su dueño lo borre. Lo demás caduca como sin cuenta, a las horas
-    configuradas desde su última modificación; al borrar el último análisis guardado de un
-    conjunto, el conjunto vuelve a caducar; y entrar no vuelve permanente el trabajo anónimo.
+    Una cuenta conserva lo que guarda: cada análisis guardado con su nombre y una copia de los
+    datos con que se calculó, hasta que su dueño lo borre. Lo demás caduca como sin cuenta, a las
+    horas configuradas desde su última modificación, también la rejilla después de guardar; al
+    borrar el último análisis guardado con unos datos, su copia se borra; y entrar no vuelve
+    permanente el trabajo anónimo. Hasta la corrección del CU-11 en el E-28 se conservaba el
+    propio conjunto de la rejilla, que volvía a caducar al borrar su último análisis guardado.
     """
     pagina = _pagina(cliente, "/privacidad")
     puntos = _seccion(pagina, "privacidad-cuanto")
@@ -264,10 +266,12 @@ def test_el_aviso_dice_lo_que_se_conserva_de_una_cuenta_y_lo_que_caduca(
     sin_cuenta = punto("sin cuenta", "24 horas", "ultima modificacion")
     assert "irreversible" in sin_cuenta
     guardado = punto("con cuenta", "analisis", "guarda")
-    assert "conjunto de datos" in guardado and "hasta que usted" in guardado
-    resto = punto("24 horas", "no respaldan ningun analisis guardado")
+    assert "una copia del conjunto de datos" in guardado and "hasta que usted" in guardado
+    assert "tal como estaba al guardarlo" in guardado
+    resto = punto("24 horas", "los datos de la rejilla")
+    assert "tambien despues de guardar un analisis" in resto
     assert "analisis calculados que no se han guardado" in resto
-    assert "ultimo analisis guardado" in resto
+    assert "ultimo analisis guardado" in resto and "se borra en ese momento" in resto
     entrar = punto("entrar")
     assert "mismo plazo" in entrar
     copias = punto("copias de seguridad")
@@ -275,6 +279,7 @@ def test_el_aviso_dice_lo_que_se_conserva_de_una_cuenta_y_lo_que_caduca(
     # Lo que decía antes del E-28, y que la aplicación ya no hace ni hacía entonces del todo.
     assert "lo que guarde se conserva hasta que usted lo borre" not in todo
     assert "deja de caducar" not in todo
+    assert "vuelve a borrarse" not in todo
 
 
 def test_el_aviso_dice_que_la_descarga_trae_tambien_lo_que_no_se_ha_guardado(

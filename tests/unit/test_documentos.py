@@ -51,10 +51,13 @@ def _conjunto(**cambios: Any) -> dict[str, Any]:
 def test_un_conjunto_valido_se_escribe_con_los_nombres_de_la_tabla_22() -> None:
     documento = DatasetDocument.model_validate(_conjunto())
     escrito = documento.to_mongo()
+    # «guardadoDe», desde la corrección del CU-11 en el E-28: nulo en un conjunto de trabajo, y en
+    # la copia de los datos de un análisis guardado, el conjunto del que se copió.
     assert set(escrito) == {
         "tipo", "nombre", "origen", "propietario", "columnas", "nFilas", "nBloques",
-        "generacion", "creadoEn", "modificadoEn", "expiraEn",
+        "generacion", "creadoEn", "modificadoEn", "expiraEn", "guardadoDe",
     }  # fmt: skip
+    assert escrito["guardadoDe"] is None
     assert (escrito["tipo"], escrito["columnas"][1]["escala"]) == ("conjunto", "nominal")
     assert DatasetDocument.from_mongo({"_id": ObjectId(), **escrito}) == documento
 
