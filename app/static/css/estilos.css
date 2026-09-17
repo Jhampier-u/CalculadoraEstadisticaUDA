@@ -3314,6 +3314,7 @@ select.campo__control {
    anuncio no le hace ocupar sitio, o el formulario se movería bajo el puntero al pulsar el botón. */
 .seleccion__estado:not(:has(> :not(.visualmente-oculto))) {
   margin-bottom: 0;
+}
 
 /* ──────────── conjuntos de datos guardados e indicadores de la cuenta (RF-SES-05, RF-IUS-05) ──────────── */
 
@@ -3419,6 +3420,7 @@ select.campo__control {
 
 .cuenta__borrar > .boton {
   justify-self: start;
+}
 
 /* ────────────── WP-A · métrica discreta o continua en la cabecera de la rejilla (RF-TIP-06) ────────────── */
 
