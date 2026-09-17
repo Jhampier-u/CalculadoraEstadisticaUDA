@@ -612,6 +612,47 @@ def test_la_zona_de_datos_ofrece_filas_columnas_ejemplos_y_vaciado(
     assert zona.get("hx-include") == "#rejilla-estado"
 
 
+def test_toda_peticion_de_la_zona_de_datos_ensena_el_indicador_de_progreso(
+    pagina: tuple[Any, Nodo],
+) -> None:
+    """RF-IUS-05. La zona B declara su indicador, y lo heredan todas sus peticiones (``hx-indicator``
+    se hereda): las ediciones de la cola de rejilla.js, que salen de la propia zona; los ejemplos,
+    vaciar, filas y columnas; y lo que se pinta después dentro de ella. La importación tiene el suyo.
+    Es un ``.progreso``, así que solo se ve si la operación pasa de un segundo."""
+    _, raiz = pagina
+    zona = por_id(raiz, ZONAS["B"])
+    assert zona.get("hx-indicator") == "#rejilla-progreso"
+    indicador = por_id(zona, "rejilla-progreso")
+    assert "progreso" in str(indicador.get("class")).split()
+    assert indicador.buscar(lambda n: "progreso__barra" in str(n.get("class")).split())
+    assert indicador.texto() == _t("rejilla_actualizando")
+    propios = {
+        str(n.get("hx-indicator"))
+        for n in zona.elementos()
+        if n is not zona and n.get("hx-indicator") is not None
+    }
+    assert propios == {"#importacion-progreso"}
+    entregar = _funcion(_sin_comentarios("rejilla.js"), "entregar(escritura)")
+    assert "const origen = zona();" in entregar and "source: origen" in entregar
+
+
+@pytest.mark.parametrize(
+    "plantilla",
+    [
+        "fragmentos/rejilla.html",
+        "fragmentos/rejilla_panel.html",
+        "fragmentos/importacion_orden.html",
+    ],
+)
+def test_lo_que_se_pinta_dentro_de_la_zona_de_datos_hereda_su_indicador(plantilla: str) -> None:
+    """RF-IUS-05: las páginas de la rejilla, las confirmaciones y el orden de las categorías no
+    declaran otro indicador, así que muestran el de la zona B, donde se pintan."""
+    arbol = analizar(_JINJA.sub("", (RAIZ / "app" / "templates" / plantilla).read_text("utf-8")))
+    peticiones = [n for n in arbol.elementos() if n.get("hx-get") or n.get("hx-post")]
+    assert peticiones
+    assert [n.atributos for n in peticiones if n.get("hx-indicator") is not None] == []
+
+
 def test_sin_base_de_datos_la_pantalla_se_sirve_y_dice_que_no_puede_mostrar_los_datos(
     cliente: TestClient,
 ) -> None:
