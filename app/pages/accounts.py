@@ -13,6 +13,9 @@ siquiera (SUP-2): la aplicación sigue funcionando en modo anónimo.
   de entonces. Si la versión del motor ha cambiado, se advierte y se ofrece recalcular; si las
   dos difieren, se enseñan las dos (RF-SES-07, CU-11 5b). Si el conjunto ya no está, se dice y
   no se ofrece recálculo (CU-11 E1).
+- **Los datos se guardan también por sí mismos** (RF-SES-05, WP-B): «Guardar datos», en la zona B,
+  guarda con nombre propio lo que muestra la rejilla; «Mi cuenta» los lista, los abre en la pantalla
+  y los elimina con confirmación (RNF-USA-03).
 - **Borrar la cuenta borra todo**, en tres acciones desde la pantalla principal y sin pedir
   explicaciones (RF-SES-08).
 """
@@ -21,9 +24,10 @@ from __future__ import annotations
 
 import time
 from datetime import timedelta
-from typing import Annotated, Any
+from typing import Annotated, Any, Final
 from urllib.parse import urlencode
 
+from bson import ObjectId
 from fastapi import APIRouter, Form, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -56,9 +60,11 @@ from app.schemas.analyses import AnalysisRequest
 from app.services.accounts import (
     LINK_RESEND_SECONDS,
     VERIFICATION_MINUTES,
+    SavedDatasetView,
     SavedView,
     institutional,
     new_verification,
+    saved_dataset_views,
     saved_views,
     send_message,
     verification_expiry,
@@ -141,6 +147,35 @@ class TokenForm(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     token: str = Field(default="", alias="testigo", max_length=100)
+
+
+_GRID_VERSION: Final = r"^([0-9a-f]{24}([0-9a-f]{24})?)?$"
+"""La versión del contenido que muestra la rejilla: su conjunto y, si se ha sustituido alguna vez,
+su generación (E-18, :mod:`app.pages.grid`). Vacía, la rejilla no tiene conjunto."""
+
+
+class DatasetSaveForm(BaseModel):
+    """«Guardar datos» (RF-SES-05): el nombre y la versión de lo que muestra la rejilla, que el
+    formulario envía con ``#rejilla-estado``."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    name: str = Field(default="", alias="nombre", max_length=120)
+    version: str = Field(default="", pattern=_GRID_VERSION)
+
+
+class DatasetForm(BaseModel):
+    """Un conjunto guardado de «Mi cuenta», por su identificador (RF-SES-05)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    dataset: str = Field(alias="conjunto", max_length=24)
+
+
+class DatasetRemoveForm(DatasetForm):
+    """Eliminar un conjunto guardado: sin la confirmación explícita no se elimina (RNF-USA-03)."""
+
+    confirmed: bool = Field(default=False, alias="confirmado")
 
 
 # ─────────────────────────────── lo que muestra la cabecera ───────────────────────────────
@@ -452,10 +487,22 @@ def _saved_list(request: Request, context: dict[str, Any]) -> HTMLResponse:
 
 
 async def _saved(request: Request, owner: str) -> tuple[SavedView, ...]:
+    """Los análisis guardados de «Mi cuenta». Los datos de uno que también están guardados como
+    conjunto no se borran con él, y su confirmación no lo anuncia (RF-SES-05)."""
     database = await database_of(request)
+    kept = await DatasetRepository(database).saved_datasets(owner, now=now())
     return saved_views(
-        await AnalysisRepository(database).saved(owner), engine_version=ENGINE_VERSION
+        await AnalysisRepository(database).saved(owner),
+        engine_version=ENGINE_VERSION,
+        kept_datasets={saved.id for saved in kept},
     )
+
+
+async def _saved_datasets(request: Request, owner: str) -> tuple[SavedDatasetView, ...]:
+    """Los conjuntos guardados de «Mi cuenta», con los análisis guardados que usan sus datos."""
+    database = await database_of(request)
+    datasets = await DatasetRepository(database).saved_datasets(owner, now=now())
+    return saved_dataset_views(datasets, await AnalysisRepository(database).saved(owner))
 
 
 @router.get("/cuenta", response_class=HTMLResponse)
@@ -470,17 +517,20 @@ async def account_page(request: Request) -> Response:
             status_code=403,
         )
     owner = f"usuario:{account.id}"
+    guardados: tuple[SavedView, ...] = ()
+    conjuntos: tuple[SavedDatasetView, ...] = ()
     try:
         guardados = await _saved(request, owner)
+        conjuntos = await _saved_datasets(request, owner)
     except ConnectionFailure as error:
         _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
-        guardados = ()
     return templates.TemplateResponse(
         request,
         "cuenta.html",
         {
             "cuenta": account,
             "guardados": guardados,
+            "conjuntos": conjuntos,
             "motor_vigente": ENGINE_VERSION,
             "htmx_config": htmx_config(),
         },
@@ -650,6 +700,159 @@ async def _confirm_removal(request: Request, owner: str, analysis: str) -> Respo
     if all(guardado.id != analysis for guardado in guardados):
         return _message(request, t("cuenta_analisis_no_encontrado"), status=404)
     return _saved_list(request, {"guardados": guardados, "confirmar": analysis})
+
+
+# ─────────────── conjuntos de datos guardados con nombre propio (RF-SES-05, WP-B) ───────────────
+
+
+def _data_message(
+    request: Request, message: str, *, error: bool = False, status: int = 200
+) -> HTMLResponse:
+    """Lo que dice «Guardar datos» en su región de estado de la zona B."""
+    return templates.TemplateResponse(
+        request,
+        "fragmentos/datos_guardar_mensaje.html",
+        {"mensaje": message, "error": error},
+        status_code=status,
+    )
+
+
+@router.post("/fragmentos/cuenta/guardar-conjunto", response_class=HTMLResponse)
+async def keep_dataset(request: Request, form: Annotated[DatasetSaveForm, Form()]) -> Response:
+    """Guarda con nombre propio los datos que muestra la rejilla (RF-SES-05).
+
+    Se guarda la versión que la rejilla envía con su estado, en una copia que la rejilla no toca y que
+    no caduca hasta que su dueño la elimine (decisión 16 del E-28). La petición va en la cola de la zona
+    B, detrás de las ediciones que ya han salido, así que guarda también la última. Si otra pestaña ya
+    ha cambiado los datos, los que se ven ya no existen: se dice y no se guarda nada. Unos mismos datos
+    se guardan una sola vez: si ya lo estaban, se dice con qué nombre (PR-5).
+    """
+    owner = account_owner(request)
+    if owner is None:
+        return _data_message(
+            request, t("cuenta_guardar_conjunto_sin_cuenta"), error=True, status=403
+        )
+    name = form.name.strip()
+    if not name:
+        return _data_message(
+            request, t("cuenta_guardar_conjunto_sin_nombre"), error=True, status=422
+        )
+    if not form.version:
+        return _data_message(request, t("cuenta_guardar_conjunto_vacio"), error=True, status=422)
+    dataset_id = ObjectId(form.version[:24])
+    generation = ObjectId(form.version[24:]) if form.version[24:] else None
+    try:
+        database = await database_of(request)
+        moment = now()
+        saved = await DatasetRepository(database).save_named(
+            dataset_id,
+            owner,
+            generation=generation,
+            name=name,
+            now=moment,
+            expires_at=expiry(moment, settings_of(request)),
+        )
+    except ConnectionFailure as error:
+        _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
+        return _data_message(request, t("cuenta_sin_base_de_datos"), error=True, status=503)
+    if saved is None:
+        return _data_message(
+            request, t("cuenta_guardar_conjunto_cambiados"), error=True, status=409
+        )
+    if saved.document.name != name:
+        return _data_message(request, t("cuenta_conjunto_ya_guardado", nombre=saved.document.name))
+    _logger.info("conjunto_guardado")
+    return _data_message(request, t("cuenta_conjunto_guardado", nombre=name))
+
+
+def _datasets_list(request: Request, context: dict[str, Any], status: int = 200) -> HTMLResponse:
+    """La lista de conjuntos guardados de «Mi cuenta», con lo que haya que decir sobre ella."""
+    return templates.TemplateResponse(
+        request, "fragmentos/cuenta_conjuntos.html", context, status_code=status
+    )
+
+
+def _not_found(request: Request, conjuntos: tuple[SavedDatasetView, ...]) -> HTMLResponse:
+    """La lista tal como está, con el aviso de que el conjunto pedido no existe o no es suyo."""
+    context = {"conjuntos": conjuntos, "mensaje": t("cuenta_conjunto_no_encontrado")}
+    return _datasets_list(request, context, status=404)
+
+
+@router.get("/fragmentos/cuenta/conjuntos", response_class=HTMLResponse)
+async def saved_datasets_list(request: Request) -> Response:
+    """La lista de conjuntos guardados tal como está: lo que deja cancelar una eliminación."""
+    owner = account_owner(request)
+    if owner is None:
+        return _message(request, t("cuenta_sin_sesion"), status=403)
+    try:
+        conjuntos = await _saved_datasets(request, owner)
+    except ConnectionFailure as error:
+        _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
+        return _message(request, t("cuenta_sin_base_de_datos"), status=503)
+    return _datasets_list(request, {"conjuntos": conjuntos})
+
+
+@router.post("/fragmentos/cuenta/abrir-conjunto", response_class=HTMLResponse)
+async def open_dataset(request: Request, form: Annotated[DatasetForm, Form()]) -> Response:
+    """Abre en la pantalla de trabajo un conjunto guardado (RF-SES-05, CU-11 paso 4).
+
+    Crea con sus datos un conjunto de trabajo nuevo, que es el que muestra la rejilla y el que se edita
+    sin tocar lo guardado, y lleva a la pantalla con ``HX-Redirect``. Esa navegación la hace HTMX: el
+    indicador de progreso sigue a la vista mientras la pantalla se carga (RF-IUS-05). Como «Abrir» un
+    análisis, no borra el conjunto que tuviera abierto la rejilla, que caduca como siempre.
+    """
+    owner = account_owner(request)
+    if owner is None:
+        return _message(request, t("cuenta_sin_sesion"), status=403)
+    try:
+        database = await database_of(request)
+        repository = DatasetRepository(database)
+        moment = now()
+        saved = await repository.saved_dataset(form.dataset, owner, now=moment)
+        opened = (
+            None
+            if saved is None
+            else await repository.open_saved(
+                saved.id, owner, now=moment, expires_at=expiry(moment, settings_of(request))
+            )
+        )
+        if opened is None:
+            return _not_found(request, await _saved_datasets(request, owner))
+    except ConnectionFailure as error:
+        _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
+        return _message(request, t("cuenta_sin_base_de_datos"), status=503)
+    _logger.info("conjunto_guardado_abierto")
+    return Response(status_code=204, headers={"HX-Redirect": "/"})
+
+
+@router.post("/fragmentos/cuenta/eliminar-conjunto", response_class=HTMLResponse)
+async def remove_dataset(request: Request, form: Annotated[DatasetRemoveForm, Form()]) -> Response:
+    """Elimina un conjunto guardado, con confirmación explícita (RF-SES-05, RNF-USA-03).
+
+    Sin ella, la lista vuelve con el panel que dice qué se pierde. Si sus datos los usa algún análisis
+    guardado, no se borran: se quedan con él, que así se sigue abriendo y recalculando (CU-11), y el
+    conjunto solo deja de estar guardado. El panel lo dice antes de confirmar, y la respuesta después.
+    """
+    owner = account_owner(request)
+    if owner is None:
+        return _message(request, t("cuenta_sin_sesion"), status=403)
+    try:
+        if not form.confirmed:
+            conjuntos = await _saved_datasets(request, owner)
+            if all(conjunto.id != form.dataset for conjunto in conjuntos):
+                return _not_found(request, conjuntos)
+            return _datasets_list(request, {"conjuntos": conjuntos, "confirmar": form.dataset})
+        database = await database_of(request)
+        removed = await DatasetRepository(database).forget_named(form.dataset, owner)
+        conjuntos = await _saved_datasets(request, owner)
+    except ConnectionFailure as error:
+        _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
+        return _message(request, t("cuenta_sin_base_de_datos"), status=503)
+    if removed is None:
+        return _not_found(request, conjuntos)
+    _logger.info("conjunto_guardado_eliminado")
+    message = t("cuenta_conjunto_retirado") if removed.kept else t("cuenta_conjunto_eliminado")
+    return _datasets_list(request, {"conjuntos": conjuntos, "mensaje": message})
 
 
 # ─────────────────────────────── borrar la cuenta ───────────────────────────────

@@ -1,0 +1,44 @@
+{# WP-B · Los conjuntos de datos guardados con nombre propio (RF-SES-05). Solo los ve su dueño (RF-SES-10). «Abrir» lleva sus datos a la rejilla de la pantalla de trabajo, en un conjunto nuevo; «Eliminar» pide confirmación y dice qué se pierde y qué se conserva con los análisis guardados que usan sus datos (RNF-USA-03). Mientras tanto, el indicador de progreso ocupa el lugar del detalle o de la pregunta, sin reservarle sitio (RF-IUS-05). #}
+<div class="cuenta__guardados" id="cuenta-conjuntos">
+  {% if mensaje is defined and mensaje %}
+  <p class="cuenta__mensaje" role="status">{{ mensaje }}</p>
+  {% endif %}
+  {% if conjuntos %}
+  <ul class="cuenta__lista">
+    {% for conjunto in conjuntos %}
+    <li class="cuenta__guardado">
+      <div class="cuenta__guardado-datos">
+        <p class="cuenta__nombre" id="cuenta-conjunto-{{ conjunto.id }}">{{ conjunto.name }}</p>
+        <p class="cuenta__detalle">{{ t('cuenta_conjunto_detalle', filas=conjunto.rows, variables=conjunto.variables, fecha=conjunto.saved_on) }}</p>
+        <p class="progreso cuenta__progreso" id="cuenta-conjunto-{{ conjunto.id }}-progreso"><span class="progreso__barra"></span>{{ t('cuenta_abriendo') }}</p>
+      </div>
+      <div class="cuenta__acciones">
+        <button class="boton" type="button" hx-post="/fragmentos/cuenta/abrir-conjunto" hx-vals='{"conjunto": "{{ conjunto.id }}"}' hx-target="#cuenta-conjuntos" hx-swap="outerHTML" hx-indicator="#cuenta-conjunto-{{ conjunto.id }}-progreso" aria-describedby="cuenta-conjunto-{{ conjunto.id }}">{{ t('cuenta_abrir') }}</button>
+        <button class="boton boton--discreto" type="button" hx-post="/fragmentos/cuenta/eliminar-conjunto" hx-vals='{"conjunto": "{{ conjunto.id }}"}' hx-target="#cuenta-conjuntos" hx-swap="outerHTML" aria-describedby="cuenta-conjunto-{{ conjunto.id }}">
+          <svg class="icono" aria-hidden="true" focusable="false"><use href="/static/img/iconos.svg#borrar"></use></svg>
+          {{ t('cuenta_eliminar_conjunto') }}
+        </button>
+      </div>
+      {% if confirmar is defined and confirmar == conjunto.id %}
+      <section class="panel cuenta__confirmar" aria-labelledby="cuenta-conjunto-confirmar-titulo">
+        <h3 class="panel__titulo" id="cuenta-conjunto-confirmar-titulo">{{ t('cuenta_eliminar_conjunto_titulo') }}</h3>
+        <p class="panel__texto cuenta__pregunta">{{ t('cuenta_eliminar_conjunto_confirmar', nombre=conjunto.name, filas=conjunto.rows, variables=conjunto.variables, fecha=conjunto.saved_on) }}</p>
+        <p class="progreso cuenta__progreso cuenta__progreso--aviso" id="cuenta-conjunto-confirmar-progreso"><span class="progreso__barra"></span>{{ t('cuenta_eliminando') }}</p>
+        {% if conjunto.analyses %}
+        <p class="panel__texto">{{ conjunto.analyses }}</p>
+        {% endif %}
+        <form class="panel__acciones" hx-post="/fragmentos/cuenta/eliminar-conjunto" hx-target="#cuenta-conjuntos" hx-swap="outerHTML" hx-indicator="#cuenta-conjunto-confirmar-progreso">
+          <input type="hidden" name="conjunto" value="{{ conjunto.id }}">
+          <input type="hidden" name="confirmado" value="true">
+          <button class="boton boton--peligro" type="submit">{{ t('cuenta_eliminar_conjunto_si') }}</button>
+          <button class="boton" type="button" hx-get="/fragmentos/cuenta/conjuntos" hx-target="#cuenta-conjuntos" hx-swap="outerHTML" autofocus>{{ t('cuenta_cancelar') }}</button>
+        </form>
+      </section>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="vacio__ayuda">{{ t('cuenta_sin_conjuntos') }}</p>
+  {% endif %}
+</div>

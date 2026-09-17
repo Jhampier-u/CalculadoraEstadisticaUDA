@@ -426,7 +426,7 @@ anónimo, sin que se resienta ningún requisito de prioridad A (SUP-2).
 |---|---|---|
 | Quién es | Un testigo aleatorio de 256 bits; la base guarda su HMAC, nunca el testigo | Un correo `@uazuay.edu.ec` verificado y la fecha de alta. Nada más (RF-SES-09) |
 | Cómo se entra | Sola, con la primera respuesta | Pidiendo un enlace de un solo uso, que caduca en 10 minutos. No hay contraseña |
-| Qué dura | 24 horas desde la última modificación, por el índice TTL (RF-SES-02) | Lo que guarda —cada análisis con nombre y una copia de los datos con que se calculó—, hasta que su dueño lo borre. Lo demás, 24 horas desde su última modificación, como sin cuenta (decisión 16 del E-28) |
+| Qué dura | 24 horas desde la última modificación, por el índice TTL (RF-SES-02) | Lo que guarda con nombre —cada conjunto de datos, y cada análisis con una copia de los datos con que se calculó—, hasta que su dueño lo borre. Lo demás, 24 horas desde su última modificación, como sin cuenta (decisión 16 del E-28) |
 
 Las cookies de sesión —la anónima, la de la cuenta y, desde el E-28, la de administración— llevan
 el prefijo **`__Host-`**, con `Secure`, `HttpOnly`, `SameSite` (`Strict` la de administración) y
@@ -457,6 +457,25 @@ recuperan y lo recalculan. «Eliminar» no borra a la primera: pide confirmació
 dice qué se pierde y, si era el único guardado de su conjunto, que el conjunto deja de
 conservarse (RNF-USA-03).
 
+**Los datos se guardan también por sí mismos** (RF-SES-05, WP-B). Con una cuenta, «Guardar datos»,
+al pie de la zona B, guarda con un nombre propio lo que muestra la rejilla: la versión que la rejilla
+envía con su estado, en la cola de la zona y detrás de lo que se escribió antes. Si otra pestaña ha
+cambiado los datos, no se guarda y se dice; si la rejilla tiene cambios que el servidor aún no ha
+guardado, porque esperan su reintento tras un fallo de red, no sale (`app/static/js/cuenta.js`). Es
+la misma copia que conserva un análisis guardado, marcada con `guardadoEn`: unos mismos datos se
+conservan una sola vez, los guarde la cuenta como conjunto, con sus análisis o de las dos maneras, y
+guardarlos otra vez dice con qué nombre están. «Mi cuenta» los lista antes que los análisis; «Abrir»
+los lleva a la rejilla en un conjunto de trabajo nuevo (`POST /fragmentos/cuenta/abrir-conjunto`, que
+responde `HX-Redirect: /`), y «Eliminar» pide confirmación. **Eliminar un conjunto guardado que usa
+algún análisis guardado no borra sus datos**: el conjunto deja de estar guardado y sus datos se
+quedan, sin caducidad, con esos análisis, que se siguen abriendo y recalculando, hasta que se borra el
+último; el panel de confirmación lo dice antes de confirmar. Y borrar el último análisis guardado con
+unos datos que también están guardados como conjunto no los borra.
+
+Guardar, abrir y eliminar llevan su indicador de progreso, que solo se ve si la operación pasa de un
+segundo (RF-IUS-05): el de «Guardar datos» y los de «Mi cuenta» ocupan el lugar del texto que
+describe la acción, como el de «Importar archivo», sin reservarle sitio.
+
 **Borrarlo todo son tres acciones** desde la pantalla principal y no se pide ninguna explicación
 (RF-SES-08): «Mi cuenta», «Eliminar mi cuenta y todos mis datos» y confirmar. Se borran la
 cuenta, sus conjuntos con sus bloques y sus análisis con sus instantáneas; lo único que queda es
@@ -473,7 +492,8 @@ Lo que se ve desde la pantalla:
 - **Descargar mis datos** en `/cuenta/datos` (RNF-PRI-04): un JSON con todo lo que el sistema
   guarda de quien lo pide, con cuenta o sin ella: el correo y la fecha de alta, cada conjunto con
   sus filas tal como se escribieron y cada análisis, guardado con nombre o no, con sus resultados
-  y su caducidad. Es todo lo que se conserva en ese momento (decisión 16 del E-28). La ruta no
+  y su caducidad. Es todo lo que se conserva en ese momento (decisión 16 del E-28); cada conjunto
+  dice además cuándo se guardó con nombre propio, si lo está (`guardadoEn`, RF-SES-05). La ruta no
   admite decir de quién: son los datos de quien pide.
 
 Y lo que no se ve:
@@ -668,7 +688,8 @@ colecciones son las de la Tabla 22 de la ERS.
 - **Caducidad.** Un conjunto de trabajo caduca a las 24 horas de su última modificación
   (`CE_HORAS_CADUCIDAD_SESION`), con cuenta o sin ella. La copia de los datos de un análisis
   guardado no caduca; `guardadoDe` dice de qué conjunto se copió, y la rejilla nunca la abre ni la
-  edita (decisión 16 y CU-11 del E-28). El índice TTL de `conjuntos_datos`, con
+  edita (decisión 16 y CU-11 del E-28). `guardadoEn` marca, desde WP-B, la copia que su dueño ha
+  guardado además por sí misma, con nombre propio (RF-SES-05). El índice TTL de `conjuntos_datos`, con
   `expireAfterSeconds: 0`, borra los metadatos y los bloques cuando pasa su `expiraEn`, y el de
   `analisis` hace lo mismo con los análisis. El monitor de MongoDB pasa cada 60 segundos; hasta
   entonces, lo caducado ya no se devuelve.

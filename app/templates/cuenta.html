@@ -1,4 +1,4 @@
-{# El espacio privado de una cuenta (E-25, RF-SES-05, RF-SES-08, RF-SES-10): lo guardado y el borrado de todo. Solo lo ve su dueño. #}
+{# El espacio privado de una cuenta (E-25, RF-SES-05, RF-SES-08, RF-SES-10): lo guardado y el borrado de todo. Solo lo ve su dueño. Desde WP-B, los conjuntos de datos guardados con nombre propio van antes que los análisis, en el orden de la pantalla de trabajo: Datos → Análisis. #}
 {% extends "base.html" %}
 {% block cuerpo %}
 {% set pagina_volver = t('cuenta_volver') %}
@@ -8,6 +8,11 @@
     <h1 class="pagina__titulo">{{ t('cuenta_titulo') }}</h1>
     <p class="pagina__subtitulo">{{ cuenta.email }}</p>
   </div>
+  <section class="cuenta__seccion" aria-labelledby="cuenta-conjuntos-titulo">
+    <h2 class="zona__titulo" id="cuenta-conjuntos-titulo">{{ t('cuenta_conjuntos_titulo') }}</h2>
+    <p class="campo__ayuda">{{ t('cuenta_conjuntos_ayuda') }}</p>
+    {% include "fragmentos/cuenta_conjuntos.html" %}
+  </section>
   <section class="cuenta__seccion" aria-labelledby="cuenta-guardados-titulo">
     <h2 class="zona__titulo" id="cuenta-guardados-titulo">{{ t('cuenta_guardados_titulo') }}</h2>
     <p class="campo__ayuda">{{ t('cuenta_guardados_ayuda') }}</p>

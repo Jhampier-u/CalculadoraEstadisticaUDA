@@ -52,12 +52,13 @@ def test_un_conjunto_valido_se_escribe_con_los_nombres_de_la_tabla_22() -> None:
     documento = DatasetDocument.model_validate(_conjunto())
     escrito = documento.to_mongo()
     # «guardadoDe», desde la corrección del CU-11 en el E-28: nulo en un conjunto de trabajo, y en
-    # la copia de los datos de un análisis guardado, el conjunto del que se copió.
+    # la copia de los datos de un análisis guardado, el conjunto del que se copió. «guardadoEn», desde
+    # WP-B: cuándo lo guardó su dueño con nombre propio (RF-SES-05); nulo en lo demás.
     assert set(escrito) == {
         "tipo", "nombre", "origen", "propietario", "columnas", "nFilas", "nBloques",
-        "generacion", "creadoEn", "modificadoEn", "expiraEn", "guardadoDe",
+        "generacion", "creadoEn", "modificadoEn", "expiraEn", "guardadoDe", "guardadoEn",
     }  # fmt: skip
-    assert escrito["guardadoDe"] is None
+    assert (escrito["guardadoDe"], escrito["guardadoEn"]) == (None, None)
     assert (escrito["tipo"], escrito["columnas"][1]["escala"]) == ("conjunto", "nominal")
     assert DatasetDocument.from_mongo({"_id": ObjectId(), **escrito}) == documento
 
@@ -89,6 +90,25 @@ def test_un_conjunto_imposible_no_se_construye(cambios: dict[str, Any]) -> None:
 
 def test_la_caducidad_nula_es_la_de_un_conjunto_guardado_por_un_usuario() -> None:
     assert DatasetDocument.model_validate(_conjunto(expiraEn=None)).expires_at is None
+
+
+def test_un_conjunto_guardado_con_nombre_es_una_copia_que_no_caduca() -> None:
+    """RF-SES-05 (WP-B): lo que una cuenta guarda por sí mismo es una copia de los datos de un conjunto
+    de trabajo, que la rejilla no edita, y se conserva hasta que su dueño la borre. Un conjunto de
+    trabajo, que caduca y se edita, no puede estar guardado con nombre."""
+    origen = ObjectId()
+    guardado = DatasetDocument.model_validate(
+        _conjunto(expiraEn=None, guardadoDe=origen, guardadoEn=AHORA + timedelta(hours=1))
+    )
+    assert (guardado.saved_from, guardado.saved_at) == (origen, AHORA + timedelta(hours=1))
+    assert DatasetDocument.from_mongo(guardado.to_mongo()) == guardado
+
+    for imposible in (
+        _conjunto(expiraEn=None, guardadoEn=AHORA),
+        _conjunto(guardadoDe=origen, guardadoEn=AHORA),
+    ):
+        with pytest.raises(ValidationError):
+            DatasetDocument.model_validate(imposible)
 
 
 @pytest.mark.parametrize(

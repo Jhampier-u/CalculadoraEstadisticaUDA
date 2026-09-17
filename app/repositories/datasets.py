@@ -28,6 +28,15 @@ sustituyendo. Una copia guardada no se edita y nunca es la que abre la rejilla; 
 con ella un conjunto de trabajo nuevo (:meth:`DatasetRepository.open_saved`), y al borrar el
 último análisis guardado con esos datos la copia se borra (:meth:`DatasetRepository.discard_saved`).
 
+**Conjuntos guardados con nombre propio** (RF-SES-05, WP-B). «Guardar datos» guarda por sí misma
+la versión que muestra la rejilla (:meth:`DatasetRepository.save_named`): es la misma copia, con su
+nombre y la fecha en que se guardó (``guardadoEn``). Unos mismos datos se conservan una sola vez,
+los guarde la cuenta como conjunto, con sus análisis o de las dos maneras, y la copia se conserva
+mientras la use algo guardado. Eliminar un conjunto guardado
+(:meth:`DatasetRepository.forget_named`) lo borra entero si no lo usa ningún análisis guardado; si lo
+usa alguno, solo deja de estar guardado con nombre y sus datos se quedan con esos análisis, que así
+se siguen abriendo y recalculando (CU-11), hasta que se borre el último.
+
 Una lectura que encuentra el conjunto a medio borrar, por el índice TTL o por una
 eliminación, no lo devuelve.
 
@@ -45,7 +54,7 @@ from typing import Any, Final
 
 import bson
 from bson import ObjectId
-from pymongo import ASCENDING, DESCENDING
+from pymongo import ASCENDING, DESCENDING, ReturnDocument
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.capacity import dataset_memory, reserve_memory
@@ -60,7 +69,14 @@ from app.repositories.filters import alive, check_owner, object_id_or_none
 from app.repositories.updates import check_block_updates
 from core.models import CellValue
 
-__all__ = ["BLOCK_BYTES", "DatasetRepository", "StoredDataset", "split_into_blocks"]
+__all__ = [
+    "BLOCK_BYTES",
+    "DatasetRepository",
+    "ForgottenDataset",
+    "SavedDataset",
+    "StoredDataset",
+    "split_into_blocks",
+]
 
 MIB: Final = 1024 * 1024
 BLOCK_BYTES: Final = 8 * MIB
@@ -89,6 +105,26 @@ class StoredDataset:
     id: ObjectId
     document: DatasetDocument
     rows: tuple[tuple[CellValue, ...], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SavedDataset:
+    """Un conjunto guardado con nombre propio (RF-SES-05): su identificador y sus metadatos.
+
+    Sin sus filas: para listarlo, abrirlo o eliminarlo no hace falta leerlas.
+    """
+
+    id: ObjectId
+    document: DatasetDocument
+
+
+@dataclass(frozen=True, slots=True)
+class ForgottenDataset:
+    """Un conjunto guardado que se acaba de eliminar, tal como estaba, y qué ha sido de sus datos."""
+
+    document: DatasetDocument
+    kept: bool
+    """Si sus datos se conservan porque los usa algún análisis guardado (WP-B, CU-11)."""
 
 
 def split_into_blocks(
@@ -475,11 +511,12 @@ class DatasetRepository:
     async def open_saved(
         self, dataset_id: ObjectId, owner: str, *, now: datetime, expires_at: datetime
     ) -> ObjectId | None:
-        """Abre en la rejilla los datos de un análisis guardado (CU-11, paso 4).
+        """Abre en la rejilla los datos de un análisis guardado (CU-11, paso 4) o de un conjunto
+        guardado con nombre propio (RF-SES-05).
 
         Crea con ellos un conjunto de trabajo nuevo, modificado ahora: es el que abre la rejilla,
-        que lo edita, lo vacía o lo sustituye sin tocar lo guardado. ``None`` si el conjunto no
-        existe, no es del propietario o ha caducado.
+        que lo edita, lo vacía o lo sustituye sin tocar lo guardado, y no está guardado con nombre.
+        ``None`` si el conjunto no existe, no es del propietario o ha caducado.
         """
         check_owner(owner)
         found = await self._datasets.find_one(
@@ -493,6 +530,7 @@ class DatasetRepository:
             DatasetDocument.from_mongo(found),
             {
                 "guardadoDe": None,
+                "guardadoEn": None,
                 "creadoEn": moment,
                 "modificadoEn": moment,
                 "expiraEn": expires_at,
@@ -500,12 +538,12 @@ class DatasetRepository:
         )
 
     async def discard_saved(self, dataset_id: ObjectId, owner: str) -> bool:
-        """Borra la copia de los datos de un análisis guardado cuando ya no la usa ninguno.
+        """Borra la copia de los datos de un análisis guardado cuando ya no la usa nada guardado.
 
         Es lo que pasa al borrar el último análisis guardado con esos datos (decisión 16, PR-5):
         se borra entera, con los análisis sin guardar que se calcularon sobre ella. No hace nada,
-        y devuelve ``False``, si no es una copia guardada del propietario o si aún respalda algún
-        análisis guardado.
+        y devuelve ``False``, si no es una copia guardada del propietario, si aún respalda algún
+        análisis guardado o si está guardada también por sí misma, con nombre propio (RF-SES-05).
         """
         check_owner(owner)
         found = await self._datasets.find_one(
@@ -514,12 +552,177 @@ class DatasetRepository:
                 "tipo": "conjunto",
                 "propietario": owner,
                 "guardadoDe": {"$ne": None},
+                "guardadoEn": None,
             },
             projection={"_id": 1},
         )
         if found is None or await self._backs_saved_analysis(dataset_id, owner):
             return False
         return await self.delete(str(dataset_id), owner)
+
+    # ─────────────── los conjuntos guardados con nombre propio (RF-SES-05, WP-B) ───────────────
+
+    async def save_named(
+        self,
+        dataset_id: ObjectId,
+        owner: str,
+        *,
+        generation: ObjectId | None,
+        name: str,
+        now: datetime,
+        expires_at: datetime,
+    ) -> SavedDataset | None:
+        """Guarda con nombre propio los datos de un conjunto de trabajo, tal como los muestra la
+        rejilla (RF-SES-05).
+
+        ``generation`` es la del contenido que muestra la rejilla, que lo envía con su versión (E-18).
+        Si el conjunto ya no está en ella, porque otra pestaña lo ha cambiado, los datos que se ven ya
+        no existen: no se guarda nada y devuelve ``None``, igual que si no es un conjunto de trabajo
+        vigente de la cuenta. Solo de un usuario registrado, como el guardado de un análisis.
+
+        Guarda la copia de :meth:`save_copy`, así que unos mismos datos se conservan una sola vez: la
+        copia que ya usa un análisis guardado queda guardada también con este nombre. Si esos datos
+        ya estaban guardados con nombre, no cambia nada y devuelve ese conjunto, con el suyo: quien
+        llama compara los nombres.
+
+        El orden hace de transacción, como al guardar un análisis: la copia se crea con
+        ``expires_at``, y solo después recibe el nombre y pierde la caducidad, primero en sus bloques.
+        Un guardado interrumpido no deja nada para siempre, y repetirlo lo completa.
+
+        Raises:
+            pydantic.ValidationError: si la copia o alguno de sus bloques no quedarían válidos
+                (RNF-BDD-03), como con un nombre en blanco. No se hace permanente nada.
+        """
+        check_owner(owner)
+        if not owner.startswith("usuario:"):
+            return None
+        found = await self._datasets.find_one(
+            {
+                "_id": dataset_id,
+                "tipo": "conjunto",
+                "propietario": owner,
+                "generacion": generation,
+                **_WORKING,
+                **alive(now),
+            }
+        )
+        if found is None:
+            return None
+        copy_id = await self.save_copy(
+            dataset_id,
+            owner,
+            modified_at=DatasetDocument.from_mongo(found).modified_at,
+            name=name,
+            now=now,
+            expires_at=expires_at,
+        )
+        if copy_id is None:
+            return None
+        document = await self._name_copy(copy_id, owner, name=name, now=now)
+        return None if document is None else SavedDataset(id=copy_id, document=document)
+
+    async def _name_copy(
+        self, copy_id: ObjectId, owner: str, *, name: str, now: datetime
+    ) -> DatasetDocument | None:
+        """Pone nombre a una copia y le quita la caducidad: queda guardada por sí misma (RF-SES-05).
+
+        Si ya lo estaba, con este nombre o con otro, la deja como está. La escritura de los
+        metadatos está condicionada a que nadie se haya adelantado a guardarla.
+        """
+        copy = {
+            "_id": copy_id,
+            "tipo": "conjunto",
+            "propietario": owner,
+            "guardadoDe": {"$ne": None},
+        }
+        found = await self._datasets.find_one(copy)
+        if found is None:
+            return None
+        current = DatasetDocument.from_mongo(found)
+        if current.saved_at is not None:
+            return current
+        named = {"nombre": name, "guardadoEn": now, "expiraEn": None}
+        DatasetDocument.updated(found, named)
+        blocks = {"conjuntoId": copy_id, "tipo": "bloque", "propietario": owner}
+        kept = {"expiraEn": None}
+        await check_block_updates(self._datasets, blocks, RowBlockDocument, kept)
+        # Primero los bloques: nunca deben caducar antes que sus metadatos.
+        await self._datasets.update_many(blocks, {"$set": kept})
+        updated = await self._datasets.find_one_and_update(
+            {**copy, "guardadoEn": None}, {"$set": named}, return_document=ReturnDocument.AFTER
+        )
+        if updated is None:
+            again = await self._datasets.find_one(copy)
+            return None if again is None else DatasetDocument.from_mongo(again)
+        return DatasetDocument.from_mongo(updated)
+
+    async def saved_datasets(self, owner: str, *, now: datetime) -> list[SavedDataset]:
+        """Los conjuntos que el usuario ha guardado con nombre propio, del más reciente (RF-SES-05)."""
+        check_owner(owner)
+        cursor = self._datasets.find(
+            {"tipo": "conjunto", "propietario": owner, "guardadoEn": {"$ne": None}, **alive(now)},
+            sort=[("guardadoEn", DESCENDING), ("_id", DESCENDING)],
+        )
+        return [
+            SavedDataset(id=found["_id"], document=DatasetDocument.from_mongo(found))
+            async for found in cursor
+        ]
+
+    async def saved_dataset(
+        self, dataset_id: str, owner: str, *, now: datetime
+    ) -> SavedDataset | None:
+        """Un conjunto guardado con nombre propio, si existe y es del propietario (RF-SES-10)."""
+        check_owner(owner)
+        oid = object_id_or_none(dataset_id)
+        if oid is None:
+            return None
+        found = await self._datasets.find_one(
+            {
+                "_id": oid,
+                "tipo": "conjunto",
+                "propietario": owner,
+                "guardadoEn": {"$ne": None},
+                **alive(now),
+            }
+        )
+        return (
+            None
+            if found is None
+            else SavedDataset(id=oid, document=DatasetDocument.from_mongo(found))
+        )
+
+    async def forget_named(self, dataset_id: str, owner: str) -> ForgottenDataset | None:
+        """Elimina un conjunto guardado con nombre propio (RF-SES-05), ya confirmado (RNF-USA-03).
+
+        Si no lo usa ningún análisis guardado, se borra entero, con sus bloques y con los análisis
+        sin guardar calculados sobre él (PR-5). Si lo usa alguno, borrarlo impediría abrir y
+        recalcular ese análisis con sus datos (CU-11): solo deja de estar guardado con nombre, y sus
+        datos se quedan, sin caducidad, con los análisis que los usan, hasta que se borre el último
+        (:meth:`discard_saved`). ``None`` si no es un conjunto guardado del propietario.
+
+        Raises:
+            pydantic.ValidationError: si el conjunto no es válido (RNF-BDD-03). No se escribe nada.
+        """
+        check_owner(owner)
+        oid = object_id_or_none(dataset_id)
+        if oid is None:
+            return None
+        named = {"_id": oid, "tipo": "conjunto", "propietario": owner, "guardadoEn": {"$ne": None}}
+        found = await self._datasets.find_one(named)
+        if found is None:
+            return None
+        document = DatasetDocument.from_mongo(found)
+        if await self._backs_saved_analysis(oid, owner):
+            forgotten = {"guardadoEn": None}
+            DatasetDocument.updated(found, forgotten)
+            result = await self._datasets.update_one(named, {"$set": forgotten})
+            return ForgottenDataset(document, kept=True) if result.matched_count == 1 else None
+        deleted = await self._datasets.delete_one(named)
+        if deleted.deleted_count == 0:
+            return None
+        await self._datasets.delete_many({"conjuntoId": oid, "tipo": "bloque"})
+        await self._analyses.delete_many({"conjuntoId": oid, "propietario": owner})
+        return ForgottenDataset(document, kept=False)
 
     async def _clone(
         self, source_id: ObjectId, source: DatasetDocument, changes: Mapping[str, Any]

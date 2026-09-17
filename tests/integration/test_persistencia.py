@@ -815,6 +815,248 @@ async def test_descartar_una_copia_solo_la_borra_si_ya_no_respalda_ningun_guarda
     assert await repositorio.get(str(conjunto), CUENTA, now=_ahora()) is not None
 
 
+# ──────────── conjuntos de datos guardados con nombre propio (RF-SES-05, WP-B) ────────────
+#
+# Hasta WP-B, un conjunto solo se guardaba como copia de los datos de un análisis guardado. Ahora se
+# guarda también por sí mismo, con su nombre: es la misma copia, marcada con «guardadoEn». Unos
+# mismos datos se conservan una sola vez, los guarde la cuenta como conjunto, con sus análisis o de
+# las dos maneras, y la copia se borra cuando ya no la usa nada guardado.
+
+
+async def _guardar_con_nombre(
+    base: Db, repositorio: DatasetRepository, conjunto: ObjectId, nombre: str
+) -> Any:
+    """Lo que hace «Guardar datos»: la versión que muestra la rejilla, con un nombre."""
+    leido = await base[DATASETS].find_one({"_id": conjunto})
+    assert leido is not None
+    ahora = _ahora()
+    return await repositorio.save_named(
+        conjunto,
+        CUENTA,
+        generation=leido["generacion"],
+        name=nombre,
+        now=ahora,
+        expires_at=ahora + timedelta(hours=24),
+    )
+
+
+@pytest.mark.asyncio
+async def test_guardar_un_conjunto_con_nombre_conserva_una_copia_de_lo_que_muestra_la_rejilla(
+    base: Db,
+) -> None:
+    """RF-SES-05: se guarda la versión que muestra la rejilla, con todos sus bloques, en una copia sin
+    caducidad y con su nombre. La rejilla sigue con su conjunto, que caduca y se edita sin tocarla."""
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base, block_bytes=300)
+    conjunto = await repositorio.create(
+        _conjunto(propietario=CUENTA, creado=_ahora() - timedelta(hours=1)), FILAS_B1
+    )
+    original = await repositorio.get(str(conjunto), CUENTA, now=_ahora())
+    assert original is not None and original.document.block_count > 1
+
+    guardado = await _guardar_con_nombre(base, repositorio, conjunto, "Encuesta de septiembre")
+
+    assert guardado is not None and guardado.id != conjunto
+    documento = guardado.document
+    assert (documento.name, documento.saved_from, documento.expires_at) == (
+        "Encuesta de septiembre",
+        conjunto,
+        None,
+    )
+    assert documento.saved_at is not None and documento.saved_at >= original.document.modified_at
+    assert await _caducidades(base, guardado.id) == {None}
+    copia = await repositorio.get(str(guardado.id), CUENTA, now=_ahora())
+    assert copia is not None
+    assert (copia.rows, copia.document.columns) == (original.rows, original.document.columns)
+    assert [s.id for s in await repositorio.saved_datasets(CUENTA, now=_ahora())] == [guardado.id]
+    listado = await repositorio.saved_dataset(str(guardado.id), CUENTA, now=_ahora())
+    assert listado is not None and listado.document == documento
+
+    ultimo = await repositorio.latest(CUENTA, now=_ahora())
+    assert ultimo is not None and (ultimo.id, ultimo.rows) == (conjunto, original.rows)
+    assert None not in await _caducidades(base, conjunto)
+    editado = await repositorio.replace(
+        conjunto,
+        CUENTA,
+        columns=_conjunto().columns,
+        rows=FILAS_B1[:3],
+        expected_generation=None,
+        modified_at=_ahora(),
+        expires_at=_ahora() + timedelta(hours=24),
+    )
+    assert editado is not None
+    assert await repositorio.get(str(guardado.id), CUENTA, now=_ahora()) == copia
+
+
+@pytest.mark.asyncio
+async def test_sin_la_version_que_muestra_la_rejilla_o_sin_cuenta_no_se_guarda_ningun_conjunto(
+    base: Db,
+) -> None:
+    """RF-SES-05: solo lo de una cuenta, y solo la versión que se ve. Si otra pestaña ha cambiado los
+    datos, o el conjunto no es de la cuenta, no es uno de trabajo o no existe, no se escribe nada."""
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base, block_bytes=300)
+    conjunto = await repositorio.create(_conjunto(propietario=CUENTA), FILAS_B1)
+    anonimo = await repositorio.create(_conjunto(), FILAS_B1)
+    guardado = await _guardar_con_nombre(base, repositorio, conjunto, "Guardado")
+    assert guardado is not None
+    editado = await repositorio.replace(
+        conjunto,
+        CUENTA,
+        columns=_conjunto().columns,
+        rows=FILAS_B1[:10],
+        expected_generation=None,
+        modified_at=_ahora(),
+        expires_at=_ahora() + timedelta(hours=24),
+    )
+    assert editado is not None and editado.generation is not None
+    antes = await base[DATASETS].count_documents({})
+    ahora = _ahora()
+
+    casos: list[tuple[ObjectId, str, ObjectId | None]] = [
+        (conjunto, CUENTA, None),
+        (conjunto, CUENTA, ObjectId()),
+        (conjunto, OTRA_CUENTA, editado.generation),
+        (anonimo, PROPIETARIO, None),
+        (guardado.id, CUENTA, None),
+        (ObjectId(), CUENTA, None),
+    ]
+    for fuente, propietario, generacion in casos:
+        otro = await repositorio.save_named(
+            fuente,
+            propietario,
+            generation=generacion,
+            name="No",
+            now=ahora,
+            expires_at=ahora + timedelta(hours=24),
+        )
+        assert otro is None, (fuente, propietario, generacion)
+    assert await base[DATASETS].count_documents({}) == antes
+    assert await repositorio.saved_datasets(OTRA_CUENTA, now=_ahora()) == []
+    assert await repositorio.saved_dataset(str(guardado.id), OTRA_CUENTA, now=_ahora()) is None
+    assert await repositorio.saved_dataset(str(conjunto), CUENTA, now=_ahora()) is None
+
+
+@pytest.mark.asyncio
+async def test_unos_mismos_datos_se_guardan_una_sola_vez(base: Db) -> None:
+    """PR-5 y CU-11: guardar otra vez la misma versión devuelve lo ya guardado, con su nombre. Los datos
+    de un análisis guardado antes pasan a estar guardados con nombre, sin otra copia; y un análisis
+    guardado después con esos datos usa la del conjunto."""
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base, block_bytes=300)
+    conjunto, copia_del_analisis = await _con_copia(repositorio)
+
+    primero = await _guardar_con_nombre(base, repositorio, conjunto, "Con nombre")
+    segundo = await _guardar_con_nombre(base, repositorio, conjunto, "Otro nombre")
+
+    assert primero is not None and segundo is not None
+    assert primero.id == segundo.id == copia_del_analisis
+    assert segundo.document.name == "Con nombre"
+    assert await base[DATASETS].count_documents({"tipo": "conjunto", "guardadoDe": conjunto}) == 1
+    leido = await repositorio.get(str(conjunto), CUENTA, now=_ahora())
+    assert leido is not None
+    ahora = _ahora()
+    del_analisis = await repositorio.save_copy(
+        conjunto,
+        CUENTA,
+        modified_at=leido.document.modified_at,
+        name="Un análisis",
+        now=ahora,
+        expires_at=ahora + timedelta(hours=24),
+    )
+    assert del_analisis == primero.id
+    guardado = await repositorio.saved_dataset(str(primero.id), CUENTA, now=_ahora())
+    assert guardado is not None and guardado.document.name == "Con nombre"
+
+
+@pytest.mark.asyncio
+async def test_eliminar_un_conjunto_guardado_que_no_usa_ningun_analisis_lo_borra_entero(
+    base: Db,
+) -> None:
+    """RF-SES-05 y PR-5: con sus bloques y con los análisis sin guardar calculados sobre él. La rejilla
+    no se toca, y lo de otra cuenta no se borra."""
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base, block_bytes=300)
+    conjunto = await repositorio.create(_conjunto(propietario=CUENTA), FILAS_B1)
+    guardado = await _guardar_con_nombre(base, repositorio, conjunto, "Para borrar")
+    assert guardado is not None
+    await _analisis_de_la_cuenta(base, guardado.id, nombre=None)
+
+    assert await repositorio.forget_named(str(guardado.id), OTRA_CUENTA) is None
+    assert await repositorio.forget_named(str(conjunto), CUENTA) is None
+    assert await repositorio.forget_named("no-es-un-identificador", CUENTA) is None
+    olvidado = await repositorio.forget_named(str(guardado.id), CUENTA)
+
+    assert olvidado is not None and not olvidado.kept
+    assert olvidado.document.name == "Para borrar"
+    assert await _documentos(base, guardado.id) == 0
+    assert await base[ANALYSES].count_documents({"conjuntoId": guardado.id}) == 0
+    assert await repositorio.saved_datasets(CUENTA, now=_ahora()) == []
+    assert await repositorio.forget_named(str(guardado.id), CUENTA) is None
+    assert await repositorio.get(str(conjunto), CUENTA, now=_ahora()) is not None
+
+
+@pytest.mark.asyncio
+async def test_eliminar_un_conjunto_guardado_que_usa_un_analisis_guardado_conserva_sus_datos(
+    base: Db,
+) -> None:
+    """WP-B: el conjunto deja de estar guardado con nombre, pero sus datos se conservan, sin caducidad,
+    con el análisis guardado que los usa, que así se sigue abriendo y recalculando (CU-11). Al borrar
+    ese análisis, la copia sobra y se descarta como la de cualquier otro."""
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base, block_bytes=300)
+    conjunto = await repositorio.create(_conjunto(propietario=CUENTA), FILAS_B1)
+    guardado = await _guardar_con_nombre(base, repositorio, conjunto, "Con un análisis")
+    assert guardado is not None
+    await _analisis_de_la_cuenta(base, guardado.id, nombre="Media del puntaje")
+    # Mientras está guardado con nombre, borrar su último análisis no lo descarta.
+    assert not await repositorio.discard_saved(guardado.id, CUENTA)
+
+    olvidado = await repositorio.forget_named(str(guardado.id), CUENTA)
+
+    assert olvidado is not None and olvidado.kept
+    assert await repositorio.saved_datasets(CUENTA, now=_ahora()) == []
+    assert await repositorio.saved_dataset(str(guardado.id), CUENTA, now=_ahora()) is None
+    copia = await repositorio.get(str(guardado.id), CUENTA, now=_ahora())
+    assert copia is not None and len(copia.rows) == 24
+    assert (copia.document.saved_at, copia.document.saved_from) == (None, conjunto)
+    assert await _caducidades(base, guardado.id) == {None}
+
+    await base[ANALYSES].delete_one({"nombre": "Media del puntaje"})
+    assert await repositorio.discard_saved(guardado.id, CUENTA)
+    assert await _documentos(base, guardado.id) == 0
+
+
+@pytest.mark.asyncio
+async def test_abrir_un_conjunto_guardado_crea_uno_de_trabajo_que_no_esta_guardado(
+    base: Db,
+) -> None:
+    """RF-SES-05 y CU-11, paso 4: «Abrir» lleva a la rejilla un conjunto de trabajo nuevo con los datos
+    guardados, que caduca y se edita, y no aparece entre los guardados."""
+    await prepare_collections(base)
+    repositorio = DatasetRepository(base, block_bytes=300)
+    conjunto = await repositorio.create(_conjunto(propietario=CUENTA), FILAS_B1)
+    guardado = await _guardar_con_nombre(base, repositorio, conjunto, "Para abrir")
+    assert guardado is not None
+    ahora = _ahora()
+    caduca = ahora + timedelta(hours=24)
+
+    abierto = await repositorio.open_saved(guardado.id, CUENTA, now=ahora, expires_at=caduca)
+
+    assert abierto is not None and abierto not in {conjunto, guardado.id}
+    leido = await repositorio.get(str(abierto), CUENTA, now=_ahora())
+    assert leido is not None and len(leido.rows) == 24
+    assert (leido.document.name, leido.document.saved_at, leido.document.saved_from) == (
+        "Para abrir",
+        None,
+        None,
+    )
+    assert await _caducidades(base, abierto) == {caduca}
+    assert [s.id for s in await repositorio.saved_datasets(CUENTA, now=_ahora())] == [guardado.id]
+    ultimo = await repositorio.latest(CUENTA, now=_ahora())
+    assert ultimo is not None and ultimo.id == abierto
+
+
 @pytest.mark.asyncio
 async def test_la_rejilla_de_una_cuenta_sin_analisis_guardados_caduca_como_sin_cuenta(
     base: Db,

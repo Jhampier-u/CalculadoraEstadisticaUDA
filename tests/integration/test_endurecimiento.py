@@ -249,12 +249,13 @@ def test_el_aviso_dice_lo_que_se_conserva_de_una_cuenta_y_lo_que_caduca(
     """RNF-PRI-03 y decisión 16 del E-28: no basta con los titulares, lo que dice tiene que ser
     lo que hace la aplicación.
 
-    Una cuenta conserva lo que guarda: cada análisis guardado con su nombre y una copia de los
-    datos con que se calculó, hasta que su dueño lo borre. Lo demás caduca como sin cuenta, a las
-    horas configuradas desde su última modificación, también la rejilla después de guardar; al
-    borrar el último análisis guardado con unos datos, su copia se borra; y entrar no vuelve
-    permanente el trabajo anónimo. Hasta la corrección del CU-11 en el E-28 se conservaba el
-    propio conjunto de la rejilla, que volvía a caducar al borrar su último análisis guardado.
+    Una cuenta conserva lo que guarda: cada conjunto de datos guardado con su nombre (RF-SES-05,
+    desde WP-B) y cada análisis guardado con su nombre y una copia de los datos con que se calculó,
+    hasta que su dueño lo borre. Lo demás caduca como sin cuenta, a las horas configuradas desde su
+    última modificación, también la rejilla después de guardar; unos mismos datos se conservan una
+    vez, y su copia se borra cuando ya no la usa nada guardado; y entrar no vuelve permanente el
+    trabajo anónimo. Hasta la corrección del CU-11 en el E-28 se conservaba el propio conjunto de la
+    rejilla, que volvía a caducar al borrar su último análisis guardado.
     """
     pagina = _pagina(cliente, "/privacidad")
     puntos = _seccion(pagina, "privacidad-cuanto")
@@ -267,12 +268,16 @@ def test_el_aviso_dice_lo_que_se_conserva_de_una_cuenta_y_lo_que_caduca(
     sin_cuenta = punto("sin cuenta", "24 horas", "ultima modificacion")
     assert "irreversible" in sin_cuenta
     guardado = punto("con cuenta", "analisis", "guarda")
+    assert "cada conjunto de datos, tal como estaba en la rejilla al guardarlo" in guardado
     assert "una copia del conjunto de datos" in guardado and "hasta que usted" in guardado
     assert "tal como estaba al guardarlo" in guardado
     resto = punto("24 horas", "los datos de la rejilla")
-    assert "tambien despues de guardar un analisis" in resto
+    assert "tambien despues de guardarlos o de guardar un analisis" in resto
     assert "analisis calculados que no se han guardado" in resto
-    assert "ultimo analisis guardado" in resto and "se borra en ese momento" in resto
+    copia = punto("una sola vez")
+    assert "ultimo analisis guardado" in copia and "se borra en ese momento" in copia
+    assert "salvo que tambien los tenga guardados como conjunto" in copia
+    assert "sus datos siguen con esos analisis" in copia
     entrar = punto("entrar")
     assert "mismo plazo" in entrar
     copias = punto("copias de seguridad")
@@ -312,6 +317,18 @@ def test_el_aviso_dice_que_la_descarga_trae_tambien_lo_que_no_se_ha_guardado(
     (portabilidad,) = [p for p in derechos if p.startswith("portabilidad")]
     assert "conjuntos de datos" in portabilidad
     assert "analisis, guardados o no" in portabilidad
+
+
+def test_el_aviso_dice_desde_donde_se_ven_y_se_borran_los_conjuntos_guardados(
+    cliente: TestClient,
+) -> None:
+    """RNF-PRI-04 y RF-SES-05 (WP-B): «Mi cuenta» lista y borra también los conjuntos de datos
+    guardados con su nombre, y el aviso lo dice en los derechos de acceso y de eliminación."""
+    derechos = _seccion(_pagina(cliente, "/privacidad"), "privacidad-derechos")
+    (acceso,) = [p for p in derechos if p.startswith("acceso")]
+    assert "«mi cuenta» lista sus conjuntos de datos y sus analisis guardados" in acceso
+    (eliminacion,) = [p for p in derechos if p.startswith("eliminacion")]
+    assert "cada conjunto de datos y cada analisis guardados" in eliminacion
 
 
 def test_el_aviso_nombra_los_derechos_y_lleva_a_ejercerlos(cliente: TestClient) -> None:

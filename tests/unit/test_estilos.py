@@ -53,6 +53,7 @@ PARES_DE_TEXTO = [
     ("--color-sobre-calido", "--color-calido"),
     ("--color-tinta-suave", "--color-calido-fondo"),
     ("--color-calido-tinta", "--color-fondo"),
+    ("--color-tinta-suave", "--color-aviso-fondo"),
 ]
 """Texto sobre fondo, tal como se combinan en la hoja: 4.5:1 como mínimo.
 
@@ -60,6 +61,8 @@ Desde el E-18, el aviso de la rejilla: celdas incompatibles, errores y acciones 
 Desde el E-19, los avisos de los intervalos manuales y las consultas de lo no disponible.
 Desde el rediseño, lo didáctico en ámbar (reglas de cálculo, explicaciones y paso actual), y los
 textos y enlaces sobre lo elegido.
+Desde WP-B, el indicador de progreso de eliminar algo guardado, en el recuadro de aviso de su
+confirmación (RF-IUS-05).
 """
 
 PARES_DE_INTERFAZ = [
@@ -221,6 +224,17 @@ def test_el_indicador_de_progreso_solo_aparece_si_la_operacion_pasa_de_un_segund
     reducido = hoja[hoja.index("@media (prefers-reduced-motion: reduce)") :]
     assert "transition-delay" not in reducido
     assert re.search(r"\.progreso__barra[^{]*\{[^}]*animation\s*:\s*none", reducido)
+
+
+def test_guardar_datos_solo_se_ofrece_con_un_conjunto_en_la_rejilla() -> None:
+    """RF-SES-05 (WP-B), con la corrección por construcción: sin conjunto en la rejilla no hay nada que
+    guardar, así que «Guardar datos» no se ve. Aparece en cuanto la rejilla tiene su conjunto, sin
+    recargar: la versión que la rejilla vuelve a pintar con cada cambio lo dice (``data-conjunto``)."""
+    reglas = re.findall(
+        r'\.zona--datos:has\(#rejilla-estado\[data-conjunto=""\]\)\s+\.datos__guardar\s*\{([^}]*)\}',
+        _hoja(),
+    )
+    assert any(re.search(r"(?<![\w-])display\s*:\s*none\s*;", regla) for regla in reglas)
 
 
 def test_un_grafico_no_ensancha_su_tarjeta() -> None:

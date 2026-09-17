@@ -1,0 +1,16 @@
+{# WP-B · «Guardar datos» en la zona B, solo con cuenta (RF-SES-05): guarda con un nombre propio lo que muestra la rejilla, cuya versión envía con #rejilla-estado. Va en la cola de la zona, detrás de lo escrito antes (E-18); sin conjunto en la rejilla no se ve, y con cambios de la rejilla aún sin guardar no sale (cuenta.js). Mientras guarda, su indicador de progreso ocupa el lugar de la ayuda, como el de «Importar archivo» (RF-IUS-05). #}
+<form class="datos__guardar" id="datos-guardar" hx-post="/fragmentos/cuenta/guardar-conjunto" hx-include="#rejilla-estado" hx-target="#datos-guardar-estado" hx-swap="innerHTML" hx-indicator="#datos-guardar-progreso" data-mensaje-pendientes="{{ t('cuenta_guardar_conjunto_pendientes') }}">
+  <div class="datos__guardar-fila">
+    <div class="campo">
+      <label class="campo__etiqueta" for="datos-guardar-nombre">{{ t('cuenta_guardar_conjunto_nombre') }}</label>
+      <input class="campo__control" id="datos-guardar-nombre" name="nombre" maxlength="120" autocomplete="off" aria-describedby="datos-guardar-ayuda">
+    </div>
+    <button class="boton" type="submit">
+      <svg class="icono" aria-hidden="true" focusable="false"><use href="/static/img/iconos.svg#guardar"></use></svg>
+      {{ t('cuenta_guardar_conjunto') }}
+    </button>
+  </div>
+  <p class="campo__ayuda datos__guardar-ayuda" id="datos-guardar-ayuda">{{ t('cuenta_guardar_conjunto_ayuda') }}</p>
+  <p class="progreso datos__guardar-progreso" id="datos-guardar-progreso"><span class="progreso__barra"></span>{{ t('cuenta_guardando') }}</p>
+  <p class="datos__guardar-estado" id="datos-guardar-estado" role="status"></p>
+</form>
