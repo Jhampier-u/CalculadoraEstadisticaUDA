@@ -239,6 +239,13 @@ def robustez() -> int:
     )
 
 
+def comunicaciones() -> int:
+    """Comprueba en vivo un despliegue en marcha: HTTPS, TLS, cabeceras y estado (RF-COM-01)."""
+    # Toma el servidor y los puertos de CE_SERVIDOR_NOMBRE, CE_PUERTO_HTTP y CE_PUERTO_HTTPS,
+    # como docker compose (scripts/comprobar_despliegue.py).
+    return _corre([PY, str(RAIZ / "scripts" / "comprobar_despliegue.py")])
+
+
 def limpiar() -> int:
     """Borra artefactos de construcción y de pruebas."""
     objetivos = [
@@ -284,6 +291,7 @@ TAREAS: dict[str, Callable[[], int]] = {
     "vulnerabilidades": vulnerabilidades,
     "rendimiento": rendimiento,
     "robustez": robustez,
+    "comunicaciones": comunicaciones,
     "limpiar": limpiar,
     "todo": todo,
 }
