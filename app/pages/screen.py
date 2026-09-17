@@ -32,7 +32,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from app.pages.grid import work_screen_grid
 from app.pages.identity import account_context
 from app.pages.templating import htmx_config, t, templates
-from app.pages.tutorial import TOUR_START, TOUR_START_QUERY, remember_started_tour, tour_context
+from app.pages.tutorial import TOUR_START, remember_started_tour, tour_context
 from app.pages.variables import screen_selection_data, selection_context
 from app.schemas.common import CalculationOptions, IntervalRule, OutlierRule, VarianceBase
 from app.services.conventions import ConventionError, Conventions, manual_intervals
@@ -178,7 +178,7 @@ class ScreenQuery(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    tour: str = Field(default="", alias=TOUR_START_QUERY)
+    tour: str = Field(default="", alias="recorrido")
 
 
 @router.get("/", response_class=HTMLResponse)

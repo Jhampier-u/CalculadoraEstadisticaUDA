@@ -13,7 +13,7 @@
 - **Desde cualquier punto** (RF-TUT-06, E-28). En la pantalla de trabajo, la cabecera abre el
   recorrido sin navegar. Las demás páginas —el glosario, la privacidad y la cuenta, que la
   pantalla abre en otra pestaña— llevan a la pantalla con el recorrido empezado
-  (:data:`TOUR_START_QUERY`), y el ejemplo se carga igual: solo si no hay datos que pisar.
+  (``/?recorrido=empezar``), y el ejemplo se carga igual: solo si no hay datos que pisar.
 
 La tercera pieza de la Tabla 20, la ayuda contextual, es el panel «¿Cómo se calculó?» del E-22 y
 no se duplica aquí.
@@ -51,7 +51,6 @@ from app.services.tutorial import (
 
 __all__ = [
     "TOUR_START",
-    "TOUR_START_QUERY",
     "glossary_context",
     "remember_started_tour",
     "router",
@@ -69,11 +68,9 @@ _COOKIE_SECONDS: Final = RECORRIDO_DIAS * 24 * 3600
 _EXAMPLE: Final = "anexo_b1"
 """El conjunto con el que se recorre la aplicación: el Anexo B.1 (Tabla 20)."""
 
-TOUR_START_QUERY: Final = "recorrido"
-"""El parámetro con el que otra página abre la pantalla de trabajo con el recorrido (RF-TUT-06)."""
-
 TOUR_START: Final = "empezar"
-"""Su valor: el recorrido empieza por su primer paso, como con el botón de la cabecera."""
+"""El valor de ``?recorrido=`` con el que otra página abre la pantalla de trabajo con el
+recorrido empezado por su primer paso, como con el botón de la cabecera (RF-TUT-06)."""
 
 _STARTED: Final = "recorrido_empezado"
 """Dónde deja el contexto el recorrido que acaba de empezar, para que se recuerde (RF-TUT-02)."""

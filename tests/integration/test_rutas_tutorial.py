@@ -145,7 +145,9 @@ def _acceso_al_tutorial(raiz: Nodo) -> Nodo:
 def _carga_del_ejemplo(raiz: Nodo) -> list[Nodo]:
     """Lo que carga solo el ejemplo del recorrido: la acción de la rejilla, al pintarse."""
     return raiz.buscar(
-        lambda n: n.get("hx-post") == "/fragmentos/rejilla/ejemplo" and n.get("hx-trigger") == "load"
+        lambda n: (
+            n.get("hx-post") == "/fragmentos/rejilla/ejemplo" and n.get("hx-trigger") == "load"
+        )
     )
 
 
