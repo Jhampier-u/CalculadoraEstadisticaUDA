@@ -393,6 +393,13 @@ INTERFACE_TERMS: Final[tuple[GlossaryTerm, ...]] = (
         reference=_LIND_4,
     ),
     GlossaryTerm(
+        key="proporcion",
+        term="Proporción",
+        definition="Parte de la población que tiene la característica que se estudia, en tanto por uno: 0.5 es la mitad. Para calcular el tamaño de muestra con que estimarla, p es la proporción que se espera encontrar; sin una estimación previa se usa p = 0.5, que hace máximo el producto p (1 − p) y con él el tamaño de muestra, por lo que es el valor más conservador.",
+        measure="tamano_muestra",
+        reference="Cochran (1977); Lind, Marchal y Wathen, cap. 9.",
+    ),
+    GlossaryTerm(
         key="puntuacion_z",
         term="Puntuación z",
         definition="Valor de la normal tipificada que deja en su centro la probabilidad del nivel de confianza, de modo que fuera quedan α/2 a cada lado. Se calcula con la función de distribución normal tipificada inversa, no se lee de una tabla.",
@@ -410,6 +417,13 @@ INTERFACE_TERMS: Final[tuple[GlossaryTerm, ...]] = (
     ),
     _measure("suma", "Suma"),
     _measure("tabla_de_frecuencias", "Tabla de frecuencias", "tabla_frecuencias"),
+    GlossaryTerm(
+        key="tamano_de_la_poblacion",
+        term="Tamaño de la población",
+        definition="Número total N de elementos de la población que se estudia. Si se conoce, el tamaño de muestra se ajusta con la corrección por población finita, que lo reduce; si no se indica, la población se trata como infinita.",
+        measure="tamano_muestra",
+        reference="Cochran (1977); Lind, Marchal y Wathen, cap. 9.",
+    ),
     _measure("tamano_de_muestra", "Tamaño de muestra", "tamano_muestra"),
     GlossaryTerm(
         key="tendencia_central",

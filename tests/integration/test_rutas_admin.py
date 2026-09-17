@@ -37,6 +37,9 @@ from app.config import Settings
 from app.main import create_app
 from app.repositories.collections import AUDIT, USERS
 from app.resources import text
+from app.resources.anexo_d import GLOSSARY
+from app.resources.recorrido import TOUR as RECORRIDO
+from app.services.tutorial import glossary_order
 from app.sessions import ACCOUNT_COOKIE, ADMIN_COOKIE
 from arbol_html import Nodo, analizar, por_id
 
@@ -204,6 +207,25 @@ def test_el_panel_lista_el_catalogo_y_el_tutorial(administrador: Pantalla) -> No
     assert "/admin/catalogo/media" in enlaces
     assert "/admin/tutorial/glosario/varianza_muestral" in enlaces
     assert "/admin/tutorial/paso/datos" in enlaces
+
+
+def test_el_panel_lista_el_glosario_por_orden_alfabetico_y_el_recorrido_por_sus_pasos(
+    administrador: Pantalla,
+) -> None:
+    """Como la página del glosario (RF-TUT-03): con más de 70 entradas, el orden en que se
+    sembraron, primero el Anexo D y después las de la interfaz, no sirve para encontrar una."""
+    raiz = analizar(administrador.cliente.get("/admin").text)
+
+    def titulos(tipo: str) -> list[str]:
+        (grupo,) = raiz.buscar(
+            lambda n: n.etiqueta == "section" and n.get("aria-labelledby") == f"admin-{tipo}"
+        )
+        return [enlace.texto() for enlace in grupo.buscar(lambda n: n.etiqueta == "a")]
+
+    glosario = titulos("glosario")
+    assert len(glosario) == len(GLOSSARY)
+    assert glosario == sorted(glosario, key=glossary_order)
+    assert titulos("paso") == [paso.title for paso in RECORRIDO]
 
 
 def test_editar_una_medida_cambia_lo_que_ve_todo_el_mundo(administrador: Pantalla) -> None:

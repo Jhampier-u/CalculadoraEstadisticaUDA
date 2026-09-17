@@ -73,7 +73,16 @@ PANTALLA: Final[dict[str, tuple[str, ...]]] = {
         "intervalos_limite_inferior",
     ),
     "los convenios": ("convenios", "criterio_atipicos"),
-    "el módulo de muestreo": ("modulo_muestra",),
+    "el módulo de muestreo": (
+        "modulo_muestra",
+        "muestra_confianza_leyenda",
+        "muestra_campo_margen",
+        "muestra_campo_proporcion",
+        "muestra_campo_desviacion",
+        "muestra_campo_tamano",
+        "muestra_correccion",
+        "muestra_margen_alcanzable",
+    ),
     "la explicación": ("explicacion_ordenacion", "explicacion_posicion"),
     "la escala de cada columna de la rejilla": ("rejilla_escala_de",),
 }
@@ -81,6 +90,16 @@ PANTALLA: Final[dict[str, tuple[str, ...]]] = {
 
 GRAFICOS: Final = ("vallado_inferior", "vallado_superior", "atipicos")
 """Las de ``[graficos]``: la leyenda y los elementos que dibuja el diagrama de caja."""
+
+EXPORTACION: Final = (
+    "muestra_z",
+    "muestra_fcp",
+    "muestra_proporcion_usada",
+    "muestra_desviacion",
+    "muestra_poblacion",
+)
+"""Las de ``[exportacion]`` que la tarjeta de muestreo también enseña en la pantalla (E-28): el
+módulo de muestreo llegó a la pantalla después de escribirse esta prueba, y no se cruzaba."""
 
 CONVENIOS: Final[dict[tuple[str, str], str]] = {
     ("baseVarianza", "muestral"): "base_muestral",
@@ -126,6 +145,10 @@ _CALIFICATIVOS: Final = frozenset(
     {
         "alcanzable",
         "calculada",
+        "disponible",
+        "empleada",
+        "esperada",
+        "estimada",
         "inferior",
         "ordinal",
         "primer",
@@ -180,6 +203,7 @@ def _fuentes() -> list[tuple[str, str]]:
         for clave in claves
     ]
     fuentes += [(f"gráficos: {clave}", text("graficos", clave)) for clave in GRAFICOS]
+    fuentes += [(f"exportación: {clave}", text("exportacion", clave)) for clave in EXPORTACION]
     return fuentes
 
 
