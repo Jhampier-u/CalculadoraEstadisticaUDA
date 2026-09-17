@@ -13,8 +13,11 @@ Escritas antes que la implementación.
 
 from __future__ import annotations
 
+import itertools
+import math
 import re
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import plotly.graph_objects as go
@@ -266,30 +269,213 @@ def test_el_pastel_de_mas_de_ocho_categorias_advierte_y_puede_agrupar_en_otros()
     )
 
 
-def test_la_paleta_mantiene_el_contraste_y_no_repite_colores_contiguos() -> None:
-    """RF-GRA-08: 3:1 entre series adyacentes, que en barras y sectores están separadas por el borde.
+# ─────────────────────────────── paleta (RF-GRA-08) ───────────────────────────────
+#
+# «La paleta de colores deberá mantener una relación de contraste mínima de 3:1 entre series
+# adyacentes y ser distinguible en las formas más frecuentes de daltonismo.» El análisis, con la
+# tabla de pares y las referencias, está en informes/paleta-graficos.md.
 
-    La paleta es la de Okabe e Ito, pensada para distinguirse con las formas más frecuentes
-    de daltonismo, más un gris.
-    """
+MACHADO_2009: dict[str, tuple[tuple[float, float, float], ...]] = {
+    "protanopía": (
+        (0.152286, 1.052583, -0.204868),
+        (0.114503, 0.786281, 0.099216),
+        (-0.003882, -0.048116, 1.051998),
+    ),
+    "deuteranopía": (
+        (0.367322, 0.860646, -0.227968),
+        (0.280085, 0.672501, 0.047413),
+        (-0.011820, 0.042940, 0.968881),
+    ),
+    "tritanopía": (
+        (1.255528, -0.076749, -0.178779),
+        (-0.078411, 0.930809, 0.147602),
+        (0.004733, 0.691367, 0.303900),
+    ),
+}
+"""Machado, Oliveira y Fernandes (2009), severidad 1.0: la visión de cada forma de daltonismo
+dicromático, sobre los componentes lineales de sRGB."""
 
-    def luminancia(color: str) -> float:
-        canales = [int(color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
-        lineales = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in canales]
-        return 0.2126 * lineales[0] + 0.7152 * lineales[1] + 0.0722 * lineales[2]
+DIFERENCIA_CON_DALTONISMO = 8.0
+"""ΔE mínimo entre dos colores vecinos simulados, en OKLab × 100: cuatro veces la diferencia
+apenas perceptible, 0.02, con que CSS Color 4 compara colores en OKLab."""
 
-    def contraste(a: str, b: str) -> float:
-        claro, oscuro = sorted((luminancia(a), luminancia(b)), reverse=True)
-        return (claro + 0.05) / (oscuro + 0.05)
+DIFERENCIA_SIN_DALTONISMO = 15.0
+"""Y sin simular: con visión normal, dos vecinos se distinguen de un vistazo."""
 
-    assert len(set(PALETTE)) == len(PALETTE) == 8
-    assert all(contraste(color, OUTLINE) >= 3 for color in PALETTE)
-    for sectores in range(1, 30):
-        colores = sector_colors(sectores)
-        assert len(colores) == sectores
-        if sectores > 1:
-            vecinos = zip(colores, [*colores[1:], colores[0]], strict=True)
-            assert all(a != b for a, b in vecinos), sectores
+SECTORES = range(1, 61)
+"""Pasteles de 1 a 60 sectores: la paleta se repite, y cada tamaño cierra el círculo de una forma."""
+
+HOJA = Path(__file__).resolve().parents[2] / "app" / "static" / "css" / "estilos.css"
+
+
+def _lineal(color: str) -> tuple[float, float, float]:
+    """Los componentes de un color #RRGGBB, sin la corrección gamma de sRGB (IEC 61966-2-1)."""
+    assert re.fullmatch(r"#[0-9A-F]{6}", color), color
+    r, g, b = (int(color[i : i + 2], 16) / 255 for i in (1, 3, 5))
+    return tuple(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in (r, g, b))  # type: ignore[return-value]
+
+
+def _luminancia(lineal: tuple[float, float, float]) -> float:
+    return 0.2126 * lineal[0] + 0.7152 * lineal[1] + 0.0722 * lineal[2]
+
+
+def _contraste(a: str, b: str) -> float:
+    """La relación de contraste de WCAG 2.2."""
+    claro, oscuro = sorted((_luminancia(_lineal(a)), _luminancia(_lineal(b))), reverse=True)
+    return (claro + 0.05) / (oscuro + 0.05)
+
+
+def _simulado(color: str, forma: str | None) -> tuple[float, float, float]:
+    """El color tal como lo ve quien tiene esa forma de daltonismo; sin forma, tal cual."""
+    lineal = _lineal(color)
+    if forma is None:
+        return lineal
+    return tuple(  # type: ignore[return-value]
+        min(1.0, max(0.0, sum(k * c for k, c in zip(fila, lineal, strict=True))))
+        for fila in MACHADO_2009[forma]
+    )
+
+
+def _oklab(lineal: tuple[float, float, float]) -> tuple[float, float, float]:
+    """OKLab (Ottosson, 2020), desde sRGB lineal."""
+    r, g, b = lineal
+    l_ = math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    m_ = math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    s_ = math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    return (
+        0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_,
+        1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_,
+        0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_,
+    )
+
+
+def _diferencia(a: str, b: str, forma: str | None = None) -> float:
+    """ΔE en OKLab × 100 entre dos colores, vistos con esa forma de daltonismo o sin ella."""
+    return 100 * math.dist(_oklab(_simulado(a, forma)), _oklab(_simulado(b, forma)))
+
+
+def _vecinos(colores: list[str]) -> list[tuple[str, str]]:
+    """Los pares que se tocan en un pastel: cada sector con el siguiente y el último con el primero."""
+    if len(colores) < 2:
+        return []
+    pares = list(itertools.pairwise(colores))
+    return [*pares, (colores[-1], colores[0])] if len(colores) > 2 else pares
+
+
+def _papel() -> str:
+    """El papel de los gráficos, el mismo en los dos temas (RF-GRA-06): ``--color-papel``."""
+    declaracion = re.search(
+        r"--color-papel\s*:\s*light-dark\(\s*(#[0-9A-Fa-f]{6})\s*,\s*(#[0-9A-Fa-f]{6})\s*\)",
+        HOJA.read_text(encoding="utf-8"),
+    )
+    assert declaracion is not None
+    claro, oscuro = declaracion.group(1).upper(), declaracion.group(2).upper()
+    assert claro == oscuro
+    return claro
+
+
+def _colores_de_sectores() -> set[str]:
+    return {color for sectores in SECTORES for color in sector_colors(sectores)}
+
+
+def test_el_contraste_y_la_simulacion_dan_los_valores_conocidos() -> None:
+    """Una prueba que mide tiene que medir bien: los extremos de WCAG, el par de sectores contiguos
+    de la paleta anterior que midió la revisión del E-30 (1,12:1) y la simulación, que no cambia el
+    blanco ni el negro ni un color consigo mismo."""
+    assert _contraste("#000000", "#FFFFFF") == pytest.approx(21)
+    assert _contraste("#777777", "#FFFFFF") == pytest.approx(4.48, abs=0.01)
+    assert _contraste("#009E73", "#CC79A7") == pytest.approx(1.12, abs=0.01)
+    assert _oklab(_lineal("#FFFFFF")) == pytest.approx((1, 0, 0), abs=1e-4)
+    for forma in MACHADO_2009:
+        assert _simulado("#FFFFFF", forma) == pytest.approx((1, 1, 1), abs=1e-5)
+        assert _simulado("#000000", forma) == (0, 0, 0)
+        assert _diferencia("#0072B2", "#0072B2", forma) == 0
+    # La protanopía confunde el rojo con el verde de su misma luminosidad; la tritanopía, no.
+    assert _diferencia("#D55E00", "#6F7F00", "protanopía") < _diferencia("#D55E00", "#6F7F00")
+
+
+@pytest.mark.parametrize("sectores", SECTORES)
+def test_dos_sectores_contiguos_guardan_3_a_1_y_no_comparten_color(sectores: int) -> None:
+    """RF-GRA-08, en el pastel: cada sector con el siguiente, y el último con el primero."""
+    colores = sector_colors(sectores)
+    assert len(colores) == sectores
+    for a, b in _vecinos(colores):
+        assert a != b, (sectores, a, b)
+        assert _contraste(a, b) >= 3, (sectores, a, b, round(_contraste(a, b), 2))
+
+
+def test_dos_sectores_contiguos_se_distinguen_con_protanopia_deuteranopia_y_tritanopia() -> None:
+    """RF-GRA-08: los vecinos, simulados con Machado, Oliveira y Fernandes (2009), siguen separados
+    en OKLab; y sin simular, también."""
+    pares = {par for sectores in SECTORES for par in _vecinos(sector_colors(sectores))}
+    cortos = [
+        (a, b, forma, round(_diferencia(a, b, forma), 1))
+        for a, b in sorted(pares)
+        for forma in (None, *MACHADO_2009)
+        if _diferencia(a, b, forma)
+        < (DIFERENCIA_SIN_DALTONISMO if forma is None else DIFERENCIA_CON_DALTONISMO)
+    ]
+    assert cortos == []
+
+
+def test_las_series_consecutivas_de_la_paleta_guardan_3_a_1_y_se_distinguen() -> None:
+    """RF-GRA-08, si alguna vez hay varias series de barras o de líneas: van en el orden de la paleta,
+    que vuelve a empezar tras la última, así que las consecutivas son las que se tocan."""
+    assert len(set(PALETTE)) == len(PALETTE)
+    for a, b in zip(PALETTE, [*PALETTE[1:], PALETTE[0]], strict=True):
+        assert _contraste(a, b) >= 3, (a, b)
+        assert _diferencia(a, b) >= DIFERENCIA_SIN_DALTONISMO, (a, b)
+        for forma in MACHADO_2009:
+            assert _diferencia(a, b, forma) >= DIFERENCIA_CON_DALTONISMO, (a, b, forma)
+
+
+def test_cada_color_con_su_borde_se_distingue_del_papel() -> None:
+    """WCAG 2.2, criterio 1.4.11: una barra o un sector se ve sobre el papel por su color o, si es
+    claro, por su borde, que contrasta con el papel y con él."""
+    papel = _papel()
+    assert _contraste(OUTLINE, papel) >= 3
+    for color in _colores_de_sectores() | set(PALETTE):
+        assert _contraste(color, papel) >= 3 or _contraste(OUTLINE, color) >= 3, color
+    histograma = _trazas(_grafico(variable="Puntaje", tipo="histograma"))[0]
+    pastel = _trazas(_grafico(variable="Carrera", tipo="pastel"))[0]
+    assert histograma["marker"]["line"]["color"] == pastel["marker"]["line"]["color"] == OUTLINE
+    # Las barras de un histograma se tocan: su borde se ve también sobre su color.
+    assert _contraste(histograma["marker"]["color"], OUTLINE) >= 3
+
+
+def test_las_marcas_sin_borde_se_distinguen_solas_del_papel() -> None:
+    """Las líneas, la caja y sus atípicos no llevan borde: su color alcanza 3:1 con el papel."""
+    papel = _papel()
+    (lineas,) = _trazas(
+        _grafico(variable="Satisfacción", tipo="lineas", criterioOrden="indice_fila")
+    )
+    caja, atipicos = _trazas(_grafico(variable="Puntaje", tipo="caja"))
+    colores = [
+        lineas["line"]["color"],
+        lineas["marker"]["color"],
+        caja["line"]["color"],
+        atipicos["marker"]["color"],
+    ]
+    assert [c for c in colores if _contraste(c, papel) < 3] == []
+    # Los atípicos y la caja son dos series: con daltonismo se siguen distinguiendo.
+    for forma in MACHADO_2009:
+        diferencia = _diferencia(caja["line"]["color"], atipicos["marker"]["color"], forma)
+        assert diferencia >= DIFERENCIA_CON_DALTONISMO, forma
+
+
+@pytest.mark.parametrize("variable", ["Facultad", "Carrera", "Puntaje"])
+def test_el_texto_de_cada_sector_se_lee_sobre_su_color(variable: str) -> None:
+    """WCAG 2.2, criterio 1.4.3: la etiqueta dentro de un sector alcanza 4.5:1 con su color. La
+    figura la fija, en lugar de dejar que cada representación elija su color (RF-GRA-06)."""
+    (traza,) = _trazas(_grafico(variable=variable, tipo="pastel", agruparEnIntervalos=True))
+    fondos = traza["marker"]["colors"]
+    textos = traza["insidetextfont"]["color"]
+    assert len(textos) == len(fondos) == len(traza["labels"])
+    assert [
+        (texto, fondo)
+        for texto, fondo in zip(textos, fondos, strict=True)
+        if _contraste(texto, fondo) < 4.5
+    ] == []
 
 
 # ─────────────────────────────── líneas (CU-06 3a) ───────────────────────────────

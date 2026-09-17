@@ -206,9 +206,11 @@ cómo se calcula ni dónde se está, no debería ser ámbar.
 **La regla de los pares.** Texto a 4.5:1 y controles, foco y marcas a 3:1 sobre cada fondo en que
 aparecen, en los dos temas. `tests/unit/test_estilos.py` lo comprueba par a par.
 
-**Gráficos aparte.** Las series usan la paleta de Okabe e Ito con contorno (RF-GRA-08), no los colores
-de la interfaz. Se dibujan siempre sobre papel claro (`--color-papel`), también en el tema oscuro: lo
-que se ve en pantalla es exactamente lo que se exporta (RF-GRA-06).
+**Gráficos aparte.** Las series usan su propia paleta, no los colores de la interfaz: alterna colores
+medios y claros, parte del azul de Okabe e Ito y lleva contorno, de modo que dos series contiguas
+guardan 3:1 entre sí y se distinguen con daltonismo (RF-GRA-08, `informes/paleta-graficos.md`). Se
+dibujan siempre sobre papel claro (`--color-papel`), también en el tema oscuro: lo que se ve en
+pantalla es exactamente lo que se exporta (RF-GRA-06).
 
 ## 3. Typography
 

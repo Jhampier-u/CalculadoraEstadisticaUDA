@@ -14,10 +14,11 @@ Plotly calcularía.
   el subtítulo, y sigue ahí aunque se cambie el título.
 - **Descripción alternativa** (RF-GRA-09), con los valores ya presentados, y **los datos que
   sustentan la figura** (RNF-ACC-05): en las líneas por filas o por otra variable, sus puntos.
-- **Paleta** (RF-GRA-08): la de Okabe e Ito, pensada para distinguirse con las formas más
-  frecuentes de daltonismo, más un gris. Barras y sectores llevan un borde oscuro con el que
-  todos los colores guardan un contraste de al menos 3:1, y dos sectores contiguos nunca
-  comparten color.
+- **Paleta** (RF-GRA-08): dos series contiguas guardan entre sí un contraste de 3:1 y se
+  distinguen con protanopía, deuteranopía y tritanopía (:data:`PALETTE`). Barras y sectores
+  llevan un borde oscuro, que separa del papel los colores claros, y la etiqueta de cada sector
+  lleva el color de texto que se lee sobre él. El análisis está en
+  ``informes/paleta-graficos.md``.
 - **Autónoma** (RF-GRA-06): la figura lleva su plantilla, para que la vista del navegador y la
   imagen exportada no apliquen cada una la suya.
 - **Líneas** (CU-06 3a): por el orden de las filas, con un hueco en cada valor ausente; por otra
@@ -90,19 +91,39 @@ __all__ = [
 ]
 
 PALETTE: Final = (
-    "#0072B2",  # azul
-    "#E69F00",  # naranja
-    "#009E73",  # verde azulado
-    "#CC79A7",  # púrpura rojizo
-    "#56B4E9",  # azul cielo
-    "#D55E00",  # bermellón
-    "#F0E442",  # amarillo
-    "#999999",  # gris
+    "#0072B2",  # azul, el de Okabe e Ito
+    "#FFE375",  # amarillo claro
+    "#9F4783",  # púrpura rojizo
+    "#ABF5EB",  # aguamarina clara
+    "#9E2C00",  # teja
+    "#C1CDFF",  # lavanda
+    "#00604A",  # verde azulado oscuro
+    "#FBC3A4",  # melocotón
 )
-"""Paleta de Okabe e Ito sin el negro, más un gris (RF-GRA-08)."""
+"""Los colores de las series, en su orden (RF-GRA-08).
+
+Alternan dos niveles de luminancia: los de posición par son medios, con una luminancia relativa
+de 0.152 como mucho, y los de posición impar, claros, de 0.62 como poco. Así, cualquier medio y
+cualquier claro guardan un contraste de más de 3:1 (WCAG 2.2), y sus tonos, distintos, se siguen
+distinguiendo con protanopía, deuteranopía y tritanopía (Machado, Oliveira y Fernandes, 2009).
+Los medios se ven solos sobre el papel, a 5:1 o más; el primero, el azul de Okabe e Ito, es el de
+las barras, las líneas y la caja. Los claros se separan del papel con su borde.
+"""
+
+_CLOSING: Final = "#440016"
+"""Granate muy oscuro: el último sector de un pastel impar.
+
+Con un número impar de sectores, el último sería un medio junto al primero, que también lo es.
+Este tercer nivel, de luminancia 0.013, guarda más de 3:1 con el azul del primer sector y con
+cualquier claro, que es lo que puede tener al otro lado.
+"""
 
 OUTLINE: Final = "#1A1A1A"
-"""Borde de barras y sectores: separa las series adyacentes con un contraste de 3:1 o más."""
+"""Borde de barras y sectores: separa del papel los colores claros, con un contraste de 11:1 o más
+con ellos y de 17:1 con el papel, y las barras contiguas de un histograma, de 3.36:1 con el azul."""
+
+_LABEL_INKS: Final = ("#FFFFFF", OUTLINE)
+"""El texto dentro de un sector: de estos dos, el que más contraste con su color (WCAG 2.2, 1.4.3)."""
 
 _SEPARATORS: Final = ". "
 """Punto decimal (Tabla 17) y espacio de miles, para que 1,550 no se lea como 1.55."""
@@ -121,11 +142,41 @@ ChartData = FrequencyTableResult | BoxPlotResult | OrdinalBoxPlotResult | LineSe
 
 
 def sector_colors(count: int) -> list[str]:
-    """Un color por sector, sin que dos contiguos lo compartan, tampoco el último y el primero."""
+    """Un color por sector, en el orden de la paleta, y el último con el primero también contiguos.
+
+    Dos sectores contiguos son siempre un medio y un claro, o el granate de cierre, que con un
+    número impar de sectores sustituye al último: si no, el último y el primero serían dos medios.
+    """
     colors = [PALETTE[index % len(PALETTE)] for index in range(count)]
-    if count > 1 and colors[-1] == colors[0]:
-        colors[-1] = PALETTE[1]
+    if count > 1 and count % 2 == 1:
+        colors[-1] = _CLOSING
     return colors
+
+
+def _relative_luminance(color: str) -> float:
+    """La luminancia relativa de un color ``#RRGGBB``, como la define WCAG 2.2 sobre sRGB."""
+    channels = (int(color[index : index + 2], 16) / 255 for index in (1, 3, 5))
+    red, green, blue = (
+        channel / 12.92 if channel <= 0.04045 else ((channel + 0.055) / 1.055) ** 2.4
+        for channel in channels
+    )
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def _contrast(first: str, second: str) -> float:
+    """La relación de contraste de WCAG 2.2 entre dos colores."""
+    lighter, darker = sorted(
+        (_relative_luminance(first), _relative_luminance(second)), reverse=True
+    )
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def _label_colors(colors: Sequence[str]) -> list[str]:
+    """El color del texto dentro de cada sector, el que se lee sobre él.
+
+    Lo fija la figura, y no cada representación: Plotly lo elegiría por su cuenta (RF-GRA-06).
+    """
+    return [max(_LABEL_INKS, key=lambda ink: _contrast(ink, color)) for color in colors]
 
 
 def _template() -> dict[str, Any]:
@@ -381,6 +432,7 @@ def _pie(context: _Context) -> _Drawing:
     result = frequency_table_result(table)
     labels, counts, relatives = _rows(result)
     warning = pie_warning(len(labels))
+    colors = sector_colors(len(labels))
     trace = {
         "type": "pie",
         "labels": labels,
@@ -388,7 +440,8 @@ def _pie(context: _Context) -> _Drawing:
         "customdata": relatives,
         "sort": False,
         "direction": "clockwise",
-        "marker": {"colors": sector_colors(len(labels)), "line": {"color": OUTLINE, "width": 1}},
+        "marker": {"colors": colors, "line": {"color": OUTLINE, "width": 1}},
+        "insidetextfont": {"color": _label_colors(colors)},
         "texttemplate": "%{label}<br>%{customdata}",
         "hovertemplate": "%{label}<br>fᵢ = %{value}<br>hᵢ = %{customdata}<extra></extra>",
     }
@@ -444,8 +497,9 @@ def _box(context: _Context) -> _Drawing:
                 "name": text("graficos", "atipicos"),
                 "x": list(result.outliers),
                 "y": [name] * len(result.outliers),
+                # La teja: un medio, que se ve solo sobre el papel, de tono lejano al de la caja.
                 "marker": {
-                    "color": PALETTE[5],
+                    "color": PALETTE[4],
                     "size": 9,
                     "symbol": "circle-open",
                     "line": {"width": 2},

@@ -82,7 +82,7 @@ profesional y organizada**.
 - Navegación completa con teclado, enlaces de salto, foco siempre visible y nunca tapado por la
   cabecera fija; lector de pantalla con zonas y estados anunciados.
 - Movimiento reducido respetado; ninguna animación necesaria para entender un cambio.
-- Paletas de gráficos seguras para daltonismo (Okabe e Ito) con contornos que separan series
-  adyacentes; ninguna información codificada solo con color.
+- Paleta de gráficos segura para daltonismo, con 3:1 entre series adyacentes y contornos que las
+  separan del papel; ninguna información codificada solo con color.
 - Funciona desde 360 px de ancho y con zoom al 200 %; letra base de 16 px.
 - Uso en aulas con proyector: contraste alto también con luz ambiente fuerte.
