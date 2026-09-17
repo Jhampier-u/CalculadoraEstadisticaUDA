@@ -235,9 +235,18 @@ def test_sin_poblacion_no_hay_correccion_ni_factor() -> None:
 
 
 def test_la_correccion_aplicada_queda_dicha_en_el_convenio() -> None:
-    """RF-MUE-06: señalar de forma visible que se ha aplicado."""
-    assert "población finita" in m2().explanation.convention
-    assert "población finita" in m1().explanation.convention
+    """RF-MUE-06: señalar de forma visible si se ha aplicado.
+
+    La revisión E-28 vio que esta prueba no distinguía: buscaba «población finita», que también
+    dice el convenio de M-1, sin corrección. Ahora cada caso tiene que decir lo suyo y no lo otro.
+    """
+    con_correccion, sin_correccion = m2().explanation.convention, m1().explanation.convention
+    aplicada = "Corrección por población finita de Cochran aplicada, con N = "
+    no_aplicada = (
+        "Sin corrección por población finita: no se ha indicado el tamaño de la población."
+    )
+    assert aplicada in con_correccion and no_aplicada not in con_correccion
+    assert no_aplicada in sin_correccion and aplicada not in sin_correccion
 
 
 # ─────────────────── reglas del prompt E-07 ───────────────────

@@ -24,6 +24,7 @@ import http.client
 import io
 import json
 import shutil
+import socket
 import ssl
 import subprocess
 import sys
@@ -281,6 +282,52 @@ def test_tls_1_1_lo_rechaza_el_proxy(despliegue: _Despliegue) -> None:
     """Si el cliente de esta máquina no puede ni ofrecerlo, la comprobación lo dice y no concluye."""
     hallazgo = check_tls_rejected(despliegue.objetivo, ssl.TLSVersion.TLSv1_1)
     assert hallazgo.verdict in {Verdict.CORRECT, Verdict.INCONCLUSIVE}, hallazgo.detail
+
+
+_FUERTES_EN_TLS_1_2 = frozenset(
+    {
+        "ECDHE-ECDSA-AES128-GCM-SHA256",
+        "ECDHE-RSA-AES128-GCM-SHA256",
+        "ECDHE-ECDSA-AES256-GCM-SHA384",
+        "ECDHE-RSA-AES256-GCM-SHA384",
+        "ECDHE-ECDSA-CHACHA20-POLY1305",
+        "ECDHE-RSA-CHACHA20-POLY1305",
+    }
+)
+"""Los de TLS 1.2 de la configuración intermedia de Mozilla, sin DHE: intercambio de claves con
+secreto hacia adelante y cifrado autenticado."""
+
+
+def _acepta_en_tls_1_2(despliegue: _Despliegue, cifrado: str) -> bool:
+    contexto = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    contexto.check_hostname = False
+    contexto.verify_mode = ssl.CERT_NONE
+    contexto.minimum_version = contexto.maximum_version = ssl.TLSVersion.TLSv1_2
+    contexto.set_ciphers(f"{cifrado}:@SECLEVEL=0")
+    try:
+        with (
+            socket.create_connection(("127.0.0.1", despliegue.puerto_https), timeout=10) as crudo,
+            contexto.wrap_socket(crudo) as tls,
+        ):
+            negociado = tls.cipher()
+            return negociado is not None and negociado[0] == cifrado
+    except (ssl.SSLError, ConnectionResetError):
+        return False
+
+
+def test_en_tls_1_2_el_proxy_solo_acepta_cifrados_fuertes(despliegue: _Despliegue) -> None:
+    """ASVS 4.0.3 V9.1.2: solo cifrados fuertes. Se ofrece al proxy, uno a uno, cada cifrado de TLS 1.2
+    que sabe ofrecer el cliente de esta máquina, como hace testssl.sh, y se anota cuáles acepta.
+
+    Sin ``ssl_ciphers``, Nginx aceptaba los suyos por defecto, entre ellos suites CBC y sin secreto
+    hacia adelante. TLS 1.3 solo tiene suites de cifrado autenticado.
+    """
+    cliente = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    cliente.set_ciphers("ALL:@SECLEVEL=0")
+    ofrecibles = sorted({c["name"] for c in cliente.get_ciphers() if c["protocol"] == "TLSv1.2"})
+    aceptados = {cifrado for cifrado in ofrecibles if _acepta_en_tls_1_2(despliegue, cifrado)}
+    assert aceptados, "el proxy no acepta ningún cifrado de TLS 1.2"
+    assert aceptados <= _FUERTES_EN_TLS_1_2, sorted(aceptados - _FUERTES_EN_TLS_1_2)
 
 
 # ─────────────────────────────── RNF-FIA-02 ───────────────────────────────

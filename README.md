@@ -1010,6 +1010,18 @@ prioridad A del apartado 4, uno por uno, con su veredicto, la prueba o la inspec
 y lo que falta. También lista las decisiones que la ERS deja abiertas, lo implementado de más y el
 estado de los requisitos B y C.
 
+Tras la fase de corrección del E-28 quedan **109 cumplidos, 4 parciales y ningún incumplido**. Los
+cuatro parciales esperan verificaciones que el repositorio no puede hacer por sí solo: la prueba con
+cinco usuarios, el despliegue en una máquina limpia y dos comprobaciones de ASVS con quien opera el
+correo y el DNS de la Universidad. Lo acompañan:
+
+- [`informes/decisiones-e28.md`](informes/decisiones-e28.md): las 16 decisiones sobre lo que la ERS
+  deja abierto, las salvedades de ASVS y las erratas propuestas;
+- [`informes/asvs-nivel-1.md`](informes/asvs-nivel-1.md): la matriz de OWASP ASVS 4.0.3 de nivel 1,
+  control a control;
+- [`informes/demostraciones-e28.md`](informes/demostraciones-e28.md): las demostraciones en el
+  navegador de la fase de corrección.
+
 ## Estructura
 
 ```

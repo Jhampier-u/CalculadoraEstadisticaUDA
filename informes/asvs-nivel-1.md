@@ -34,24 +34,26 @@ demuestra.
 | V1 Arquitectura | 0 | — | — | — | — | — |
 | V2 Autenticación | 27 | 6 | 3 | 17 | 0 | 1 |
 | V3 Gestión de sesiones | 12 | 9 | 3 | 0 | 0 | 0 |
-| V4 Control de acceso | 8 | 5 | 2 | 0 | 0 | 1 |
+| V4 Control de acceso | 8 | 5 | 3 | 0 | 0 | 0 |
 | V5 Validación, saneamiento y codificación | 27 | 23 | 0 | 4 | 0 | 0 |
 | V6 Criptografía almacenada | 1 | 1 | 0 | 0 | 0 | 0 |
 | V7 Errores y registro | 1 | 1 | 0 | 0 | 0 | 0 |
 | V8 Protección de datos | 7 | 4 | 3 | 0 | 0 | 0 |
-| V9 Comunicaciones | 3 | 2 | 0 | 0 | 0 | 1 |
+| V9 Comunicaciones | 3 | 2 | 1 | 0 | 0 | 0 |
 | V10 Código malicioso | 3 | 1 | 0 | 1 | 0 | 1 |
 | V11 Lógica de negocio | 5 | 5 | 0 | 0 | 0 | 0 |
 | V12 Archivos y recursos | 10 | 7 | 2 | 1 | 0 | 0 |
 | V13 API y servicios web | 6 | 4 | 1 | 1 | 0 | 0 |
 | V14 Configuración | 15 | 11 | 3 | 1 | 0 | 0 |
-| **Total** | **125** | **79** | **17** | **25** | **0** | **4** |
+| **Total** | **125** | **79** | **19** | **25** | **0** | **2** |
 
 **No queda ningún incumplimiento conocido sin corregir.** El 16 de septiembre de 2026 se
 decidieron las salvedades (ver [Salvedades](#salvedades)): S-1 se acepta con sus medidas, y S-2 se
 corrige: ni el testigo del enlace ni los nombres de las variables viajan ya en la consulta. No queda
-ninguna salvedad abierta; quedan cuatro comprobaciones que solo se pueden hacer sobre el despliegue
-real. Hasta que se hagan, el criterio 8 no se puede dar por cerrado.
+ninguna salvedad abierta. De las cuatro comprobaciones pendientes del despliegue, dos ya están hechas
+(4.1.3, MongoDB con autenticación, y 9.1.2, cifrados fuertes, con el proxy real en contenedor); las
+otras dos dependen de quien opera el correo y el DNS de la Universidad. Hasta que se hagan, el
+criterio 8 no se puede dar por cerrado.
 
 ## V1 Arquitectura, diseño y modelado de amenazas
 
@@ -116,7 +118,7 @@ administración (decisión 12). Por eso la mayor parte de V2.1 y V2.5 no aplica.
 |---|---|---|---|---|
 | 4.1.1 | El control de acceso se aplica en el servidor | Sí | Cumple | Todas las comprobaciones están en las rutas y en los repositorios; el navegador no decide nada (`test_un_conjunto_se_guarda_y_solo_lo_recupera_su_propietario`) |
 | 4.1.2 | El usuario no puede manipular los atributos en que se basa el control | Sí | Cumple | El propietario sale de la cookie firmada o de la huella HMAC del testigo; el rol, de la base y de la configuración (`test_la_descarga_no_deja_ver_lo_de_otro`, `test_una_cookie_manipulada_no_abre_el_panel`, `test_el_rol_se_asigna_al_entrar_y_se_retira_si_el_correo_deja_de_figurar`) |
-| 4.1.3 | Mínimo privilegio | Sí | Pendiente | En la aplicación, cumple: el administrador no ve datos ni análisis (`test_el_administrador_no_ve_los_datos_ni_los_analisis_de_nadie`, `test_las_paginas_de_administracion_no_saben_leer_datos_ni_analisis`) y el contenedor no es root (`Dockerfile`). **Falta** en la base de datos: MongoDB funciona sin autenticación (RNF-BDD-05), que corrige otro paquete del E-28 |
+| 4.1.3 | Mínimo privilegio | Sí | Corregido E-28 | En la aplicación: el administrador no ve datos ni análisis (`test_el_administrador_no_ve_los_datos_ni_los_analisis_de_nadie`, `test_las_paginas_de_administracion_no_saben_leer_datos_ni_analisis`) y el contenedor no es root (`Dockerfile`). **En la base de datos faltaba**: MongoDB funcionaba sin autenticación (RNF-BDD-05). Ahora arranca con `--auth` y la aplicación entra con un usuario que lee y escribe, pero no administra (`test_mongo_con_autenticacion.py`: `test_sin_credenciales_no_se_puede_leer_ni_escribir`, `test_el_usuario_de_la_aplicacion_no_administra_la_base`, `test_sin_autenticacion_en_la_orden_el_arranque_no_levanta_la_base`) |
 | 4.1.5 | El control de acceso falla de forma segura | Sí | Cumple | Si MongoDB no responde, las sesiones firmadas no se usan (`RevokedSessionMiddleware`), la administración no se abre (`_gate`, 503) y salir no se da por hecho (`test_salir_de_la_administracion_sin_base_de_datos_no_finge_que_se_ha_salido`, sin servicios) |
 | 4.2.1 | Protección frente a referencias directas a objetos ajenos | Sí | Cumple | Toda lectura filtra por propietario: para otro, no existe (`test_lo_de_una_cuenta_no_lo_ve_otra`, `test_un_conjunto_se_guarda_y_solo_lo_recupera_su_propietario`) |
 | 4.2.2 | Protección fuerte frente a la falsificación de peticiones (CSRF) | Sí | Corregido E-28 | No la había. `CrossOriginMiddleware` (`app/security.py`): `Sec-Fetch-Site` o `Origin`. `test_una_peticion_de_otro_sitio_se_rechaza`, `test_una_peticion_de_un_subdominio_hermano_se_rechaza`, `test_sin_sec_fetch_site_se_decide_por_el_origin`, `test_la_propia_aplicacion_y_los_clientes_que_no_son_navegadores_se_atienden`, `test_una_lectura_nunca_se_rechaza_por_su_origen` (sin servicios); `test_otra_web_de_la_universidad_no_puede_borrar_la_cuenta` |
@@ -184,7 +186,7 @@ administración (decisión 12). Por eso la mayor parte de V2.1 y V2.5 no aplica.
 | Control | Requisito | ¿Aplica? | Estado | Evidencia |
 |---|---|---|---|---|
 | 9.1.1 | TLS en toda conexión del cliente, sin volver a HTTP | Sí | Cumple | El 80 solo redirige al 443 y HSTS con subdominios (`test_el_proxy_redirige_http_a_https`, `test_el_proxy_envia_las_cabeceras_de_seguridad`). La comprobación en vivo es de RF-COM-01 |
-| 9.1.2 | Revisar con herramientas actuales que solo hay cifrados fuertes, los más fuertes preferidos | Sí | Pendiente | El proxy no fija `ssl_ciphers` y usa los de Nginx. Hay que pasar una herramienta como testssl.sh contra el despliegue real y, si hace falta, fijar los cifrados de TLS 1.2 (la plantilla del proxy es de otro paquete del E-28) |
+| 9.1.2 | Revisar con herramientas actuales que solo hay cifrados fuertes, los más fuertes preferidos | Sí | Corregido E-28 | El proxy no fijaba `ssl_ciphers`, y en TLS 1.2 aceptaba suites CBC, sin secreto hacia adelante y CAMELLIA. Ahora solo las de la configuración intermedia de Mozilla sin DHE: ECDHE con AES-GCM o ChaCha20-Poly1305. `test_proxy_en_contenedor.py::test_en_tls_1_2_el_proxy_solo_acepta_cifrados_fuertes` ofrece al Nginx real, uno a uno, cada cifrado de TLS 1.2 del cliente, como testssl.sh, y comprueba cuáles acepta; TLS 1.3 solo tiene suites de cifrado autenticado |
 | 9.1.3 | Solo TLS 1.2 y 1.3 | Sí | Cumple | `test_el_proxy_exige_tls_1_2_o_superior`; TLS 1.1 rechazado en vivo en el E-27 |
 
 ## V10 Código malicioso
@@ -297,8 +299,6 @@ control nombra, y la fija la ERS.
 | Control | Qué falta |
 |---|---|
 | 2.7.4 | Confirmar con quien opera el correo de la Universidad que la entrega es cifrada hasta el buzón |
-| 4.1.3 | Autenticación de MongoDB (RNF-BDD-05), en otro paquete del E-28 |
-| 9.1.2 | Pasar testssl.sh, o una herramienta equivalente, contra el proxy en marcha y fijar los cifrados de TLS 1.2 si no son los fuertes |
 | 10.3.3 | Revisar con quien gestiona el DNS de uazuay.edu.ec que el nombre del servicio no apunta a nada abandonado |
 
 ## Verificación en el navegador
@@ -315,3 +315,17 @@ matriz por buena:
 3. **Administración con dos factores** (V4.3.1): sin cuenta, `/admin` explica cómo se entra; con la
    cuenta de un correo de `CE_ADMIN_CORREO`, pide la clave y abre el panel; la auditoría enseña ese
    correo.
+
+**Hechas el 17 de septiembre de 2026**, con uvicorn sobre un MongoDB efímero:
+
+1. Swagger UI carga las 12 operaciones, en 7 etiquetas, y «Try it out» del M-1 devuelve 200 con
+   `content-disposition: attachment; filename="api.json"`; Swagger enseña la respuesta igual.
+2. Con la cuenta y el Anexo B.1 en la rejilla, «Salir» recarga la pantalla en `/` como sesión anónima,
+   con la rejilla vacía, y una petición a `/cuenta` desde la página responde 403: la cookie de la
+   cuenta ya no vale en ese navegador.
+3. Sin cuenta, `/admin` explica los dos factores y no pide la clave; con la cuenta de
+   `CE_ADMIN_CORREO`, abierta con su enlace, pide la clave en un campo de contraseña. La clave no se
+   escribió en el navegador, porque es una credencial: abrir el panel con ella y ver el correo en la
+   auditoría lo comprueban `test_con_el_rol_y_la_clave_se_abre_el_panel` y
+   `test_la_auditoria_guarda_el_correo_de_quien_cambia`, y en el navegador lo puede repetir el
+   responsable.
