@@ -1,17 +1,18 @@
 # Lo que no es la aplicación no entra en el contexto de construcción: ni se copia a la
 # imagen ni se envía al demonio de Docker (RNF-POR-03).
 
-# entornos y cachés
+# entornos y cachés. Un patrón sin «**/» solo cubre la raíz del contexto, y las cachés de Python
+# y de sus herramientas aparecen en cualquier carpeta en la que se importe o se ejecute algo
 .venv
 venv
 env
-__pycache__
-*.py[cod]
+**/__pycache__
+**/*.py[cod]
 *.egg-info
-.pytest_cache
-.ruff_cache
-.mypy_cache
-.hypothesis
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+**/.hypothesis
 .cobertura
 .coverage
 .coverage.*
@@ -37,6 +38,8 @@ tasks.py
 # despliegue, desde fuera
 scripts/rendimiento.py
 scripts/comprobar_despliegue.py
+# el análisis de vulnerabilidades es de la integración continua (RNF-SEG-07)
+scripts/vulnerabilidades.py
 
 # el propio despliegue: la imagen no se construye a sí misma
 Dockerfile

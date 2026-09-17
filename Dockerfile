@@ -62,7 +62,13 @@ RUN groupadd --system calculadora \
  && chown calculadora:calculadora /aplicacion /estado /tls /copias
 
 COPY --from=construccion /opt/entorno /opt/entorno
-COPY --chown=calculadora:calculadora --chmod=0755 scripts/ /aplicacion/scripts/
+# De scripts/, solo lo que se ejecuta en producción (RNF-POR-03): el arranque, el vigilante de la
+# comprobación de estado, las copias programadas, que lo importan, y el lanzador de Chromium. Lo
+# demás es de la máquina de desarrollo o de la integración continua, como el análisis de
+# vulnerabilidades, y no se copia aunque llegue al contexto.
+COPY --chown=calculadora:calculadora --chmod=0755 \
+     scripts/entrada.sh scripts/vigilante.py scripts/copia_seguridad.py scripts/chromium \
+     /aplicacion/scripts/
 
 WORKDIR /aplicacion
 USER calculadora

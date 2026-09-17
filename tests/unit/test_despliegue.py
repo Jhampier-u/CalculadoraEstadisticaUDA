@@ -28,7 +28,9 @@ Escritas antes que la implementación.
 from __future__ import annotations
 
 import json
+import posixpath
 import re
+import shlex
 from pathlib import Path
 
 import pytest
@@ -180,14 +182,199 @@ def test_la_imagen_no_deja_las_listas_de_paquetes_dentro() -> None:
         "scripts/rendimiento.py",
         # Y la comprobación en vivo de las comunicaciones (RF-COM-01), también.
         "scripts/comprobar_despliegue.py",
+        # El análisis de vulnerabilidades es de la integración continua (RNF-SEG-07).
+        "scripts/vulnerabilidades.py",
         # Lo que usan los contenedores de MongoDB y del proxy, que no son esta imagen.
         "mongo",
         "scripts/vigilante.sh",
     ],
 )
 def test_el_contexto_de_construccion_excluye_lo_que_no_es_la_aplicacion(excluido: str) -> None:
-    lineas = {linea.strip().rstrip("/") for linea in _texto(IGNORADOS).splitlines()}
-    assert excluido in lineas
+    assert _ignorado(excluido)
+
+
+# ─────────────── el contexto de construcción, tal como lo lee Docker ───────────────
+
+
+def _expresion_de_docker(patron: str) -> re.Pattern[str]:
+    """Un patrón de ``.dockerignore`` compilado como lo compila Docker (moby/patternmatcher).
+
+    ``*`` y ``?`` no cruzan carpetas y ``**`` cruza cualquier número de ellas, también ninguna. El
+    patrón se aplica desde la raíz del contexto: ``__pycache__`` es la carpeta de la raíz, no la de
+    ``scripts/``.
+    """
+    expresion = ""
+    posicion = 0
+    while posicion < len(patron):
+        if patron.startswith("**", posicion):
+            posicion += 2
+            if patron.startswith("/", posicion):
+                posicion += 1
+            expresion += ".*" if posicion == len(patron) else "(.*/)?"
+            continue
+        caracter = patron[posicion]
+        if caracter == "*":
+            expresion += "[^/]*"
+        elif caracter == "?":
+            expresion += "[^/]"
+        elif caracter in "[]":
+            expresion += caracter
+        elif caracter == "\\" and posicion + 1 < len(patron):
+            posicion += 1
+            expresion += re.escape(patron[posicion])
+        else:
+            expresion += re.escape(caracter)
+        posicion += 1
+    return re.compile(expresion)
+
+
+def _reglas_de_docker(texto: str) -> list[tuple[bool, re.Pattern[str]]]:
+    """Las reglas de un ``.dockerignore`` en su orden: si es una excepción («!») y su patrón."""
+    reglas: list[tuple[bool, re.Pattern[str]]] = []
+    for linea in texto.splitlines():
+        if linea.startswith("#") or not linea.strip():
+            continue
+        patron = linea.strip()
+        excepcion = patron.startswith("!")
+        patron = posixpath.normpath(patron.removeprefix("!").strip()).removeprefix("/")
+        reglas.append((excepcion, _expresion_de_docker(patron)))
+    return reglas
+
+
+def _ignorado(ruta: str, ignorados: str | None = None) -> bool:
+    """Si Docker deja fuera del contexto la ruta, relativa a su raíz.
+
+    Como Docker: una ruta queda fuera si la cubre un patrón, ella o alguna de sus carpetas, y una
+    excepción posterior la vuelve a meter.
+    """
+    reglas = _reglas_de_docker(_texto(IGNORADOS) if ignorados is None else ignorados)
+    partes = ruta.split("/")
+    candidatas = ["/".join(partes[: cuantas + 1]) for cuantas in range(len(partes))]
+    fuera = False
+    for excepcion, expresion in reglas:
+        if excepcion != fuera:
+            continue
+        if any(expresion.fullmatch(candidata) for candidata in candidatas):
+            fuera = not excepcion
+    return fuera
+
+
+@pytest.mark.parametrize(
+    ("patron", "ruta", "fuera"),
+    [
+        ("__pycache__", "__pycache__/tasks.cpython-312.pyc", True),
+        ("__pycache__", "scripts/__pycache__/rendimiento.cpython-314.pyc", False),
+        ("**/__pycache__", "scripts/__pycache__/rendimiento.cpython-314.pyc", True),
+        ("**/__pycache__", "__pycache__/tasks.cpython-312.pyc", True),
+        ("*.py[cod]", "tasks.pyc", True),
+        ("*.py[cod]", "app/main.pyc", False),
+        ("**/*.py[cod]", "app/services/charts.pyo", True),
+        ("scripts/rendimiento.py", "scripts/rendimiento.py", True),
+        ("scripts/rendimiento.py", "scripts/rendimiento.pyc", False),
+        ("tests", "tests/unit/test_despliegue.py", True),
+        ("docker-compose*.yml", "docker-compose.pruebas.yml", True),
+        ("scripts\n!scripts/entrada.sh", "scripts/entrada.sh", False),
+    ],
+)
+def test_las_exclusiones_se_leen_como_las_lee_docker(patron: str, ruta: str, fuera: bool) -> None:
+    """La documentación de Docker: «**» cruza cualquier número de carpetas, y sin él un patrón solo
+    cubre lo que cuelga de la raíz del contexto. Así lee estas pruebas el archivo de verdad."""
+    assert _ignorado(ruta, patron) is fuera
+
+
+@pytest.mark.parametrize(
+    "cache",
+    [
+        "__pycache__/tasks.cpython-312.pyc",
+        "app/__pycache__/main.cpython-312.pyc",
+        "app/services/__pycache__/charts.cpython-314.pyc",
+        "core/__pycache__/models.cpython-312.pyc",
+        "scripts/__pycache__/rendimiento.cpython-314.pyc",
+        "app/services/charts.pyc",
+        "core/models.pyo",
+        "app/pages/grid.pyd",
+    ],
+)
+def test_el_contexto_no_lleva_las_caches_de_python_de_ninguna_carpeta(cache: str) -> None:
+    """RNF-POR-03. ``__pycache__`` y ``*.py[cod]`` solo se excluían en la raíz del contexto: al
+    construir desde una copia de trabajo, ``scripts/__pycache__`` o ``app/__pycache__`` entraban
+    en la imagen."""
+    assert _ignorado(cache)
+
+
+def _copias_a(etapa: str, destino: str) -> list[str]:
+    """Los orígenes de las instrucciones COPY de una etapa hacia ``destino``, en el contexto.
+
+    Las que copian de otra etapa (``--from``) no cuentan: no leen el contexto.
+    """
+    origenes: list[str] = []
+    for instruccion in re.findall(r"^COPY\s+(.*)$", re.sub(r"\\\n\s*", " ", etapa), re.MULTILINE):
+        palabras = shlex.split(instruccion)
+        opciones = [palabra for palabra in palabras if palabra.startswith("--")]
+        rutas = [palabra for palabra in palabras if not palabra.startswith("--")]
+        if rutas[-1] == destino and not any(o.startswith("--from=") for o in opciones):
+            origenes += rutas[:-1]
+    return origenes
+
+
+def _en_la_imagen(etapa: str, destino: str) -> set[str]:
+    """Lo que acaba en ``destino`` de la imagen al construirla desde esta copia de trabajo.
+
+    Un directorio de origen deja su contenido, y un archivo, su nombre; nada de lo que excluye
+    ``.dockerignore``, que Docker ni siquiera recibe.
+    """
+    copiados: set[str] = set()
+    for origen in _copias_a(etapa, destino):
+        ruta = RAIZ / origen
+        if ruta.is_file():
+            if not _ignorado(origen):
+                copiados.add(ruta.name)
+            continue
+        for archivo in ruta.rglob("*"):
+            relativa = archivo.relative_to(RAIZ).as_posix()
+            if archivo.is_file() and not _ignorado(relativa):
+                copiados.add(archivo.relative_to(ruta).as_posix())
+    return copiados
+
+
+def _guiones_de_produccion() -> set[str]:
+    """Los guiones que se ejecutan en producción desde ``/aplicacion/scripts``.
+
+    Los que nombra la imagen —el arranque, la comprobación de estado, el lanzador de Chromium— y
+    los servicios que la usan —la aplicación y las copias programadas—, más los que importan.
+    """
+    nombrados = set(re.findall(r"/aplicacion/scripts/([\w.-]+)", _etapas(_texto(DOCKERFILE))[-1]))
+    for bloque in _servicios(_texto(COMPOSE)).values():
+        if re.search(r"^\s+image:\s*ce-uda:", bloque, flags=re.MULTILINE):
+            nombrados |= set(re.findall(r'(?:"|/aplicacion/)scripts/([\w.-]+)', bloque))
+    pendientes = [nombre for nombre in nombrados if nombre.endswith(".py")]
+    while pendientes:
+        codigo = _texto(RAIZ / "scripts" / pendientes.pop())
+        for modulo in re.findall(r"^(?:from|import)\s+(\w+)", codigo, flags=re.MULTILINE):
+            importado = f"{modulo}.py"
+            if (RAIZ / "scripts" / importado).is_file() and importado not in nombrados:
+                nombrados.add(importado)
+                pendientes.append(importado)
+    return nombrados
+
+
+def test_produccion_ejecuta_el_arranque_el_vigilante_las_copias_y_chromium() -> None:
+    """Lo que se deduce de la imagen y de ``docker-compose.yml``, escrito aquí para que un guion que
+    deje de nombrarse no pase inadvertido."""
+    assert _guiones_de_produccion() == {
+        "entrada.sh",
+        "vigilante.py",
+        "copia_seguridad.py",
+        "chromium",
+    }
+
+
+def test_la_imagen_solo_lleva_en_scripts_lo_que_se_ejecuta_en_produccion() -> None:
+    """RNF-POR-03. La imagen copiaba ``scripts/`` entero, y con él ``vulnerabilidades.py``, que es de
+    la integración continua (RNF-SEG-07), y cualquier archivo que hubiera en la carpeta de la copia
+    de trabajo desde la que se construye."""
+    final = _etapas(_texto(DOCKERFILE))[-1]
+    assert _en_la_imagen(final, "/aplicacion/scripts/") == _guiones_de_produccion()
 
 
 # ───────────────────── los servicios: puertos, estado y reinicio ─────────────────────
