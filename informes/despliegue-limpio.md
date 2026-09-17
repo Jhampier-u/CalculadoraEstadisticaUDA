@@ -332,7 +332,10 @@ proxy     Up 8 seconds (healthy)   0.0.0.0:18080->80/tcp, 0.0.0.0:18443->443/tcp
 
 `CE_PETICIONES_POR_MINUTO` va en el comando porque después se mide el rendimiento y los 20 usuarios
 salen de la misma dirección: sin eso, el límite de RF-API-05 los frenaría. No es un paso del
-despliegue.
+despliegue: al terminar las medidas se repitió el comando sin esa variable, el servicio volvió a
+levantarse sano con el límite en su valor por defecto —120 peticiones por minuto, comprobado dentro del
+contenedor— y las 7 comprobaciones de comunicaciones salieron otra vez correctas. **El despliegue queda
+en marcha así**, en `https://localhost:18443/`, para que se pueda ver en un navegador (apartado 7).
 
 - **Lo que el arranque preparó solo**, en el registro de los contenedores, es lo mismo del apartado 2:
   las tres claves en `/estado/secretos.env`, el certificado propio para `localhost`, el aviso de montar
