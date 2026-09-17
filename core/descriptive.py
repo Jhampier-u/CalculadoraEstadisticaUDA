@@ -97,6 +97,7 @@ from core.models import (
     VarianceBasis,
 )
 from core.position import ordinal_median, sorted_values
+from core.texts import text as _text
 
 __all__ = [
     "MEASURES",
@@ -297,7 +298,13 @@ def _sort_key(value: Scalar) -> tuple[int, float, str]:
 
 
 def _basis_label(basis: VarianceBasis) -> str:
-    return "muestral (n − 1)" if basis is VarianceBasis.SAMPLE else "poblacional (n)"
+    key = "base_muestral" if basis is VarianceBasis.SAMPLE else "base_poblacional"
+    return _text("descriptivos", key)
+
+
+def _other_basis(sample_active: bool) -> str:
+    """El nombre de la base que no está activa, para la alternativa (RF-EXP-05)."""
+    return _basis_label(VarianceBasis.POPULATION if sample_active else VarianceBasis.SAMPLE)
 
 
 def _outlier_warnings(variable: Variable, options: CalcOptions) -> tuple[str, ...]:
@@ -313,14 +320,8 @@ def _outlier_warnings(variable: Variable, options: CalcOptions) -> tuple[str, ..
         return ()
     factor = format_number(options.outlier_factor)
     if count == 1:
-        return (
-            f"Hay 1 valor atípico según el criterio de Tukey con {factor} × RIC. Esta medida es "
-            "sensible a los valores extremos, así que ese valor influye en el resultado.",
-        )
-    return (
-        f"Hay {count} valores atípicos según el criterio de Tukey con {factor} × RIC. Esta medida "
-        "es sensible a los valores extremos, así que esos valores influyen en el resultado.",
-    )
+        return (_text("descriptivos", "aviso_atipico", factor=factor),)
+    return (_text("descriptivos", "aviso_atipicos", n=count, factor=factor),)
 
 
 # ─────────────────────────────── recuentos ───────────────────────────────
@@ -338,9 +339,13 @@ def count(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
         used_n=variable.valid_n,
         missing_n=variable.missing_n,
         formula=r"n = \#\{\,x_i : x_i \neq \varnothing\,\}",
-        convention="Se cuentan las celdas con dato; las vacías se excluyen.",
-        substitution=(
-            f"De las {variable.n_rows} celdas de «{variable.name}», {variable.valid_n} tienen dato."
+        convention=_text("descriptivos", "convenio_recuento"),
+        substitution=_text(
+            "descriptivos",
+            "sustitucion_recuento",
+            celdas=variable.n_rows,
+            variable=variable.name,
+            validos=variable.valid_n,
         ),
     )
 
@@ -357,10 +362,13 @@ def missing_count(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) ->
         used_n=variable.valid_n,
         missing_n=variable.missing_n,
         formula=r"n_{\varnothing} = N - n",
-        convention="Una celda vacía es un valor ausente, nunca un cero (RF-DAT-06).",
-        substitution=(
-            f"{variable.n_rows} celdas − {variable.valid_n} con dato = "
-            f"{variable.missing_n} ausentes."
+        convention=_text("descriptivos", "convenio_omitidos"),
+        substitution=_text(
+            "descriptivos",
+            "sustitucion_omitidos",
+            celdas=variable.n_rows,
+            validos=variable.valid_n,
+            omitidos=variable.missing_n,
         ),
     )
 
@@ -376,7 +384,7 @@ def total(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
     del options
     values = _metric_values("suma", variable)
     formula = r"\sum_{i=1}^{n} x_i"
-    convention = "Sobre valores válidos, excluyendo los ausentes."
+    convention = _text("descriptivos", "convenio_valores_validos")
     if not values:
         return not_computable(
             "suma",
@@ -419,7 +427,7 @@ def mean(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
     """
     values = _metric_values("media", variable)
     formula = r"\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i"
-    convention = "Sobre valores válidos, excluyendo los ausentes."
+    convention = _text("descriptivos", "convenio_valores_validos")
     if not values:
         return not_computable(
             "media",
@@ -470,11 +478,9 @@ def median(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result
     if variable.scale is Scale.ORDINAL:
         return ordinal_median(variable)
     values = _metric_values("mediana", variable)
-    formula = (
-        r"Me = x_{\left(\frac{n+1}{2}\right)} \;\text{si } n \text{ impar};\quad "
-        r"Me = \frac{x_{(n/2)} + x_{(n/2+1)}}{2} \;\text{si } n \text{ par}"
-    )
-    convention = "Sobre los valores válidos ordenados de forma no decreciente."
+    # La fórmula lleva palabras («si n impar»): está con los textos.
+    formula = _text("descriptivos", "formula_mediana")
+    convention = _text("descriptivos", "convenio_mediana")
     if not values:
         return not_computable(
             "mediana",
@@ -490,7 +496,13 @@ def median(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result
     if n % 2 == 1:
         position = (n + 1) // 2
         result = ordered[position - 1]
-        substitution = f"n = {n} es impar ⇒ Me = x₍{position}₎ = {format_number(result)}"
+        substitution = _text(
+            "descriptivos",
+            "sustitucion_mediana_impar",
+            n=n,
+            posicion=position,
+            valor=format_number(result),
+        )
         step = QuantileInterpolation(
             order=0.5,
             formula_position=float(position),
@@ -507,9 +519,15 @@ def median(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result
         if not math.isfinite(result):
             # Dos valores próximos al mayor doble: su suma se desborda, su media no.
             result = left / 2 + right / 2
-        substitution = (
-            f"n = {n} es par ⇒ Me = (x₍{n // 2}₎ + x₍{n // 2 + 1}₎) / 2 = "
-            f"({format_number(left)} + {format_number(right)}) / 2 = {format_number(result)}"
+        substitution = _text(
+            "descriptivos",
+            "sustitucion_mediana_par",
+            n=n,
+            posicion_izquierda=n // 2,
+            posicion_derecha=n // 2 + 1,
+            izquierda=format_number(left),
+            derecha=format_number(right),
+            valor=format_number(result),
         )
         # La media de los dos centrales es interpolar a medio camino: posición (n + 1) / 2.
         step = QuantileInterpolation(
@@ -549,7 +567,7 @@ def mode(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
     del options
     values = variable.valid_values()
     formula = r"Mo = \{\, x : f(x) = \max f \,\}"
-    convention = "Se devuelven todos los valores empatados en la frecuencia máxima."
+    convention = _text("descriptivos", "convenio_moda")
     if not values:
         return not_computable(
             "moda",
@@ -571,11 +589,8 @@ def mode(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
             missing_n=variable.missing_n,
             formula=formula,
             convention=convention,
-            substitution=(
-                f"Los {len(values)} valores válidos aparecen una sola vez cada uno: "
-                "la distribución no tiene moda."
-            ),
-            warnings=(*size_warnings(len(values)), "Sin moda: todas las frecuencias valen 1."),
+            substitution=_text("descriptivos", "sustitucion_sin_moda", n=len(values)),
+            warnings=(*size_warnings(len(values)), _text("descriptivos", "aviso_sin_moda")),
         )
 
     tied = [value for value, frequency in frequencies.items() if frequency == highest]
@@ -587,10 +602,7 @@ def mode(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
         modes = tuple(sorted(tied, key=_sort_key))
     shown = [m if isinstance(m, str) else format_number(m) for m in modes]
     listing, abbreviated = enumerate_texts(shown, ", ")
-    if len(modes) > 1:
-        sentence = f"Los valores {listing} aparecen {highest} veces cada uno"
-    else:
-        sentence = f"El valor {listing} aparece {highest} veces"
+    sentence = "sustitucion_modas" if len(modes) > 1 else "sustitucion_moda"
     return build_result(
         "moda",
         value=modes,
@@ -599,7 +611,7 @@ def mode(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
         formula=formula,
         convention=convention,
         substitution=with_abbreviation_note(
-            f"{sentence}, que es la frecuencia máxima entre los {len(values)} valores válidos.",
+            _text("descriptivos", sentence, valores=listing, veces=highest, n=len(values)),
             abbreviated,
             len(modes),
         ),
@@ -625,7 +637,9 @@ def variance(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resu
         if sample_active
         else r"\sigma^2 = \frac{\sum_{i=1}^{N}(x_i - \mu)^2}{N}"
     )
-    convention = f"Base {_basis_label(options.variance_basis)}, sumas exactas con corrección."
+    convention = _text(
+        "descriptivos", "convenio_varianza", base=_basis_label(options.variance_basis)
+    )
 
     if not values:
         return not_computable(
@@ -643,7 +657,7 @@ def variance(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resu
             "varianza",
             used_n=variable.valid_n,
             missing_n=variable.missing_n,
-            reason=f"la varianza muestral requiere n ≥ 2; se recibió n = {n}.",
+            reason=_text("descriptivos", "varianza_muestral_sin_datos", n=n),
             formula=formula,
             convention=convention,
         )
@@ -662,14 +676,14 @@ def variance(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resu
         )
 
     other_divisor = n if sample_active else n - 1
-    other_label = "poblacional (n)" if sample_active else "muestral (n − 1)"
+    other_label = _other_basis(sample_active)
     alternative = None
     if other_divisor >= 1:
         other, _ = dispersion.variance(other_divisor)
         alternative = (
-            f"Con la base {other_label} valdría {format_number(other)}."
+            _text("descriptivos", "alternativa_base", base=other_label, valor=format_number(other))
             if other is not None
-            else f"Con la base {other_label} no cabría en doble precisión."
+            else _text("descriptivos", "alternativa_base_sin_doble", base=other_label)
         )
 
     return build_result(
@@ -697,9 +711,8 @@ def std_dev(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resul
     values = _metric_values("desv_tipica", variable)
     sample_active = options.variance_basis is VarianceBasis.SAMPLE
     formula = r"s = \sqrt{s^2}" if sample_active else r"\sigma = \sqrt{\sigma^2}"
-    convention = (
-        f"Base {_basis_label(options.variance_basis)}. "
-        "Nunca se mezcla con la otra base dentro del mismo resultado."
+    convention = _text(
+        "descriptivos", "convenio_desviacion", base=_basis_label(options.variance_basis)
     )
 
     if not values:
@@ -718,7 +731,7 @@ def std_dev(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resul
             "desv_tipica",
             used_n=variable.valid_n,
             missing_n=variable.missing_n,
-            reason=f"la desviación típica muestral requiere n ≥ 2; se recibió n = {n}.",
+            reason=_text("descriptivos", "desviacion_muestral_sin_datos", n=n),
             formula=formula,
             convention=convention,
         )
@@ -737,14 +750,14 @@ def std_dev(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resul
         )
 
     other_divisor = n if sample_active else n - 1
-    other_label = "poblacional (n)" if sample_active else "muestral (n − 1)"
+    other_label = _other_basis(sample_active)
     alternative = None
     if other_divisor >= 1:
         other, _ = dispersion.std_dev(other_divisor)
         alternative = (
-            f"Con la base {other_label} valdría {format_number(other)}."
+            _text("descriptivos", "alternativa_base", base=other_label, valor=format_number(other))
             if other is not None
-            else f"Con la base {other_label} no cabría en doble precisión."
+            else _text("descriptivos", "alternativa_base_sin_doble", base=other_label)
         )
 
     variance_text = dispersion.variance_text(divisor)
@@ -777,7 +790,7 @@ def value_range(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> R
     """
     values = _metric_values("rango", variable)
     formula = r"R = x_{\max} - x_{\min}"
-    convention = "Sobre valores válidos. Un único valor atípico lo determina por completo."
+    convention = _text("descriptivos", "convenio_rango")
     if not values:
         return not_computable(
             "rango",
@@ -830,9 +843,7 @@ def cv(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
     """
     values = _metric_values("cv", variable)
     formula = r"CV = \frac{s}{\bar{x}} \times 100"
-    convention = (
-        f"Desviación en base {_basis_label(options.variance_basis)}, expresado en porcentaje."
-    )
+    convention = _text("descriptivos", "convenio_cv", base=_basis_label(options.variance_basis))
 
     if not values:
         return not_computable(
@@ -851,9 +862,7 @@ def cv(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
             "cv",
             used_n=variable.valid_n,
             missing_n=variable.missing_n,
-            reason=(
-                f"requiere la desviación típica muestral, que exige n ≥ 2; se recibió n = {n}."
-            ),
+            reason=_text("descriptivos", "requiere_desviacion_muestral", n=n),
             formula=formula,
             convention=convention,
         )
@@ -864,7 +873,7 @@ def cv(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
             "cv",
             used_n=variable.valid_n,
             missing_n=variable.missing_n,
-            reason="la media vale cero y el coeficiente de variación exigiría dividir por ella.",
+            reason=_text("descriptivos", "cv_con_media_cero"),
             formula=formula,
             convention=convention,
         )
@@ -890,13 +899,13 @@ def cv(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
     other_divisor = n if sample_active else n - 1
     alternative = None
     if other_divisor >= 1:
-        other_label = "poblacional (n)" if sample_active else "muestral (n − 1)"
+        other_label = _other_basis(sample_active)
         other_deviation, _ = dispersion.std_dev(other_divisor)
         other = math.inf if other_deviation is None else other_deviation / mean_value * 100
         alternative = (
-            f"Con la desviación en base {other_label} valdría {format_number(other)} %."
+            _text("descriptivos", "alternativa_cv", base=other_label, valor=format_number(other))
             if math.isfinite(other)
-            else f"Con la desviación en base {other_label} no cabría en doble precisión."
+            else _text("descriptivos", "alternativa_cv_sin_doble", base=other_label)
         )
 
     warnings = size_warnings(n) + _outlier_warnings(variable, options)
@@ -906,17 +915,15 @@ def cv(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
         if standard is not None and abs(mean_value) < standard:
             warnings = (
                 *warnings,
-                f"La media, {format_number(mean_value)}, está próxima a cero: en valor absoluto "
-                f"es menor que su error típico, {format_number(standard)}, así que no se "
-                "distingue de cero con la precisión de los datos, y el coeficiente de variación, "
-                "que divide entre ella, puede cambiar mucho con una pequeña variación de los datos.",
+                _text(
+                    "descriptivos",
+                    "aviso_media_proxima_a_cero",
+                    media=format_number(mean_value),
+                    error_tipico=format_number(standard),
+                ),
             )
     if abs(result) > 100:
-        warnings = (
-            *warnings,
-            "El coeficiente de variación supera el 100 %: la dispersión es mayor que la "
-            "media y la medida pierde capacidad interpretativa.",
-        )
+        warnings = (*warnings, _text("descriptivos", "aviso_cv_mayor_que_100"))
 
     return build_result(
         "cv",
@@ -946,7 +953,7 @@ def standard_error(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -
     """
     values = _metric_values("error_tipico", variable)
     formula = r"SE = \frac{s}{\sqrt{n}}"
-    convention = "Base muestral (n − 1) siempre, sea cual sea el convenio activo. Lind, cap. 8."
+    convention = _text("descriptivos", "convenio_error_tipico")
 
     if not values:
         return not_computable(
@@ -964,9 +971,7 @@ def standard_error(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -
             "error_tipico",
             used_n=variable.valid_n,
             missing_n=variable.missing_n,
-            reason=(
-                f"requiere la desviación típica muestral, que exige n ≥ 2; se recibió n = {n}."
-            ),
+            reason=_text("descriptivos", "requiere_desviacion_muestral", n=n),
             formula=formula,
             convention=convention,
         )
@@ -1059,14 +1064,9 @@ def _shape(values: Sequence[float]) -> _Shape:
     )
 
 
-_SHAPE_CONVENTION = (
-    "Estimador sesgado: momentos centrales divididos entre n, sea cual sea la base de la varianza "
-    "del convenio (Anexo A.7). Sumas exactas con corrección del error de redondeo de la media."
-)
+_SHAPE_CONVENTION = _text("descriptivos", "convenio_forma")
 
-_SHAPE_NOT_COMPUTABLE = (
-    "los valores válidos no varían (m₂ = 0) y el coeficiente exigiría dividir entre cero."
-)
+_SHAPE_NOT_COMPUTABLE = _text("descriptivos", "forma_sin_variacion")
 
 
 def _shape_or_reason(
@@ -1138,15 +1138,9 @@ def skewness(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resu
     result = shape.s3 / shape.s2 * math.sqrt(n / shape.s2)
     if n >= 3:
         adjusted = result * math.sqrt(n * (n - 1)) / (n - 2)
-        alternative = (
-            "Con el estimador corregido por sesgo, G₁ = g₁ √(n(n − 1)) / (n − 2), el que dan Excel "
-            f"(COEFICIENTE.ASIMETRIA) y SPSS, valdría {format_number(adjusted)}."
-        )
+        alternative = _text("descriptivos", "alternativa_asimetria", valor=format_number(adjusted))
     else:
-        alternative = (
-            "El estimador corregido por sesgo, G₁ = g₁ √(n(n − 1)) / (n − 2), el que dan Excel "
-            "(COEFICIENTE.ASIMETRIA) y SPSS, exige n ≥ 3."
-        )
+        alternative = _text("descriptivos", "alternativa_asimetria_sin_datos")
     m2, m3 = shape.text(2, n), shape.text(3, n)
     return build_result(
         "asimetria",
@@ -1179,7 +1173,7 @@ def kurtosis(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resu
     formula = (
         r"g_2 = \frac{m_4}{m_2^{2}} - 3,\quad m_r = \frac{1}{n}\sum_{i=1}^{n}(x_i - \bar{x})^r"
     )
-    convention = f"Exceso de curtosis, que vale 0 en la distribución normal. {_SHAPE_CONVENTION}"
+    convention = _text("descriptivos", "convenio_curtosis", forma=_SHAPE_CONVENTION)
     outcome = _shape_or_reason("curtosis", variable, formula, convention)
     if isinstance(outcome, Result):
         return outcome
@@ -1189,15 +1183,9 @@ def kurtosis(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resu
     result = n * shape.s4 / (shape.s2 * shape.s2) - 3
     if n >= 4:
         adjusted = ((n + 1) * result + 6) * (n - 1) / ((n - 2) * (n - 3))
-        alternative = (
-            "Con el estimador corregido por sesgo, G₂ = ((n + 1) g₂ + 6)(n − 1) / ((n − 2)(n − 3)), "
-            f"el que dan Excel (CURTOSIS) y SPSS, valdría {format_number(adjusted)}."
-        )
+        alternative = _text("descriptivos", "alternativa_curtosis", valor=format_number(adjusted))
     else:
-        alternative = (
-            "El estimador corregido por sesgo, G₂ = ((n + 1) g₂ + 6)(n − 1) / ((n − 2)(n − 3)), "
-            "el que dan Excel (CURTOSIS) y SPSS, exige n ≥ 4."
-        )
+        alternative = _text("descriptivos", "alternativa_curtosis_sin_datos")
     m2, m4 = shape.text(2, n), shape.text(4, n)
     return build_result(
         "curtosis",
@@ -1256,6 +1244,6 @@ def compute(key: str, variable: Variable, options: CalcOptions = DEFAULT_OPTIONS
         function = MEASURES[key]
     except KeyError:
         raise DomainError(
-            f"{key!r} no es una medida descriptiva. Disponibles: {sorted(MEASURES)}."
+            _text("descriptivos", "medida_desconocida", clave=key, disponibles=sorted(MEASURES))
         ) from None
     return function(variable, options)

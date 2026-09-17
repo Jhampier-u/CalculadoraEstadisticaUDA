@@ -22,6 +22,7 @@ from decimal import Decimal, localcontext
 
 from core.catalog import measure_info
 from core.models import Explanation, QuantileStep, Result, Scalar
+from core.texts import text as _text
 
 __all__ = [
     "ABOVE_RANGE",
@@ -47,18 +48,13 @@ SMALL_SAMPLE = 5
 MAX_ENUMERATED = 20
 """A partir de aquí la sustitución numérica se abrevia, indicándolo (RF-EXP-03)."""
 
-NO_VALID_DATA = "no hay ningún valor válido sobre el que calcular."
+NO_VALID_DATA = _text("explicacion", "sin_datos_validos")
 """Motivo de «no calculable» más frecuente. Se comparte para no reescribirlo."""
 
-ABOVE_RANGE = (
-    "el resultado supera el mayor valor representable en doble precisión (1.797693 × 10³⁰⁸)."
-)
+ABOVE_RANGE = _text("explicacion", "fuera_de_rango_superior")
 """Motivo de «no calculable» cuando el valor exacto no cabe en un doble (Tabla 31)."""
 
-BELOW_RANGE = (
-    "el resultado es distinto de cero, pero menor que el menor valor representable en "
-    "doble precisión, y se redondearía a cero."
-)
+BELOW_RANGE = _text("explicacion", "fuera_de_rango_inferior")
 """Motivo de «no calculable» cuando el valor exacto se redondearía a cero (Tabla 31).
 
 Devolver ese cero sería afirmar, por ejemplo, que unos datos que varían no varían.
@@ -158,7 +154,9 @@ def enumerate_texts(items: Sequence[str], separator: str = " + ") -> tuple[str, 
 def format_category_order(categories: Sequence[str]) -> str:
     """Orden declarado de una variable ordinal, tal como se muestra en el convenio."""
     text, abbreviated = enumerate_texts(categories, " < ")
-    return f"{text} ({len(categories)} categorías)" if abbreviated else text
+    if not abbreviated:
+        return text
+    return _text("explicacion", "orden_abreviado", orden=text, categorias=len(categories))
 
 
 def format_cumulative(frequencies: Sequence[tuple[str, int]], n: int) -> tuple[str, bool]:
@@ -179,13 +177,13 @@ def with_abbreviation_note(text: str, abbreviated: bool, n: int) -> str:
     """Añade la nota que RF-EXP-03 exige cuando la enumeración se ha recortado."""
     if not abbreviated:
         return text
-    return f"{text}   [enumeración abreviada: {n} valores en total]"
+    return _text("explicacion", "enumeracion_abreviada", texto=text, n=n)
 
 
 def size_warnings(n: int) -> tuple[str, ...]:
     """Advertencia por muestra pequeña (RF-CAL-10). No impide el cálculo."""
     if 0 < n < SMALL_SAMPLE:
-        return (f"n < {SMALL_SAMPLE}: con {n} observaciones la estimación es poco estable.",)
+        return (_text("explicacion", "muestra_pequena", minimo=SMALL_SAMPLE, n=n),)
     return ()
 
 
@@ -242,7 +240,7 @@ def not_computable(
             definition=info.definition,
             formula_latex=formula,
             convention=convention,
-            substitution=f"No se ha podido sustituir: {reason}",
+            substitution=_text("explicacion", "sin_sustitucion", motivo=reason),
             reference=info.reference,
         ),
         used_n=used_n,

@@ -10,8 +10,8 @@ de conformidad encontró veinte funciones que solo remitían al «Anexo A.x» o 
 :mod:`core.boxplot` (A.5) y :mod:`core.sampling` (A.6). Los demás módulos del núcleo no
 implementan ninguna fórmula: el modelo de datos, el catálogo, la matriz de compatibilidad, la
 inferencia y la tipificación de escalas, la composición de explicaciones, la petición de
-medidas y la versión. Todo módulo del núcleo tiene que estar en uno de los dos grupos: uno
-nuevo hace fallar la prueba hasta que alguien decide dónde va.
+medidas, la lectura de sus textos y la versión. Todo módulo del núcleo tiene que estar en uno
+de los dos grupos: uno nuevo hace fallar la prueba hasta que alguien decide dónde va.
 
 Dentro de esos módulos se excluyen, nombradas una a una y con su motivo, las funciones públicas
 que no implementan ninguna fórmula: los despachadores ``compute``, que llaman por su clave a la
@@ -55,6 +55,7 @@ MODULOS_SIN_FORMULAS: Final = (
     "inference",
     "models",
     "scales",
+    "texts",
     "version",
 )
 """Los módulos del núcleo que no implementan ninguna fórmula del Anexo A."""

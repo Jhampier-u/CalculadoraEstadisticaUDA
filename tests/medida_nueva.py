@@ -8,7 +8,9 @@ módulo; y su fila en la matriz de compatibilidad, que dice qué escalas la admi
 prohíbe duplicar fuera de ``core/compatibility.py``. :func:`registrar_rango_medio` escribe esas
 tres piezas en los registros del núcleo, que el resto del programa solo puede leer, igual que las
 escribiría añadir la medida al código; ``monkeypatch`` las retira al terminar la prueba. Nada de
-``app/`` se toca.
+``app/`` se toca. Una medida real escribiría además sus textos (nombre, definición, referencia y
+los de su fila de la matriz) en ``core/es.toml``, también del núcleo; aquí la entrada y la fila se
+registran ya construidas.
 """
 
 from __future__ import annotations

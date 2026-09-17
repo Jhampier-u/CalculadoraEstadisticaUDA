@@ -63,6 +63,7 @@ from core.models import (
     Scale,
     Variable,
 )
+from core.texts import text as _text
 
 __all__ = [
     "MEASURES",
@@ -191,7 +192,7 @@ def quantile_value(values: tuple[float, ...], p: float, quantile_type: QuantileT
     """
     _check_probability(p)
     if not values:
-        raise DomainError("Un cuantil necesita al menos un valor válido.")
+        raise DomainError(_text("posicion", "cuantil_sin_valores"))
     return _interpolate(values, p, quantile_type).value
 
 
@@ -220,19 +221,31 @@ def _substitution(step: _Interpolation, n: int, p: float, qt: QuantileType) -> s
         else (f"({n} + 1) × {format_number(p)}")
     )
     clip_note = (
-        f" → recortada a {format_number(step.h)} por caer fuera de [1, {n}]" if step.clipped else ""
+        _text("posicion", "posicion_recortada", posicion=format_number(step.h), n=n)
+        if step.clipped
+        else ""
     )
-    header = (
-        f"h = {formula} = {format_number(step.raw_h)}{clip_note}"
-        f" ⇒ ⌊h⌋ = {step.floor_h}, fracción = {format_number(step.fraction)}"
+    header = _text(
+        "posicion",
+        "sustitucion_posicion",
+        formula=formula,
+        posicion=format_number(step.raw_h),
+        recorte=clip_note,
+        suelo=step.floor_h,
+        fraccion=format_number(step.fraction),
     )
     if step.fraction == 0:
         return f"{header} ; Q = x₍{step.floor_h}₎ = {format_number(step.value)}"
-    return (
-        f"{header} ; Q = x₍{step.floor_h}₎ + fracción × (x₍{step.floor_h + 1}₎ − x₍{step.floor_h}₎)"
-        f" = {format_number(step.lower)} + {format_number(step.fraction)} × "
-        f"({format_number(step.upper)} − {format_number(step.lower)})"
-        f" = {format_number(step.value)}"
+    return _text(
+        "posicion",
+        "sustitucion_interpolacion",
+        posicion=header,
+        suelo=step.floor_h,
+        siguiente=step.floor_h + 1,
+        inferior=format_number(step.lower),
+        fraccion=format_number(step.fraction),
+        superior=format_number(step.upper),
+        valor=format_number(step.value),
     )
 
 
@@ -256,7 +269,7 @@ def sorted_values(variable: Variable) -> tuple[float, ...]:
 
 def _check_probability(p: float) -> None:
     if not 0.0 <= p <= 1.0:
-        raise DomainError(f"La probabilidad de un cuantil debe estar entre 0 y 1; se recibió {p}.")
+        raise DomainError(_text("posicion", "probabilidad_fuera_de_rango", p=p))
 
 
 # ─────────────────────────────── escala ordinal ───────────────────────────────
@@ -337,13 +350,16 @@ def _ordinal_step(variable: Variable, p: Fraction) -> _OrdinalStep:
 def _ordinal_substitution(step: _OrdinalStep, p: Fraction) -> str:
     p_text = format_number(float(p))
     if p == 0:
-        return f"p = 0 ⇒ Q = x₍₁₎, la primera observación en el orden declarado: «{step.category}»."
+        return _text("posicion", "sustitucion_ordinal_p_cero", categoria=step.category)
     listing, abbreviated = format_cumulative(step.frequencies, step.n)
-    return (
-        f"n = {step.n}, p = {p_text} ⇒ posición ⌈{step.n} × {p_text}⌉ = {step.position} ; "
-        "frecuencias relativas acumuladas en el orden declarado: "
-        f"{with_abbreviation_note(listing, abbreviated, len(step.frequencies))} ; "
-        f"«{step.category}» es la primera categoría con H ≥ {p_text} ⇒ Q = «{step.category}»"
+    return _text(
+        "posicion",
+        "sustitucion_ordinal",
+        n=step.n,
+        p=p_text,
+        posicion=step.position,
+        acumuladas=with_abbreviation_note(listing, abbreviated, len(step.frequencies)),
+        categoria=step.category,
     )
 
 
@@ -356,9 +372,14 @@ def _boundary_warning(key: str, step: _OrdinalStep, p: Fraction) -> tuple[str, .
     if step.next_category is None:
         return ()
     return (
-        f"{measure_info(key).label}: la frecuencia relativa acumulada de «{step.category}» "
-        f"alcanza exactamente {format_number(float(p))}, de modo que el valor está en el "
-        f"límite entre «{step.category}» y «{step.next_category}».",
+        _text(
+            "posicion",
+            "aviso_limite_entre_categorias",
+            medida=measure_info(key).label,
+            categoria=step.category,
+            p=format_number(float(p)),
+            siguiente=step.next_category,
+        ),
     )
 
 
@@ -366,10 +387,11 @@ def _ordinal_quantile_result(
     key: str, variable: Variable, p: Fraction, *, extra_convention: str = ""
 ) -> Result:
     """Cuantil tipo 1 de una variable ordinal. Anexo A.3."""
-    convention = (
-        f"Escala ordinal: método de Hyndman-Fan tipo 1, sin interpolación{extra_convention}; "
-        "el convenio de cuantil de la Tabla 17 no interviene. Orden declarado: "
-        f"{format_category_order(variable.category_order())}."
+    convention = _text(
+        "posicion",
+        "convenio_ordinal",
+        percentil=extra_convention,
+        orden=format_category_order(variable.category_order()),
     )
     if variable.valid_n == 0:
         return not_computable(
@@ -418,9 +440,10 @@ def _ordinal_extreme(key: str, variable: Variable, *, last: bool) -> Result:
         if last
         else r"x_{\min} = c_{\min\{\, i \,:\, f_i > 0 \,\}}"
     )
-    convention = (
-        "Escala ordinal: según el orden declarado de categorías, no el alfabético "
-        f"(RF-TIP-05). Orden declarado: {format_category_order(variable.category_order())}."
+    convention = _text(
+        "posicion",
+        "convenio_extremo_ordinal",
+        orden=format_category_order(variable.category_order()),
     )
     if variable.valid_n == 0:
         return not_computable(
@@ -440,9 +463,10 @@ def _ordinal_extreme(key: str, variable: Variable, *, last: bool) -> Result:
         missing_n=variable.missing_n,
         formula=formula,
         convention=convention,
-        substitution=(
-            f"La {'última' if last else 'primera'} categoría con observaciones, en el "
-            f"orden declarado, es «{category}»."
+        substitution=_text(
+            "posicion",
+            "sustitucion_ultima_categoria" if last else "sustitucion_primera_categoria",
+            categoria=category,
         ),
         warnings=size_warnings(variable.valid_n),
     )
@@ -462,7 +486,7 @@ def minimum(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resul
         return _ordinal_extreme("minimo", variable, last=False)
     values = sorted_values(variable)
     formula = r"x_{\min} = \min_i x_i"
-    convention = "Sobre valores válidos, excluyendo los ausentes."
+    convention = _text("posicion", "convenio_valores_validos")
     if not values:
         return not_computable(
             "minimo",
@@ -479,7 +503,9 @@ def minimum(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resul
         missing_n=variable.missing_n,
         formula=formula,
         convention=convention,
-        substitution=f"El menor de los {len(values)} valores válidos es {format_number(values[0])}.",
+        substitution=_text(
+            "posicion", "sustitucion_minimo", n=len(values), valor=format_number(values[0])
+        ),
         warnings=size_warnings(len(values)),
     )
 
@@ -495,7 +521,7 @@ def maximum(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resul
         return _ordinal_extreme("maximo", variable, last=True)
     values = sorted_values(variable)
     formula = r"x_{\max} = \max_i x_i"
-    convention = "Sobre valores válidos, excluyendo los ausentes."
+    convention = _text("posicion", "convenio_valores_validos")
     if not values:
         return not_computable(
             "maximo",
@@ -512,8 +538,8 @@ def maximum(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resul
         missing_n=variable.missing_n,
         formula=formula,
         convention=convention,
-        substitution=(
-            f"El mayor de los {len(values)} valores válidos es {format_number(values[-1])}."
+        substitution=_text(
+            "posicion", "sustitucion_maximo", n=len(values), valor=format_number(values[-1])
         ),
         warnings=size_warnings(len(values)),
     )
@@ -531,7 +557,7 @@ def _quantile_result(
     values = sorted_values(variable)
     qt = options.quantile_type
     formula = _formula(qt)
-    convention = f"Método de Hyndman-Fan tipo {int(qt)}{extra_convention}."
+    convention = _text("posicion", "convenio_metrico", tipo=int(qt), percentil=extra_convention)
 
     if not values:
         return not_computable(
@@ -547,9 +573,14 @@ def _quantile_result(
     step = _interpolate(values, p, qt)
     other = _interpolate(values, p, _other_type(qt))
     alternative = (
-        f"Con el método tipo {int(_other_type(qt))} valdría {format_number(other.value)}."
+        _text(
+            "posicion",
+            "alternativa_metodo",
+            tipo=int(_other_type(qt)),
+            valor=format_number(other.value),
+        )
         if other.value != step.value
-        else f"Con el método tipo {int(_other_type(qt))} valdría lo mismo."
+        else _text("posicion", "alternativa_metodo_igual", tipo=int(_other_type(qt)))
     )
 
     return build_result(
@@ -589,7 +620,7 @@ def quartile(variable: Variable, k: int, options: CalcOptions = DEFAULT_OPTIONS)
     Referencia: Lind, Marchal y Wathen, cap. 4; el método de cuantil, Hyndman y Fan (1996).
     """
     if k not in (1, 2, 3):
-        raise DomainError(f"El cuartil debe ser 1, 2 o 3; se recibió {k}.")
+        raise DomainError(_text("posicion", "cuartil_invalido", k=k))
     require_measure_scale(f"q{k}", variable)
     if variable.scale is Scale.ORDINAL:
         return _ordinal_quantile_result(f"q{k}", variable, Fraction(k, 4))
@@ -605,9 +636,9 @@ def percentile(variable: Variable, p: float, options: CalcOptions = DEFAULT_OPTI
     Referencia: Lind, Marchal y Wathen, cap. 4; el método de cuantil, Hyndman y Fan (1996).
     """
     if not 0.0 <= p <= 100.0:
-        raise DomainError(f"El percentil debe estar entre 0 y 100; se recibió {p}.")
+        raise DomainError(_text("posicion", "percentil_fuera_de_rango", p=p))
     require_measure_scale("percentil", variable)
-    extra_convention = f", percentil {format_number(p)}"
+    extra_convention = _text("posicion", "convenio_percentil", orden=format_number(p))
     if variable.scale is Scale.ORDINAL:
         return _ordinal_quantile_result(
             "percentil", variable, _exact(p) / 100, extra_convention=extra_convention
@@ -630,7 +661,7 @@ def iqr(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
     values = sorted_values(variable)
     qt = options.quantile_type
     formula = r"RIC = Q_3 - Q_1"
-    convention = f"Q1 y Q3 con el método de Hyndman-Fan tipo {int(qt)}, el mismo para ambos."
+    convention = _text("posicion", "convenio_ric", tipo=int(qt))
 
     if not values:
         return not_computable(
@@ -657,9 +688,9 @@ def iqr(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
     other_qt = _other_type(qt)
     other = _interpolate(values, 0.75, other_qt).value - _interpolate(values, 0.25, other_qt).value
     alternative = (
-        f"Con el método tipo {int(other_qt)} valdría {format_number(other)}."
+        _text("posicion", "alternativa_metodo", tipo=int(other_qt), valor=format_number(other))
         if math.isfinite(other)
-        else f"Con el método tipo {int(other_qt)} no cabría en doble precisión."
+        else _text("posicion", "alternativa_metodo_sin_doble", tipo=int(other_qt))
     )
 
     return build_result(
@@ -709,6 +740,6 @@ def compute(key: str, variable: Variable, options: CalcOptions = DEFAULT_OPTIONS
         function = MEASURES[key]
     except KeyError:
         raise DomainError(
-            f"{key!r} no es una medida de posición. Disponibles: {sorted(MEASURES)}."
+            _text("posicion", "medida_desconocida", clave=key, disponibles=sorted(MEASURES))
         ) from None
     return function(variable, options)

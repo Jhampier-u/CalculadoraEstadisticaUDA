@@ -28,6 +28,7 @@ from datetime import datetime
 from enum import IntEnum, StrEnum
 from typing import cast
 
+from core.texts import text as _text
 from core.version import ENGINE_VERSION
 
 __all__ = [
@@ -237,13 +238,13 @@ def finite_numbers(values: Sequence[object]) -> bool:
 
 def _require_text(value: str, field_name: str) -> None:
     if not value or not value.strip():
-        raise DomainError(f"{field_name} no puede estar vacío.")
+        raise DomainError(_text("modelos", "campo_vacio", campo=field_name))
 
 
 def _require_timezone(moment: datetime, field_name: str) -> None:
     """Toda marca de tiempo se almacena en ISO 8601 con zona horaria (RNF-I18N-04)."""
     if moment.tzinfo is None or moment.tzinfo.utcoffset(moment) is None:
-        raise DomainError(f"{field_name} debe llevar zona horaria; se recibió {moment!r}.")
+        raise DomainError(_text("modelos", "sin_zona_horaria", campo=field_name, momento=moment))
 
 
 # ─────────────────────────────── variable ───────────────────────────────
@@ -304,7 +305,7 @@ class Variable:
     """Lo ya calculado a partir de ``values``: véase :meth:`derived`."""
 
     def __post_init__(self) -> None:
-        _require_text(self.name, "El nombre de la variable")
+        _require_text(self.name, _text("modelos", "campo_nombre_de_variable"))
         object.__setattr__(self, "values", tuple(self.values))
         if self.categories is not None:
             object.__setattr__(self, "categories", tuple(self.categories))
@@ -312,8 +313,12 @@ class Variable:
         self._check_ordinal_categories()
         if self.identifier and self.scale is not Scale.NOMINAL:
             raise DomainError(
-                f"La variable {self.name!r} es {self.scale.value}: solo una variable nominal "
-                "puede marcarse como identificador (RF-TIP-02)."
+                _text(
+                    "modelos",
+                    "identificador_no_nominal",
+                    nombre=self.name,
+                    escala=self.scale.value,
+                )
             )
 
         if self.scale is Scale.METRIC and not finite_numbers(self.values):
@@ -322,23 +327,35 @@ class Variable:
                     continue
                 if not _is_number(value):
                     raise DomainError(
-                        f"La variable métrica {self.name!r} contiene el valor no numérico "
-                        f"{value!r} en la posición {index}."
+                        _text(
+                            "modelos",
+                            "valor_no_numerico",
+                            nombre=self.name,
+                            valor=value,
+                            posicion=index,
+                        )
                     )
                 try:
                     number = float(value)
                 except OverflowError:
                     raise DomainError(
-                        f"La variable métrica {self.name!r} contiene en la posición {index} un "
-                        f"entero de {len(str(abs(int(value))))} cifras, que no cabe en doble "
-                        "precisión: el mayor valor representable es 1.797693 × 10³⁰⁸."
+                        _text(
+                            "modelos",
+                            "entero_sin_doble_precision",
+                            nombre=self.name,
+                            posicion=index,
+                            cifras=len(str(abs(int(value)))),
+                        )
                     ) from None
                 if not _is_finite(number):
                     raise DomainError(
-                        f"La variable métrica {self.name!r} contiene el valor no finito "
-                        f"{value!r} en la posición {index}. Un NaN o un infinito "
-                        "contaminarían en silencio todos los cálculos; trátelo como "
-                        "valor ausente."
+                        _text(
+                            "modelos",
+                            "valor_no_finito",
+                            nombre=self.name,
+                            valor=value,
+                            posicion=index,
+                        )
                     )
 
         valid = len(self.values) - self.values.count(None)
@@ -356,26 +373,20 @@ class Variable:
         if self.scale is not Scale.ORDINAL:
             if self.categories is not None:
                 raise DomainError(
-                    f"La variable {self.name!r} declara un orden de categorías pero su "
-                    f"escala es {self.scale.value}; el orden solo se aplica a las ordinales."
+                    _text("modelos", "orden_sin_ordinal", nombre=self.name, escala=self.scale.value)
                 )
             return
 
         if not self.categories:
-            raise DomainError(
-                f"La variable ordinal {self.name!r} necesita el orden de sus categorías "
-                "(RF-TIP-05). El sistema no lo infiere: el orden alfabético sería "
-                "incorrecto en cuanto las etiquetas fueran «alto», «bajo», «medio»."
-            )
+            raise DomainError(_text("modelos", "ordinal_sin_orden", nombre=self.name))
         if len(set(self.categories)) != len(self.categories):
-            raise DomainError(f"El orden de categorías de {self.name!r} tiene entradas repetidas.")
+            raise DomainError(_text("modelos", "orden_repetido", nombre=self.name))
         declared = set(self.categories)
         observed = {value for value in self.values if value is not None}
         missing = sorted(str(value) for value in observed - declared)
         if missing:
             raise DomainError(
-                f"La variable ordinal {self.name!r} contiene categorías que no aparecen "
-                f"en el orden declarado: {missing}."
+                _text("modelos", "categorias_no_declaradas", nombre=self.name, categorias=missing)
             )
 
     @property
@@ -390,9 +401,7 @@ class Variable:
             DomainError: si la variable no es ordinal.
         """
         if self.scale is not Scale.ORDINAL or self.categories is None:
-            raise DomainError(
-                f"La variable {self.name!r} no es ordinal y no tiene orden declarado."
-            )
+            raise DomainError(_text("modelos", "sin_orden_declarado", nombre=self.name))
         return self.categories
 
     def derived[T](self, key: str, compute: Callable[[], T]) -> T:
@@ -429,8 +438,7 @@ class Variable:
         """
         if self.scale is not Scale.METRIC:
             raise DomainError(
-                f"La variable {self.name!r} es de escala {self.scale.value} y no tiene "
-                "valores numéricos. Compruebe la compatibilidad antes de calcular."
+                _text("modelos", "sin_valores_numericos", nombre=self.name, escala=self.scale.value)
             )
         return self.derived(
             "numeric_values",
@@ -464,28 +472,25 @@ class Dataset:
     """Caducidad de la sesión anónima (RF-SES-02). ``None`` si el conjunto está guardado."""
 
     def __post_init__(self) -> None:
-        _require_text(self.id, "El identificador del conjunto")
-        _require_text(self.name, "El nombre del conjunto")
+        _require_text(self.id, _text("modelos", "campo_identificador_del_conjunto"))
+        _require_text(self.name, _text("modelos", "campo_nombre_del_conjunto"))
         object.__setattr__(self, "variables", tuple(self.variables))
         _require_timezone(self.created_at, "created_at")
 
         names = [variable.name for variable in self.variables]
         duplicated = sorted({name for name in names if names.count(name) > 1})
         if duplicated:
-            raise DomainError(f"Hay nombres de variable repetidos: {duplicated} (RF-DAT-03).")
+            raise DomainError(_text("modelos", "variables_repetidas", nombres=duplicated))
 
         row_counts = {variable.n_rows for variable in self.variables}
         if len(row_counts) > 1:
             detail = {variable.name: variable.n_rows for variable in self.variables}
-            raise DomainError(
-                f"El conjunto no es rectangular: las columnas tienen distinto número "
-                f"de filas {detail}."
-            )
+            raise DomainError(_text("modelos", "conjunto_no_rectangular", filas=detail))
 
         if self.expires_at is not None:
             _require_timezone(self.expires_at, "expires_at")
             if self.expires_at <= self.created_at:
-                raise DomainError("expires_at debe ser posterior a created_at.")
+                raise DomainError(_text("modelos", "caducidad_anterior"))
 
     @property
     def n_rows(self) -> int:
@@ -508,7 +513,9 @@ class Dataset:
             if variable.name == name:
                 return variable
         available = sorted(v.name for v in self.variables)
-        raise DomainError(f"El conjunto no tiene la variable {name!r}. Disponibles: {available}.")
+        raise DomainError(
+            _text("modelos", "variable_inexistente", nombre=name, disponibles=available)
+        )
 
     def variables_with_scale(self, scale: Scale) -> tuple[Variable, ...]:
         """Variables de una escala concreta, para agrupar el selector (RF-IUS-04)."""
@@ -552,13 +559,12 @@ class CalcOptions:
             not _is_number(self.outlier_factor) or self.outlier_factor <= 0
         ):
             raise DomainError(
-                f"outlier_factor debe ser un número positivo, o None para desactivar la "
-                f"detección de atípicos; se recibió {self.outlier_factor!r}."
+                _text("modelos", "factor_de_atipicos_invalido", factor=self.outlier_factor)
             )
         if not isinstance(self.decimals, int) or isinstance(self.decimals, bool):
-            raise DomainError(f"decimals debe ser un entero; se recibió {self.decimals!r}.")
+            raise DomainError(_text("modelos", "decimales_no_enteros", decimales=self.decimals))
         if not 0 <= self.decimals <= 10:
-            raise DomainError(f"decimals debe estar entre 0 y 10; se recibió {self.decimals}.")
+            raise DomainError(_text("modelos", "decimales_fuera_de_rango", decimales=self.decimals))
 
     def describe(self) -> str:
         """Resumen legible del convenio vigente, para mostrarlo de forma permanente.
@@ -567,22 +573,30 @@ class CalcOptions:
         qué convenio se está calculando. Ejemplo:
         ``muestral (n − 1) · cuartil tipo 7 · regla 2^k · 1.5·RIC · 3 decimales``.
         """
-        basis = (
-            "muestral (n − 1)" if self.variance_basis is VarianceBasis.SAMPLE else "poblacional (n)"
+        basis = _text(
+            "modelos",
+            "convenio_base_muestral"
+            if self.variance_basis is VarianceBasis.SAMPLE
+            else "convenio_base_poblacional",
         )
         binning = {
-            BinningRule.POW2: "regla 2^k",
-            BinningRule.FREEDMAN_DIACONIS: "Freedman-Diaconis",
-            BinningRule.MANUAL: "intervalos manuales",
+            BinningRule.POW2: "convenio_regla_2k",
+            BinningRule.FREEDMAN_DIACONIS: "convenio_regla_freedman_diaconis",
+            BinningRule.MANUAL: "convenio_intervalos_manuales",
         }
         factor = (
-            "sin detección de atípicos"
+            _text("modelos", "convenio_sin_atipicos")
             if self.outlier_factor is None
-            else f"{self.outlier_factor:g}·RIC"
+            else _text("modelos", "convenio_factor_atipicos", factor=self.outlier_factor)
         )
-        return (
-            f"{basis} · cuartil tipo {self.quantile_type.value} · {binning[self.binning_rule]} "
-            f"· {factor} · {self.decimals} decimales"
+        return _text(
+            "modelos",
+            "convenio",
+            base=basis,
+            cuartil=self.quantile_type.value,
+            regla=_text("modelos", binning[self.binning_rule]),
+            atipicos=factor,
+            decimales=self.decimals,
         )
 
 
@@ -621,15 +635,11 @@ class QuantileInterpolation:
 
     def __post_init__(self) -> None:
         if not 0 <= self.order <= 1:
-            raise DomainError(f"El orden de un cuantil está entre 0 y 1; se recibió {self.order}.")
+            raise DomainError(_text("modelos", "orden_de_cuantil", orden=self.order))
         if not 1 <= self.lower_rank <= self.upper_rank or not 0 <= self.fraction < 1:
-            raise DomainError(
-                "Una interpolación va de un rango al siguiente, con fracción en [0, 1)."
-            )
+            raise DomainError(_text("modelos", "interpolacion_invalida"))
         if (self.fraction == 0) != (self.lower_rank == self.upper_rank):
-            raise DomainError(
-                "Una posición exacta no interpola con otro valor, y una fraccionaria sí."
-            )
+            raise DomainError(_text("modelos", "posicion_exacta_interpolada"))
 
     @property
     def clipped(self) -> bool:
@@ -662,9 +672,9 @@ class OrdinalQuantileStep:
 
     def __post_init__(self) -> None:
         if not 0 <= self.order <= 1:
-            raise DomainError(f"El orden de un cuantil está entre 0 y 1; se recibió {self.order}.")
+            raise DomainError(_text("modelos", "orden_de_cuantil", orden=self.order))
         if self.position < 1:
-            raise DomainError("El número de orden de una observación empieza en 1.")
+            raise DomainError(_text("modelos", "numero_de_orden"))
         _require_text(self.category, "OrdinalQuantileStep.category")
 
 
@@ -768,22 +778,21 @@ class Result:
 
         if self.used_n < 0 or self.missing_n < 0:
             raise DomainError(
-                f"Los recuentos no pueden ser negativos: used_n={self.used_n}, "
-                f"missing_n={self.missing_n}."
+                _text(
+                    "modelos",
+                    "recuentos_negativos",
+                    validos=self.used_n,
+                    omitidos=self.missing_n,
+                )
             )
 
         # «No calculable» y «sin motivo» no pueden darse a la vez en ninguna
         # dirección: un None sin explicación es exactamente el error que
         # RF-CAL-12 prohíbe, y un motivo con valor confunde a quien lo lea.
         if self.value is None and not self.not_computable_reason:
-            raise DomainError(
-                f"El resultado {self.key!r} no es calculable pero no indica el motivo (RF-CAL-12)."
-            )
+            raise DomainError(_text("modelos", "no_calculable_sin_motivo", clave=self.key))
         if self.value is not None and self.not_computable_reason:
-            raise DomainError(
-                f"El resultado {self.key!r} tiene valor y a la vez un motivo de no "
-                "calculable, lo que es contradictorio."
-            )
+            raise DomainError(_text("modelos", "valor_con_motivo", clave=self.key))
 
     @property
     def is_computable(self) -> bool:
@@ -884,9 +893,13 @@ class FrequencyTable:
         total = sum(item.absolute for item in self.classes)
         if total != self.valid_n:
             raise DomainError(
-                f"La tabla de frecuencias de {self.variable_name!r} suma {total} casos "
-                f"pero la variable tiene {self.valid_n} válidos: se ha perdido o "
-                "duplicado alguna observación (invariante INV-4)."
+                _text(
+                    "modelos",
+                    "tabla_descuadrada",
+                    variable=self.variable_name,
+                    casos=total,
+                    validos=self.valid_n,
+                )
             )
 
     @property
@@ -910,11 +923,7 @@ class FrequencyTable:
         total = self.rounded_relative_sum(decimals)
         if total == 1.0:
             return None
-        return (
-            f"Las frecuencias relativas redondeadas a {decimals} decimales suman "
-            f"{total:.{decimals}f}. El total se presenta como {1.0:.{decimals}f}; "
-            "la diferencia es efecto del redondeo, no de un error de recuento."
-        )
+        return _text("modelos", "nota_de_redondeo", decimales=decimals, suma=total, uno=1.0)
 
 
 # ─────────────────────────────── diagrama de caja ───────────────────────────────
@@ -989,23 +998,40 @@ class BoxPlot:
 
         if not self.q1 <= self.median <= self.q3:
             raise DomainError(
-                f"Los cuartiles de {self.variable_name!r} no están ordenados: "
-                f"Q1={self.q1}, Me={self.median}, Q3={self.q3} (invariante INV-1)."
+                _text(
+                    "modelos",
+                    "cuartiles_desordenados",
+                    variable=self.variable_name,
+                    q1=self.q1,
+                    mediana=self.median,
+                    q3=self.q3,
+                )
             )
         if not math.isclose(self.iqr, self.q3 - self.q1, rel_tol=1e-12, abs_tol=1e-12):
             raise DomainError(
-                f"El rango intercuartílico de {self.variable_name!r} vale {self.iqr} "
-                f"pero Q3 − Q1 = {self.q3 - self.q1} (invariante INV-2)."
+                _text(
+                    "modelos",
+                    "ric_incoherente",
+                    variable=self.variable_name,
+                    ric=self.iqr,
+                    diferencia=self.q3 - self.q1,
+                )
             )
         if not self.lower_whisker <= self.q1 or not self.q3 <= self.upper_whisker:
             raise DomainError(
-                f"Los bigotes de {self.variable_name!r} caen dentro de la caja: "
-                f"{self.lower_whisker} y {self.upper_whisker} frente a "
-                f"Q1={self.q1} y Q3={self.q3}."
+                _text(
+                    "modelos",
+                    "bigotes_dentro_de_la_caja",
+                    variable=self.variable_name,
+                    inferior=self.lower_whisker,
+                    superior=self.upper_whisker,
+                    q1=self.q1,
+                    q3=self.q3,
+                )
             )
         if list(self.outliers) != sorted(self.outliers):
             raise DomainError(
-                f"Los valores atípicos de {self.variable_name!r} no vienen ordenados."
+                _text("modelos", "atipicos_desordenados", variable=self.variable_name)
             )
 
 
@@ -1064,14 +1090,22 @@ class OrdinalBoxPlot:
         foreign = [element for element in elements if element not in self.categories]
         if foreign:
             raise DomainError(
-                f"La caja de {self.variable_name!r} contiene categorías que no están en el "
-                f"orden declarado: {foreign}."
+                _text(
+                    "modelos",
+                    "caja_con_categorias_ajenas",
+                    variable=self.variable_name,
+                    categorias=foreign,
+                )
             )
         ranks = [self.categories.index(element) for element in elements]
         if ranks != sorted(ranks):
             raise DomainError(
-                f"Los elementos de la caja de {self.variable_name!r} no siguen el orden "
-                f"declarado: {list(elements)} (invariante INV-1)."
+                _text(
+                    "modelos",
+                    "caja_desordenada",
+                    variable=self.variable_name,
+                    elementos=list(elements),
+                )
             )
 
 
@@ -1084,14 +1118,9 @@ def _check_estimate(
     """Una estimación de proporción lleva p; una de media, s. Nunca las dos."""
     if parameter is EstimatedParameter.PROPORTION:
         if proportion is None or std_dev is not None:
-            raise DomainError(
-                f"{owner}: la estimación de una proporción lleva la proporción p y no la "
-                "desviación típica."
-            )
+            raise DomainError(_text("modelos", "estimacion_de_proporcion", origen=owner))
     elif std_dev is None or proportion is not None:
-        raise DomainError(
-            f"{owner}: la estimación de una media lleva la desviación típica s y no la proporción."
-        )
+        raise DomainError(_text("modelos", "estimacion_de_media", origen=owner))
 
 
 @dataclass(frozen=True, slots=True)
@@ -1160,24 +1189,27 @@ class SampleSizeCalculation:
 
         if self.n != math.ceil(self.unrounded_n):
             raise DomainError(
-                f"El tamaño exigido debe ser el entero superior de {self.unrounded_n}; se "
-                f"recibió {self.n} (RF-MUE-05)."
+                _text(
+                    "modelos",
+                    "tamano_sin_redondear",
+                    sin_redondear=self.unrounded_n,
+                    recibido=self.n,
+                )
             )
         if self.population_size is None:
             if self.fpc is not None or self.unrounded_n != self.n0:
-                raise DomainError(
-                    "Sin tamaño de población no puede haber corrección por población finita."
-                )
+                raise DomainError(_text("modelos", "correccion_sin_poblacion"))
         else:
             if self.fpc is None:
-                raise DomainError(
-                    "Con tamaño de población, el factor de corrección debe acompañar al "
-                    "resultado corregido (Anexo A.6)."
-                )
+                raise DomainError(_text("modelos", "poblacion_sin_factor"))
             if self.unrounded_n > self.n0:
                 raise DomainError(
-                    f"El tamaño corregido, {self.unrounded_n}, supera al no corregido, "
-                    f"{self.n0} (invariante INV-10)."
+                    _text(
+                        "modelos",
+                        "correccion_que_aumenta",
+                        corregido=self.unrounded_n,
+                        sin_corregir=self.n0,
+                    )
                 )
 
 
@@ -1233,6 +1265,4 @@ class MarginOfErrorCalculation:
         object.__setattr__(self, "warnings", tuple(self.warnings))
         _check_estimate("MarginOfErrorCalculation", self.parameter, self.proportion, self.std_dev)
         if self.margin_of_error < 0:
-            raise DomainError(
-                f"Un margen de error no puede ser negativo; se recibió {self.margin_of_error}."
-            )
+            raise DomainError(_text("modelos", "margen_negativo", margen=self.margin_of_error))

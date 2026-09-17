@@ -1,0 +1,511 @@
+# Textos del núcleo de cálculo (RNF-I18N-01). Los lee core/texts.py.
+#
+# Todo lo que el núcleo escribe en español para quien lo usa: advertencias, motivos de lo que no se
+# calcula, convenios, las partes con palabras de las sustituciones, mensajes de error y la parte
+# editorial del catálogo. La notación matemática, que no es de ningún idioma, se queda en el código.
+#
+# Los marcadores entre llaves siguen la sintaxis de str.format de Python: {n} se sustituye por su
+# valor, {clave!r} lo escribe como lo escribiría el código, entre comillas, y {factor:g} con el
+# formato indicado. Las secciones siguen los módulos del núcleo.
+
+# ─────────────────────────── core/explain.py ───────────────────────────
+[explicacion]
+sin_datos_validos = "no hay ningún valor válido sobre el que calcular."
+fuera_de_rango_superior = "el resultado supera el mayor valor representable en doble precisión (1.797693 × 10³⁰⁸)."
+fuera_de_rango_inferior = "el resultado es distinto de cero, pero menor que el menor valor representable en doble precisión, y se redondearía a cero."
+orden_abreviado = "{orden} ({categorias} categorías)"
+enumeracion_abreviada = "{texto}   [enumeración abreviada: {n} valores en total]"
+muestra_pequena = "n < {minimo}: con {n} observaciones la estimación es poco estable."
+sin_sustitucion = "No se ha podido sustituir: {motivo}"
+
+# ─────────────────────────── core/analysis.py ───────────────────────────
+[analisis]
+percentil_sin_orden = "La medida percentil se pide con su orden, entre 0 y 100."
+percentil_sin_ordenes = "La medida percentil se pide con al menos un orden, entre 0 y 100."
+clave_sin_calculo = "{clave!r} está en la matriz y no se calcula."
+
+# ─────────────────────────── core/scales.py ───────────────────────────
+[escalas]
+ordinal_sin_orden = "Una variable ordinal necesita el orden de sus categorías: el sistema no lo infiere de los datos (RF-TIP-03)."
+orden_repetido = "El orden declarado repite alguna categoría."
+orden_en_otra_escala = "Solo una variable ordinal declara el orden de sus categorías, y esta es {escala}."
+identificador_no_nominal = "Solo una variable nominal puede marcarse como identificador, y esta es {escala}."
+corregir_metrica = "corrija el valor o cambie la escala de la columna"
+corregir_ordinal = "corrija el valor o añada la categoría al orden de la columna"
+no_numerico = "«{valor}» no es un número, y la variable es métrica: {que_hacer}."
+no_representable = "El valor no es un número finito que quepa en doble precisión: {que_hacer}."
+categoria_no_declarada = "«{valor}» no figura en el orden de categorías declarado: {que_hacer}."
+
+# ─────────────────────────── core/catalog.py ───────────────────────────
+# La parte editorial de cada medida: su nombre, su definición en lenguaje llano y la referencia
+# de su fórmula (Anexo A), y el término del glosario que la explica cuando no es su nombre. El
+# orden y la familia de cada medida están en core/catalog.py.
+[catalogo]
+no_catalogada = "La medida {clave!r} no está en el catálogo. Catalogadas: {catalogadas}."
+
+[catalogo.medidas.n]
+nombre = "Casos válidos"
+definicion = "Número de observaciones con dato, es decir, sin contar las celdas vacías."
+referencia = "Lind, cap. 3."
+
+[catalogo.medidas.n_omitido]
+nombre = "Casos omitidos"
+definicion = "Número de celdas vacías, que quedan fuera de todos los cálculos."
+referencia = "Lind, cap. 3."
+
+[catalogo.medidas.suma]
+nombre = "Suma"
+definicion = "Total que se obtiene al sumar todos los valores."
+referencia = "Lind, cap. 3."
+
+[catalogo.medidas.media]
+nombre = "Media aritmética"
+definicion = "Valor que resultaría si el total se repartiera por igual entre todas las observaciones. Es sensible a los valores extremos."
+referencia = "Lind, cap. 3."
+
+[catalogo.medidas.mediana]
+nombre = "Mediana"
+definicion = "Valor central una vez ordenados los datos: la mitad de las observaciones queda por debajo y la otra mitad por encima. No le afectan los valores extremos."
+referencia = "Lind, cap. 3."
+
+[catalogo.medidas.moda]
+nombre = "Moda"
+definicion = "Valor que más veces se repite. Puede haber varios, y puede no haber ninguno si ningún valor se repite."
+referencia = "Lind, cap. 3."
+
+[catalogo.medidas.varianza]
+nombre = "Varianza"
+definicion = "Promedio de los cuadrados de las distancias de cada dato a la media. Mide la dispersión, pero en unidades al cuadrado, lo que dificulta interpretarla directamente."
+referencia = "Lind, cap. 3."
+
+[catalogo.medidas.desv_tipica]
+nombre = "Desviación típica"
+definicion = "Raíz cuadrada de la varianza. Mide cuánto se apartan los datos de la media, en las mismas unidades que los datos."
+referencia = "Lind, cap. 3."
+
+[catalogo.medidas.rango]
+nombre = "Rango"
+definicion = "Distancia entre el valor mayor y el menor. Es la medida de dispersión más sencilla y también la más sensible a un único valor atípico."
+referencia = "Lind, cap. 3."
+
+[catalogo.medidas.cv]
+nombre = "Coeficiente de variación"
+definicion = "Desviación típica expresada como porcentaje de la media. Permite comparar la dispersión de variables con unidades distintas. Solo tiene sentido en escalas de razón, es decir, con un cero absoluto."
+referencia = "Lind, cap. 3."
+
+[catalogo.medidas.error_tipico]
+nombre = "Error típico de la media"
+definicion = "Cuánto cabe esperar que varíe la media de una muestra a otra del mismo tamaño. Cuanto mayor es la muestra, menor es este error."
+referencia = "Lind, cap. 8."
+
+[catalogo.medidas.asimetria]
+nombre = "Coeficiente de asimetría"
+definicion = "Dice si los datos se reparten por igual a los dos lados de la media o se alargan hacia uno de ellos. Vale cero en una distribución simétrica, es negativo si la cola larga queda hacia los valores bajos y positivo si queda hacia los altos."
+referencia = "Lind, cap. 4; Joanes y Gill (1998); NIST/SEMATECH, e-Handbook of Statistical Methods, 1.3.5.11."
+
+[catalogo.medidas.curtosis]
+nombre = "Coeficiente de curtosis"
+definicion = "Dice cuánto pesan los valores alejados de la media en comparación con una distribución normal. Se da como exceso sobre la normal: vale cero en ella, es positivo cuando hay más valores extremos y negativo cuando hay menos."
+referencia = "Joanes y Gill (1998); NIST/SEMATECH, e-Handbook of Statistical Methods, 1.3.5.11."
+
+[catalogo.medidas.minimo]
+nombre = "Mínimo"
+definicion = "Valor más pequeño de los observados."
+referencia = "Lind, cap. 4."
+
+[catalogo.medidas.maximo]
+nombre = "Máximo"
+definicion = "Valor más grande de los observados."
+referencia = "Lind, cap. 4."
+
+[catalogo.medidas.cuantil]
+nombre = "Cuantil"
+definicion = "Valor que deja por debajo de sí una proporción determinada de las observaciones, una vez ordenadas."
+referencia = "Hyndman y Fan (1996); Lind, cap. 4."
+
+[catalogo.medidas.q1]
+nombre = "Primer cuartil"
+definicion = "Valor que deja por debajo la cuarta parte de las observaciones. Marca dónde empieza la mitad central de los datos."
+referencia = "Lind, cap. 4."
+termino_glosario = "Cuartil"
+
+[catalogo.medidas.q2]
+nombre = "Segundo cuartil"
+definicion = "Valor central: deja la mitad de las observaciones por debajo. Coincide con la mediana y no depende del método de cuantil elegido."
+referencia = "Lind, cap. 4."
+termino_glosario = "Cuartil"
+
+[catalogo.medidas.q3]
+nombre = "Tercer cuartil"
+definicion = "Valor que deja por debajo tres cuartas partes de las observaciones. Marca dónde termina la mitad central de los datos."
+referencia = "Lind, cap. 4."
+termino_glosario = "Cuartil"
+
+[catalogo.medidas.ric]
+nombre = "Rango intercuartílico"
+definicion = "Distancia entre el tercer y el primer cuartil, es decir, el recorrido de la mitad central de los datos. A diferencia del rango, no le afectan los valores extremos."
+referencia = "Lind, cap. 4."
+
+[catalogo.medidas.percentil]
+nombre = "Percentil"
+definicion = "Valor que deja por debajo de sí un porcentaje dado de las observaciones. El percentil 50 es la mediana."
+referencia = "Lind, cap. 4."
+
+[catalogo.medidas.tabla_frecuencias]
+nombre = "Tabla de frecuencias"
+definicion = "Recuento de cuántas observaciones toma cada valor o caen en cada intervalo, acompañado de la proporción que representan y de los totales acumulados."
+referencia = "Lind, cap. 2."
+
+[catalogo.medidas.diagrama_caja]
+nombre = "Diagrama de caja"
+definicion = "Representación del recorrido de los datos mediante los tres cuartiles: la caja abarca el 50 % central, los bigotes llegan al dato más extremo que no se considera atípico y los atípicos se dibujan uno a uno."
+referencia = "Lind, cap. 4."
+
+[catalogo.medidas.diagrama_caja_ordinal]
+nombre = "Diagrama de caja ordinal"
+definicion = "Representación del recorrido de una variable ordinal mediante sus tres cuartiles, obtenidos sin interpolar: la caja va del primer al tercer cuartil y los bigotes, de la categoría más baja a la más alta observadas. No tiene vallados ni valores atípicos, porque exigirían medir distancias entre categorías."
+referencia = "Lind, cap. 4; Hyndman y Fan (1996), tipo 1."
+termino_glosario = "Diagrama de caja"
+
+[catalogo.medidas.tamano_muestra]
+nombre = "Tamaño de muestra"
+definicion = "Número de observaciones que hay que recoger para estimar una proporción o una media de la población con el nivel de confianza y el margen de error elegidos."
+referencia = "Lind, cap. 9, fórmulas 9-4 y 9-5; Cochran (1977)."
+
+[catalogo.medidas.margen_error]
+nombre = "Margen de error alcanzable"
+definicion = "Precisión que permite una muestra del tamaño indicado: la semiamplitud del intervalo de confianza con el que se estimaría la proporción o la media."
+referencia = "Lind, cap. 9; Cochran (1977)."
+termino_glosario = "Margen de error"
+
+# ─────────────────────────── core/compatibility.py ───────────────────────────
+# La matriz, qué escalas admite cada medida y cada gráfico, está en core/compatibility.py; aquí, cómo
+# se nombran y por qué no admiten las demás escalas.
+[compatibilidad]
+escala_metrica = "métrica"
+escala_ordinal = "ordinal"
+escala_nominal = "nominal"
+# «métrica u ordinal»: la conjunción es «u» ante una palabra que empieza por o.
+alternativas = "{primeras} {conjuncion} {ultima}"
+conjuncion = "o"
+conjuncion_ante_o = "u"
+# Los fundamentos que comparten varias filas; las filas los citan por su nombre entre llaves.
+sin_orden = "y las categorías de una variable nominal no tienen orden."
+ordena = "ordena las observaciones de menor a mayor, {sin_orden}"
+resta = "restar categorías no tiene sentido, porque la distancia entre dos de ellas no está definida."
+suma = "y las categorías no se pueden sumar."
+distancias = "mide distancias a la media, y la distancia entre dos categorías no está definida."
+medida_desconocida = "{clave!r} no es una medida que el motor calcule. Disponibles: {disponibles}."
+aviso_pastel = "El gráfico de pastel tiene {sectores} sectores, más de {limite}: los pequeños no se distinguen. Puede reunir las categorías menos frecuentes en «Otros» (Tabla 18)."
+sin_fundamento = "{clave} rechaza una escala sin explicar por qué"
+no_admitida = "{sujeto} exige escala {escalas}, y «{variable}» es {escala}: {fundamento}"
+declarar_ordinal = "Si sus categorías siguen un orden natural, declárela ordinal."
+identificador = "«{variable}» está marcada como identificador, así que queda fuera del análisis. Desmárquela para incluirla."
+agrupar = "«{variable}» es {escala}, y {sujeto} de una variable métrica exige agruparla antes en intervalos: {motivo} Agrúpela en intervalos para generarlo."
+orden_del_eje = "Para dibujar {sujeto} de «{variable}» hay que indicar qué ordena el eje: el orden de las filas, otra variable, como una fecha, o, en una variable ordinal, el orden declarado de sus categorías."
+orden_declarado_sin_ordinal = "El orden declarado de categorías solo existe en las variables ordinales, y «{variable}» es {escala}: ordene el eje por las filas o por otra variable."
+variable_de_orden_nominal = "«{variable}» es nominal: sus categorías no tienen orden, así que no pueden ordenar el eje de {sujeto}. Ordénelo por las filas o por una variable métrica u ordinal, como una fecha."
+
+# Tabla 16: cómo se nombra cada medida dentro de una frase, con su artículo, y por qué las demás
+# escalas no la admiten (sin fundamento, la admiten todas).
+[compatibilidad.medidas]
+n = { sujeto = "el recuento de casos válidos" }
+n_omitido = { sujeto = "el recuento de casos omitidos" }
+suma = { sujeto = "la suma", fundamento = "suma los valores, {suma}" }
+media = { sujeto = "la media aritmética", fundamento = "reparte la suma de los valores entre las observaciones, {suma}" }
+mediana = { sujeto = "la mediana", fundamento = "{ordena}" }
+moda = { sujeto = "la moda" }
+varianza = { sujeto = "la varianza", fundamento = "{distancias}" }
+desv_tipica = { sujeto = "la desviación típica", fundamento = "{distancias}" }
+minimo = { sujeto = "el mínimo", fundamento = "{ordena}" }
+maximo = { sujeto = "el máximo", fundamento = "{ordena}" }
+rango = { sujeto = "el rango", fundamento = "resta el mínimo del máximo, y {resta}" }
+q1 = { sujeto = "el primer cuartil", fundamento = "{ordena}" }
+q2 = { sujeto = "el segundo cuartil", fundamento = "{ordena}" }
+q3 = { sujeto = "el tercer cuartil", fundamento = "{ordena}" }
+ric = { sujeto = "el rango intercuartílico", fundamento = "resta el primer cuartil del tercero, y {resta}" }
+percentil = { sujeto = "el percentil", fundamento = "{ordena}" }
+cv = { sujeto = "el coeficiente de variación", fundamento = "divide la desviación típica entre la media, y ninguna de las dos existe sin valores numéricos." }
+error_tipico = { sujeto = "el error típico de la media", fundamento = "se obtiene de la desviación típica, que exige valores numéricos." }
+asimetria = { sujeto = "el coeficiente de asimetría", fundamento = "{distancias}" }
+curtosis = { sujeto = "el coeficiente de curtosis", fundamento = "{distancias}" }
+tabla_frecuencias = { sujeto = "la tabla de frecuencias" }
+
+# Tabla 18: el nombre y el sujeto de cada gráfico, sus condiciones y, donde la tabla lo dice, por qué
+# una escala no lo admite, por qué exige agrupar antes en intervalos y el aviso que lo acompaña.
+[compatibilidad.graficos.histograma]
+nombre = "Histograma"
+sujeto = "el histograma"
+condiciones = "Se construye sobre los intervalos de la tabla de frecuencias. Las barras se dibujan contiguas, sin separación."
+fundamento = "se dibuja sobre intervalos de valores numéricos, y las categorías no forman intervalos."
+
+[compatibilidad.graficos.barras]
+nombre = "Gráfico de barras"
+sujeto = "el gráfico de barras"
+condiciones = "Barras separadas. Sobre una variable métrica exige agrupación previa en intervalos."
+agrupacion = "con una barra por cada valor distinto, la distribución no se aprecia."
+
+[compatibilidad.graficos.caja]
+nombre = "Diagrama de caja"
+sujeto = "el diagrama de caja"
+condiciones = "Muestra mediana, cuartiles, vallados y valores atípicos. En variables ordinales, los cuartiles se obtienen por el método tipo 1 y la caja se dibuja sin vallados ni atípicos, con los bigotes en las categorías mínima y máxima, porque ambos exigen restar categorías; el aviso lo explica."
+fundamento = "se construye con los cuartiles, que ordenan las observaciones, {sin_orden}"
+aviso = "Escala ordinal: la distancia entre categorías no es interpretable, así que la caja no tiene vallados ni valores atípicos y los bigotes llegan a las categorías extremas observadas (Tabla 18)."
+
+[compatibilidad.graficos.lineas]
+nombre = "Gráfico de líneas"
+sujeto = "el gráfico de líneas"
+condiciones = "Exige un orden con significado: el índice de fila, una variable temporal o el orden declarado de categorías. El sistema debe pedir cuál usar."
+fundamento = "une las observaciones en un orden con significado, {sin_orden}"
+
+[compatibilidad.graficos.pastel]
+nombre = "Gráfico de pastel"
+sujeto = "el gráfico de pastel"
+condiciones = "Advertencia si hay más de 8 categorías, con opción de agrupar el resto en «Otros». No admite frecuencias negativas."
+agrupacion = "con un sector por cada valor distinto, el gráfico no se puede leer."
+
+# ─────────────────────────── core/models.py ───────────────────────────
+# Lo que impide construir un objeto del dominio en un estado imposible.
+[modelos]
+campo_vacio = "{campo} no puede estar vacío."
+sin_zona_horaria = "{campo} debe llevar zona horaria; se recibió {momento!r}."
+campo_nombre_de_variable = "El nombre de la variable"
+campo_identificador_del_conjunto = "El identificador del conjunto"
+campo_nombre_del_conjunto = "El nombre del conjunto"
+identificador_no_nominal = "La variable {nombre!r} es {escala}: solo una variable nominal puede marcarse como identificador (RF-TIP-02)."
+valor_no_numerico = "La variable métrica {nombre!r} contiene el valor no numérico {valor!r} en la posición {posicion}."
+entero_sin_doble_precision = "La variable métrica {nombre!r} contiene en la posición {posicion} un entero de {cifras} cifras, que no cabe en doble precisión: el mayor valor representable es 1.797693 × 10³⁰⁸."
+valor_no_finito = "La variable métrica {nombre!r} contiene el valor no finito {valor!r} en la posición {posicion}. Un NaN o un infinito contaminarían en silencio todos los cálculos; trátelo como valor ausente."
+orden_sin_ordinal = "La variable {nombre!r} declara un orden de categorías pero su escala es {escala}; el orden solo se aplica a las ordinales."
+ordinal_sin_orden = "La variable ordinal {nombre!r} necesita el orden de sus categorías (RF-TIP-05). El sistema no lo infiere: el orden alfabético sería incorrecto en cuanto las etiquetas fueran «alto», «bajo», «medio»."
+orden_repetido = "El orden de categorías de {nombre!r} tiene entradas repetidas."
+categorias_no_declaradas = "La variable ordinal {nombre!r} contiene categorías que no aparecen en el orden declarado: {categorias}."
+sin_orden_declarado = "La variable {nombre!r} no es ordinal y no tiene orden declarado."
+sin_valores_numericos = "La variable {nombre!r} es de escala {escala} y no tiene valores numéricos. Compruebe la compatibilidad antes de calcular."
+variables_repetidas = "Hay nombres de variable repetidos: {nombres} (RF-DAT-03)."
+conjunto_no_rectangular = "El conjunto no es rectangular: las columnas tienen distinto número de filas {filas}."
+caducidad_anterior = "expires_at debe ser posterior a created_at."
+variable_inexistente = "El conjunto no tiene la variable {nombre!r}. Disponibles: {disponibles}."
+factor_de_atipicos_invalido = "outlier_factor debe ser un número positivo, o None para desactivar la detección de atípicos; se recibió {factor!r}."
+decimales_no_enteros = "decimals debe ser un entero; se recibió {decimales!r}."
+decimales_fuera_de_rango = "decimals debe estar entre 0 y 10; se recibió {decimales}."
+# El convenio vigente en una línea (RF-IUS-03):
+# «muestral (n − 1) · cuartil tipo 7 · regla 2^k · 1.5·RIC · 3 decimales».
+convenio = "{base} · cuartil tipo {cuartil} · {regla} · {atipicos} · {decimales} decimales"
+convenio_base_muestral = "muestral (n − 1)"
+convenio_base_poblacional = "poblacional (n)"
+convenio_regla_2k = "regla 2^k"
+convenio_regla_freedman_diaconis = "Freedman-Diaconis"
+convenio_intervalos_manuales = "intervalos manuales"
+convenio_sin_atipicos = "sin detección de atípicos"
+convenio_factor_atipicos = "{factor:g}·RIC"
+orden_de_cuantil = "El orden de un cuantil está entre 0 y 1; se recibió {orden}."
+interpolacion_invalida = "Una interpolación va de un rango al siguiente, con fracción en [0, 1)."
+posicion_exacta_interpolada = "Una posición exacta no interpola con otro valor, y una fraccionaria sí."
+numero_de_orden = "El número de orden de una observación empieza en 1."
+recuentos_negativos = "Los recuentos no pueden ser negativos: used_n={validos}, missing_n={omitidos}."
+no_calculable_sin_motivo = "El resultado {clave!r} no es calculable pero no indica el motivo (RF-CAL-12)."
+valor_con_motivo = "El resultado {clave!r} tiene valor y a la vez un motivo de no calculable, lo que es contradictorio."
+tabla_descuadrada = "La tabla de frecuencias de {variable!r} suma {casos} casos pero la variable tiene {validos} válidos: se ha perdido o duplicado alguna observación (invariante INV-4)."
+nota_de_redondeo = "Las frecuencias relativas redondeadas a {decimales} decimales suman {suma:.{decimales}f}. El total se presenta como {uno:.{decimales}f}; la diferencia es efecto del redondeo, no de un error de recuento."
+cuartiles_desordenados = "Los cuartiles de {variable!r} no están ordenados: Q1={q1}, Me={mediana}, Q3={q3} (invariante INV-1)."
+ric_incoherente = "El rango intercuartílico de {variable!r} vale {ric} pero Q3 − Q1 = {diferencia} (invariante INV-2)."
+bigotes_dentro_de_la_caja = "Los bigotes de {variable!r} caen dentro de la caja: {inferior} y {superior} frente a Q1={q1} y Q3={q3}."
+atipicos_desordenados = "Los valores atípicos de {variable!r} no vienen ordenados."
+caja_con_categorias_ajenas = "La caja de {variable!r} contiene categorías que no están en el orden declarado: {categorias}."
+caja_desordenada = "Los elementos de la caja de {variable!r} no siguen el orden declarado: {elementos} (invariante INV-1)."
+estimacion_de_proporcion = "{origen}: la estimación de una proporción lleva la proporción p y no la desviación típica."
+estimacion_de_media = "{origen}: la estimación de una media lleva la desviación típica s y no la proporción."
+tamano_sin_redondear = "El tamaño exigido debe ser el entero superior de {sin_redondear}; se recibió {recibido} (RF-MUE-05)."
+correccion_sin_poblacion = "Sin tamaño de población no puede haber corrección por población finita."
+poblacion_sin_factor = "Con tamaño de población, el factor de corrección debe acompañar al resultado corregido (Anexo A.6)."
+correccion_que_aumenta = "El tamaño corregido, {corregido}, supera al no corregido, {sin_corregir} (invariante INV-10)."
+margen_negativo = "Un margen de error no puede ser negativo; se recibió {margen}."
+
+# ─────────────────────────── core/descriptive.py ───────────────────────────
+[descriptivos]
+base_muestral = "muestral (n − 1)"
+base_poblacional = "poblacional (n)"
+aviso_atipico = "Hay 1 valor atípico según el criterio de Tukey con {factor} × RIC. Esta medida es sensible a los valores extremos, así que ese valor influye en el resultado."
+aviso_atipicos = "Hay {n} valores atípicos según el criterio de Tukey con {factor} × RIC. Esta medida es sensible a los valores extremos, así que esos valores influyen en el resultado."
+convenio_recuento = "Se cuentan las celdas con dato; las vacías se excluyen."
+sustitucion_recuento = "De las {celdas} celdas de «{variable}», {validos} tienen dato."
+convenio_omitidos = "Una celda vacía es un valor ausente, nunca un cero (RF-DAT-06)."
+sustitucion_omitidos = "{celdas} celdas − {validos} con dato = {omitidos} ausentes."
+convenio_valores_validos = "Sobre valores válidos, excluyendo los ausentes."
+# La fórmula de la mediana lleva palabras, así que está aquí y no en el código. Es LaTeX, entre
+# comillas simples para que las barras invertidas no se interpreten.
+formula_mediana = 'Me = x_{\left(\frac{n+1}{2}\right)} \;\text{si } n \text{ impar};\quad Me = \frac{x_{(n/2)} + x_{(n/2+1)}}{2} \;\text{si } n \text{ par}'
+convenio_mediana = "Sobre los valores válidos ordenados de forma no decreciente."
+sustitucion_mediana_impar = "n = {n} es impar ⇒ Me = x₍{posicion}₎ = {valor}"
+sustitucion_mediana_par = "n = {n} es par ⇒ Me = (x₍{posicion_izquierda}₎ + x₍{posicion_derecha}₎) / 2 = ({izquierda} + {derecha}) / 2 = {valor}"
+convenio_moda = "Se devuelven todos los valores empatados en la frecuencia máxima."
+sustitucion_sin_moda = "Los {n} valores válidos aparecen una sola vez cada uno: la distribución no tiene moda."
+aviso_sin_moda = "Sin moda: todas las frecuencias valen 1."
+sustitucion_moda = "El valor {valores} aparece {veces} veces, que es la frecuencia máxima entre los {n} valores válidos."
+sustitucion_modas = "Los valores {valores} aparecen {veces} veces cada uno, que es la frecuencia máxima entre los {n} valores válidos."
+convenio_varianza = "Base {base}, sumas exactas con corrección."
+varianza_muestral_sin_datos = "la varianza muestral requiere n ≥ 2; se recibió n = {n}."
+alternativa_base = "Con la base {base} valdría {valor}."
+alternativa_base_sin_doble = "Con la base {base} no cabría en doble precisión."
+convenio_desviacion = "Base {base}. Nunca se mezcla con la otra base dentro del mismo resultado."
+desviacion_muestral_sin_datos = "la desviación típica muestral requiere n ≥ 2; se recibió n = {n}."
+convenio_rango = "Sobre valores válidos. Un único valor atípico lo determina por completo."
+convenio_cv = "Desviación en base {base}, expresado en porcentaje."
+requiere_desviacion_muestral = "requiere la desviación típica muestral, que exige n ≥ 2; se recibió n = {n}."
+cv_con_media_cero = "la media vale cero y el coeficiente de variación exigiría dividir por ella."
+alternativa_cv = "Con la desviación en base {base} valdría {valor} %."
+alternativa_cv_sin_doble = "Con la desviación en base {base} no cabría en doble precisión."
+aviso_media_proxima_a_cero = "La media, {media}, está próxima a cero: en valor absoluto es menor que su error típico, {error_tipico}, así que no se distingue de cero con la precisión de los datos, y el coeficiente de variación, que divide entre ella, puede cambiar mucho con una pequeña variación de los datos."
+aviso_cv_mayor_que_100 = "El coeficiente de variación supera el 100 %: la dispersión es mayor que la media y la medida pierde capacidad interpretativa."
+convenio_error_tipico = "Base muestral (n − 1) siempre, sea cual sea el convenio activo. Lind, cap. 8."
+convenio_forma = "Estimador sesgado: momentos centrales divididos entre n, sea cual sea la base de la varianza del convenio (Anexo A.7). Sumas exactas con corrección del error de redondeo de la media."
+forma_sin_variacion = "los valores válidos no varían (m₂ = 0) y el coeficiente exigiría dividir entre cero."
+alternativa_asimetria = "Con el estimador corregido por sesgo, G₁ = g₁ √(n(n − 1)) / (n − 2), el que dan Excel (COEFICIENTE.ASIMETRIA) y SPSS, valdría {valor}."
+alternativa_asimetria_sin_datos = "El estimador corregido por sesgo, G₁ = g₁ √(n(n − 1)) / (n − 2), el que dan Excel (COEFICIENTE.ASIMETRIA) y SPSS, exige n ≥ 3."
+convenio_curtosis = "Exceso de curtosis, que vale 0 en la distribución normal. {forma}"
+alternativa_curtosis = "Con el estimador corregido por sesgo, G₂ = ((n + 1) g₂ + 6)(n − 1) / ((n − 2)(n − 3)), el que dan Excel (CURTOSIS) y SPSS, valdría {valor}."
+alternativa_curtosis_sin_datos = "El estimador corregido por sesgo, G₂ = ((n + 1) g₂ + 6)(n − 1) / ((n − 2)(n − 3)), el que dan Excel (CURTOSIS) y SPSS, exige n ≥ 4."
+medida_desconocida = "{clave!r} no es una medida descriptiva. Disponibles: {disponibles}."
+
+# ─────────────────────────── core/position.py ───────────────────────────
+[posicion]
+cuantil_sin_valores = "Un cuantil necesita al menos un valor válido."
+# La sustitución de un cuantil métrico: primero la posición h, recortada si cae fuera de [1, n], y
+# después la interpolación entre los dos valores que la rodean.
+posicion_recortada = " → recortada a {posicion} por caer fuera de [1, {n}]"
+sustitucion_posicion = "h = {formula} = {posicion}{recorte} ⇒ ⌊h⌋ = {suelo}, fracción = {fraccion}"
+sustitucion_interpolacion = "{posicion} ; Q = x₍{suelo}₎ + fracción × (x₍{siguiente}₎ − x₍{suelo}₎) = {inferior} + {fraccion} × ({superior} − {inferior}) = {valor}"
+probabilidad_fuera_de_rango = "La probabilidad de un cuantil debe estar entre 0 y 1; se recibió {p}."
+sustitucion_ordinal_p_cero = "p = 0 ⇒ Q = x₍₁₎, la primera observación en el orden declarado: «{categoria}»."
+sustitucion_ordinal = "n = {n}, p = {p} ⇒ posición ⌈{n} × {p}⌉ = {posicion} ; frecuencias relativas acumuladas en el orden declarado: {acumuladas} ; «{categoria}» es la primera categoría con H ≥ {p} ⇒ Q = «{categoria}»"
+aviso_limite_entre_categorias = "{medida}: la frecuencia relativa acumulada de «{categoria}» alcanza exactamente {p}, de modo que el valor está en el límite entre «{categoria}» y «{siguiente}»."
+convenio_ordinal = "Escala ordinal: método de Hyndman-Fan tipo 1, sin interpolación{percentil}; el convenio de cuantil de la Tabla 17 no interviene. Orden declarado: {orden}."
+convenio_extremo_ordinal = "Escala ordinal: según el orden declarado de categorías, no el alfabético (RF-TIP-05). Orden declarado: {orden}."
+sustitucion_primera_categoria = "La primera categoría con observaciones, en el orden declarado, es «{categoria}»."
+sustitucion_ultima_categoria = "La última categoría con observaciones, en el orden declarado, es «{categoria}»."
+convenio_valores_validos = "Sobre valores válidos, excluyendo los ausentes."
+sustitucion_minimo = "El menor de los {n} valores válidos es {valor}."
+sustitucion_maximo = "El mayor de los {n} valores válidos es {valor}."
+convenio_metrico = "Método de Hyndman-Fan tipo {tipo}{percentil}."
+# Lo que el percentil añade al convenio: «Método de Hyndman-Fan tipo 7, percentil 90.»
+convenio_percentil = ", percentil {orden}"
+alternativa_metodo = "Con el método tipo {tipo} valdría {valor}."
+alternativa_metodo_igual = "Con el método tipo {tipo} valdría lo mismo."
+alternativa_metodo_sin_doble = "Con el método tipo {tipo} no cabría en doble precisión."
+cuartil_invalido = "El cuartil debe ser 1, 2 o 3; se recibió {k}."
+percentil_fuera_de_rango = "El percentil debe estar entre 0 y 100; se recibió {p}."
+convenio_ric = "Q1 y Q3 con el método de Hyndman-Fan tipo {tipo}, el mismo para ambos."
+medida_desconocida = "{clave!r} no es una medida de posición. Disponibles: {disponibles}."
+
+# ─────────────────────────── core/frequency.py ───────────────────────────
+[frecuencias]
+amplitud_bruta_no_positiva = "La amplitud bruta debe ser positiva; se recibió {amplitud}."
+freedman_diaconis_cuartiles = "con los cuartiles de tipo {tipo}, RIC = Q3 − Q1 = {q3} − {q1} = {ric}"
+freedman_diaconis_ric_nulo = "{cuartiles}: el rango intercuartílico vale cero"
+freedman_diaconis_demasiadas = "{amplitud}: daría {clases} para {n} observaciones"
+freedman_diaconis_no_aplicable = "La regla de Freedman-Diaconis no es aplicable a estos datos: {motivo}. Se usa la regla 2^k ≥ n."
+clases = "{n} clases"
+una_clase = "1 clase"
+clases_sin_doble_precision = "más clases de las que caben en doble precisión"
+sustitucion_por_valores = "{clases} clases sobre n = {n} observaciones válidas de «{variable}»: {enumeracion}."
+limites_sin_doble_precision = "Los límites de las clases superan el mayor valor representable en doble precisión: no se pueden formar los intervalos."
+amplitud_bajo_la_resolucion = "La amplitud {amplitud} es menor que la resolución de la doble precisión a la escala de los datos: dos límites de clase consecutivos serían el mismo número."
+valor_fuera_de_las_clases = "El valor {valor} queda fuera de las clases, de {desde} a {hasta} (Anexo A.4)."
+sin_valores_validos = "La variable {nombre!r} no tiene ningún valor válido: no hay distribución que tabular."
+clases_no_positivas = "El número de clases debe ser positivo; se recibió {clases}."
+amplitud_no_positiva = "La amplitud debe ser positiva; se recibió {amplitud}."
+convenio_por_valores = "Una clase por valor distinto, presentadas en {orden}."
+convenio_por_valores_sin_tabla = "Una clase por valor distinto."
+orden_ordinal = "el orden de categorías declarado por el usuario (RF-FRE-06)"
+orden_metrica = "orden numérico ascendente"
+orden_nominal = "frecuencia descendente, con desempate alfabético"
+convenio_regla_2k = "Número de clases por la regla 2^k ≥ n (Tabla 17)."
+convenio_regla_freedman_diaconis = "Número de clases por la regla de Freedman-Diaconis (Tabla 17), con el rango intercuartílico del método de cuantil tipo {tipo} del convenio (Anexo A.3)."
+convenio_ajustes_manuales = "Clases ajustadas a mano (RF-FRE-04); lo no fijado se calcula."
+cierre_de_los_intervalos = "Intervalos cerrados por la izquierda y abiertos por la derecha, salvo el último, cerrado por ambos extremos (RF-FRE-05)."
+nombre_regla_2k = "la regla 2^k ≥ n"
+nombre_regla_freedman_diaconis = "la regla de Freedman-Diaconis"
+# La parte de la fórmula que depende de la regla, cuando las clases se fijan a mano. Lleva
+# palabras, así que está aquí; es LaTeX, entre comillas simples.
+formula_ajustes_manuales = 'k,\ i,\ L_1:\ \text{los fijados a mano};\quad '
+sin_doble_precision = "{que} supera el mayor valor representable en doble precisión: no se pueden formar intervalos de clase."
+que_amplitud = "La amplitud de clase"
+que_limite_inferior = "El límite inferior de la primera clase"
+que_limite_superior = "El límite de la última clase"
+demasiadas_clases = "Una tabla de frecuencias admite como máximo {maximo} clases (RNF-REN-04); {motivo} {cantidad}."
+motivo_clases_pedidas = "se han pedido"
+motivo_clases_necesarias = "estos ajustes necesitarían"
+mas_de_10_elevado_a_15 = "más de 10¹⁵"
+recorrido_sin_doble_precision = "El recorrido de los datos, de {desde} a {hasta}, supera el mayor valor representable en doble precisión: no se pueden formar intervalos de clase."
+limite_manual_sobre_el_minimo = "El límite inferior fijado a mano, {limite}, deja fuera el mínimo observado, {minimo}: toda observación tiene que caer en alguna clase (Anexo A.4)."
+# Los pasos de la sustitución de una tabla por intervalos.
+paso_clases_manuales = "Número de clases fijado a mano: k = {k}."
+paso_valores_iguales = "Todos los valores coinciden: una sola clase."
+paso_freedman_diaconis = "Regla de Freedman-Diaconis, {pasos}."
+paso_regla_2k = "Regla 2^k ≥ n: 2^{k} = {potencia} ≥ {n} ⇒ k = {k}."
+paso_amplitud_manual = "Amplitud fijada a mano: i = {amplitud}."
+paso_amplitud = "Amplitud mínima ({maximo} − {minimo}) / {k} = {bruta}, redondeada al alza a {amplitud}."
+paso_limite_manual = "Límite inferior fijado a mano: L₁ = {limite}."
+paso_limite = "Límite inferior L₁ = ⌊{minimo} / {amplitud}⌋ × {amplitud} = {limite}."
+ampliacion = "a k = ⌈({maximo} − {limite}) / {amplitud}⌉ = {total} clases, para que ninguna observación quede fuera (Anexo A.4)."
+ampliacion_de_una_clase = "La única clase, de amplitud {amplitud} desde L₁ = {limite}, llega hasta {alcance} y deja fuera el máximo, {maximo}: se amplía {ampliacion}"
+ampliacion_de_las_clases = "Las {clases} clases de amplitud {amplitud} desde L₁ = {limite} llegan hasta {alcance} y dejan fuera el máximo, {maximo}: se amplían {ampliacion}"
+alternativa_sin_ajustes = "Sin los ajustes manuales, {regla} del convenio"
+alternativa_con_regla = "Con {regla}"
+alternativa_misma_division = "{regla} saldría la misma división."
+alternativa_division = "{regla} daría {clases} de amplitud {amplitud}."
+# La clase «Otros» del gráfico de pastel (Tabla 18, CU-06 3b).
+otros = "Otros"
+otros_con_clases = "{otros} ({n} clases)"
+conservar_al_menos_una_clase = "Se conserva al menos una clase; se recibió {recibido}."
+sustitucion_otros = "«{etiqueta}» reúne {n} clases: {miembros} = {total}."
+convenio_otros = "{convenio} Se conservan las {conservadas} clases más frecuentes, con desempate por su orden en la tabla, y las demás se reúnen en «{otros}» (Tabla 18)."
+
+# ─────────────────────────── core/boxplot.py ───────────────────────────
+[caja]
+aviso_atipico = "Hay 1 valor atípico ({valores}). Se señala, pero no se excluye de ningún cálculo."
+aviso_atipicos = "Hay {n} valores atípicos ({valores}). Se señalan, pero no se excluyen de ningún cálculo."
+metodo_de_los_cuartiles = "Cuartiles con el método de Hyndman-Fan tipo {tipo}"
+convenio_sin_atipicos = "Detección de valores atípicos desactivada (Tabla 17): la caja se dibuja del mínimo al máximo observados. {metodo}."
+convenio_tukey = "Criterio de Tukey con factor {factor} × RIC. Los bigotes llegan al dato observado más extremo que queda dentro del vallado, no al vallado. {metodo}."
+# La sustitución empieza por los cuartiles y el RIC, «Q1 = 68, Q3 = 83.5 ⇒ RIC = 83.5 − 68 = 15.5».
+sustitucion_sin_vallados = "{cuartiles} ; sin vallados, la detección de atípicos está desactivada ; bigotes en los valores observados extremos {inferior} y {superior}."
+sustitucion_con_vallados = "{cuartiles} ; vallados = {q1} − {factor} × {ric} = {vallado_inferior} y {q3} + {factor} × {ric} = {vallado_superior} ; bigotes en los datos observados {bigote_inferior} y {bigote_superior} ; {atipicos}."
+ninguno_queda_fuera = "ninguno queda fuera"
+quedan_fuera = "quedan fuera {valores}"
+alternativa = "Con el criterio de {factor} × RIC los vallados valdrían {inferior} y {superior}, y {atipicos}."
+alternativa_sin_doble_precision = "Con el criterio de {factor} × RIC los vallados no cabrían en doble precisión."
+habria_ningun_atipico = "no habría ningún valor atípico"
+habria_un_atipico = "habría 1 valor atípico"
+habria_atipicos = "habría {n} valores atípicos"
+caja_de_una_ordinal = "La variable {nombre!r} es ordinal: su diagrama de caja no tiene vallados ni atípicos y se obtiene con ordinal_box_plot (Anexo A.5)."
+caja_de_una_no_ordinal = "La variable {nombre!r} no es ordinal: su diagrama de caja se obtiene con box_plot."
+sin_valores_validos = "La variable {nombre!r} no tiene ningún valor válido: no hay caja que dibujar."
+caja_sin_doble_precision = "El rango intercuartílico o los vallados de «{nombre}» superan el mayor valor representable en doble precisión: no se puede dibujar la caja (Tabla 31)."
+aviso_bigotes_en_la_caja = "Con el factor {factor} × RIC ninguna observación queda dentro de los vallados: los bigotes se reducen a la caja."
+convenio_ordinal = "Escala ordinal: cuartiles por el método de Hyndman-Fan tipo 1, sin interpolación; bigotes en las categorías mínima y máxima observadas; sin vallados ni valores atípicos, que exigirían restar categorías (Anexo A.5). Orden declarado: {orden}."
+sustitucion_ordinal = "Frecuencias relativas acumuladas: {acumuladas} ⇒ Q1 = «{q1}», Me = «{mediana}» y Q3 = «{q3}», las primeras categorías con H ≥ 0.25, 0.5 y 0.75 ; bigotes en «{inferior}» y «{superior}», las categorías observadas extremas."
+
+# ─────────────────────────── core/sampling.py ───────────────────────────
+[muestreo]
+sin_poblacion = "Sin corrección por población finita: no se ha indicado el tamaño de la población."
+tamano_sin_doble_precision = "El tamaño de muestra resultante supera el mayor valor representable en doble precisión: el margen de error es demasiado pequeño para los demás parámetros."
+margen_sin_doble_precision = "El margen de error resultante no es representable en doble precisión con estos parámetros: supera el mayor valor representable o se redondearía a cero."
+confianza_fuera_de_rango = "El nivel de confianza debe estar entre 0.50 y 0.999; se recibió {confianza}."
+margen_de_proporcion_invalido = "El margen de error de una proporción debe estar entre 0 y 1, sin incluirlos (0.05 equivale a un 5 %); se recibió {margen}."
+margen_de_media_invalido = "El margen de error de una media debe ser un número mayor que 0, en las unidades de la variable; se recibió {margen}."
+proporcion_invalida = "La proporción estimada debe estar entre 0 y 1, sin incluirlos; se recibió {proporcion}."
+desviacion_invalida = "La desviación típica estimada debe ser un número mayor que 0; se recibió {desviacion}."
+poblacion_no_entera = "El tamaño de la población N debe ser un número entero; se recibió {poblacion!r}."
+poblacion_menor_que_2 = "El tamaño de la población N debe ser un entero mayor o igual que 2; se recibió {poblacion}."
+muestra_no_positiva = "El tamaño de muestra debe ser un entero positivo; se recibió {muestra!r}."
+muestra_mayor_que_la_poblacion = "El tamaño de muestra, {muestra}, no puede superar el de la población, {poblacion}."
+convenio_z = "Nivel de confianza del {porcentaje} %, con z = Φ⁻¹(1 − α/2) calculada con la normal tipificada inversa, no leída de una tabla (RF-MUE-03)."
+# Empieza por un espacio: se añade al final del convenio.
+proporcion_supuesta = " Sin estimación previa de la proporción se usa p = 0.5, que maximiza el tamaño de muestra: es la opción más conservadora (RF-MUE-08)."
+convenio_tamano = "{z} Redondeo al entero superior (RF-MUE-05). {correccion}{nota}"
+correccion_aplicada = "Corrección por población finita de Cochran aplicada, con N = {poblacion} (RF-MUE-06)."
+alternativa_sin_correccion = "Sin la corrección por población finita harían falta {n}."
+aviso_censo = "El tamaño exigido, {n}, supera el 50 % de la población (N = {poblacion}): conviene plantearse un censo (RF-MUE-07)."
+correccion_del_margen = "Margen multiplicado por el factor de corrección de población finita, con N = {poblacion} (Anexo A.6)."

@@ -1,0 +1,388 @@
+# Glosario del tutorial (RF-TUT-03, RF-TUT-04): la semilla de la colección contenido_tutorial,
+# que después edita el administrador (RF-TUT-05). Lo lee app/resources/anexo_d.py.
+#
+# Cada término lleva su clave, el término y su definición, y, cuando los tiene: «calculo», la clave
+# del cálculo cuya fórmula y cuyo ejemplo lo ilustran (una medida del catálogo del núcleo o una de
+# las ilustraciones de app/services/tutorial.py); «referencia», cuando no es la de esa medida;
+# «formula», en LaTeX, cuando el cálculo no la escribe; y «ejemplo», escrito, en los términos que no
+# nombran ningún cálculo. Las fórmulas en LaTeX van entre comillas simples, para que las barras
+# invertidas no se interpreten.
+#
+# Las entradas de las medidas del catálogo no están aquí: salen del núcleo (RNF-MAN-06).
+
+# ─────────────────────────── Anexo D de la ERS ───────────────────────────
+# Los 31 términos de la Tabla 46, en su orden, con las definiciones copiadas de la ERS. La del factor
+# de corrección de población finita dice «error típico», como el resto de la aplicación.
+
+[[anexo_d]]
+clave = "amplitud_de_clase"
+termino = "Amplitud de clase"
+definicion = "Anchura de cada intervalo en una tabla de frecuencias agrupada."
+calculo = "tabla_frecuencias"
+
+[[anexo_d]]
+clave = "cancelacion_catastrofica"
+termino = "Cancelación catastrófica"
+definicion = "Pérdida grave de precisión que se produce al restar dos números en coma flotante muy próximos entre sí. Es la razón por la que la varianza no debe calcularse restando el cuadrado de la suma."
+calculo = "cancelacion_catastrofica"
+referencia = "Goldberg (1991), What Every Computer Scientist Should Know About Floating-Point Arithmetic; NIST, Statistical Reference Datasets, NumAcc3 y NumAcc4."
+
+[[anexo_d]]
+clave = "coeficiente_de_variacion"
+termino = "Coeficiente de variación"
+definicion = "Cociente entre la desviación típica y la media, expresado en porcentaje. Permite comparar la dispersión de variables con unidades distintas."
+calculo = "cv"
+
+[[anexo_d]]
+clave = "contenedor"
+termino = "Contenedor"
+definicion = "Unidad de empaquetado que agrupa una aplicación con todas sus dependencias, de modo que se ejecute igual en cualquier máquina que disponga del motor correspondiente."
+referencia = "Docker, documentación oficial: «What is a container?»."
+ejemplo = "Esta aplicación se despliega con «docker compose up -d --build», que arranca 3 contenedores: el proxy nginx, la aplicación y MongoDB 8.0. Cada uno lleva dentro todo lo que necesita, así que el mismo despliegue funciona igual en cualquier servidor que tenga Docker."
+
+[[anexo_d]]
+clave = "convenio_de_calculo"
+termino = "Convenio de cálculo"
+definicion = "Decisión metodológica que, siendo válidas varias alternativas, determina el valor concreto que devuelve una medida. En este documento se refiere a la base de la varianza, el método de cuantil, la regla de intervalos y el criterio de valores atípicos."
+calculo = "convenio_de_calculo"
+referencia = "Lind, Marchal y Wathen, cap. 3 y 4; Hyndman y Fan (1996)."
+
+[[anexo_d]]
+clave = "cuantil"
+termino = "Cuantil"
+definicion = "Valor que deja por debajo de sí una proporción determinada de las observaciones ordenadas."
+calculo = "percentil"
+
+[[anexo_d]]
+clave = "cuartil"
+termino = "Cuartil"
+definicion = "Cuantil de orden 0.25, 0.50 o 0.75."
+calculo = "q1"
+
+[[anexo_d]]
+clave = "determinismo"
+termino = "Determinismo"
+definicion = "Propiedad de un sistema que devuelve siempre el mismo resultado ante las mismas entradas. Es el criterio central de este proyecto."
+calculo = "determinismo"
+referencia = "IEEE 754-2019, apartado 11: Reproducible floating-point results."
+
+[[anexo_d]]
+clave = "doble_pasada_corregida"
+termino = "Doble pasada corregida"
+definicion = "Método de cálculo de la varianza que suma los cuadrados de las desviaciones respecto de la media con sumas exactamente redondeadas y resta después el efecto del error de redondeo de la propia media. Su resultado no depende del orden de los datos (Anexo A.2)."
+calculo = "varianza"
+
+[[anexo_d]]
+clave = "escala_de_medida"
+termino = "Escala de medida"
+definicion = "Clasificación de una variable según el tipo de operación que admite: métrica, ordinal o nominal."
+calculo = "escala_de_medida"
+referencia = "Stevens (1946); Lind, Marchal y Wathen, cap. 1."
+
+[[anexo_d]]
+clave = "factor_de_correccion_de_poblacion_finita"
+termino = "Factor de corrección de población finita"
+definicion = "Ajuste que reduce el error típico, y con él el tamaño de muestra necesario, cuando la muestra representa una fracción apreciable de la población."
+calculo = "tamano_muestra"
+
+[[anexo_d]]
+clave = "frecuencia_absoluta"
+termino = "Frecuencia absoluta"
+definicion = "Número de observaciones que pertenecen a una clase o categoría."
+calculo = "tabla_frecuencias"
+
+[[anexo_d]]
+clave = "frecuencia_acumulada"
+termino = "Frecuencia acumulada"
+definicion = "Suma de las frecuencias de una clase y de todas las anteriores."
+calculo = "tabla_frecuencias"
+
+[[anexo_d]]
+clave = "frecuencia_relativa"
+termino = "Frecuencia relativa"
+definicion = "Cociente entre la frecuencia absoluta y el número total de observaciones válidas."
+calculo = "tabla_frecuencias"
+
+[[anexo_d]]
+clave = "indice_ttl"
+termino = "Índice TTL"
+definicion = "Índice de base de datos que elimina automáticamente los documentos una vez transcurrido un plazo. Es el mecanismo que hace efectiva la caducidad de las sesiones anónimas."
+referencia = "MongoDB, manual de MongoDB 8.0: «TTL Indexes»."
+ejemplo = "Un conjunto de datos de una sesión anónima modificado por última vez a las 10:00 guarda en su campo expiraEn las 10:00 del día siguiente, 24 horas después. El índice TTL de la colección conjuntos_datos, con expireAfterSeconds a 0, hace que MongoDB lo borre en la primera de sus pasadas de limpieza tras esa hora, que se repiten cada 60 segundos."
+
+[[anexo_d]]
+clave = "marca_de_clase"
+termino = "Marca de clase"
+definicion = "Punto medio de un intervalo de clase."
+calculo = "tabla_frecuencias"
+
+[[anexo_d]]
+clave = "margen_de_error"
+termino = "Margen de error"
+definicion = "Semiamplitud del intervalo de confianza; precisión con la que se estima un parámetro poblacional."
+calculo = "margen_error"
+
+[[anexo_d]]
+clave = "metodo_de_cuantil"
+termino = "Método de cuantil"
+definicion = "Regla concreta para calcular un cuantil a partir de los valores ordenados. Hyndman y Fan catalogaron nueve; este sistema implementa los tipos 6 y 7, que interpolan, para las variables métricas, y el tipo 1, que no interpola, para las ordinales."
+calculo = "q3"
+
+[[anexo_d]]
+clave = "nivel_de_confianza"
+termino = "Nivel de confianza"
+definicion = "Probabilidad de que el intervalo construido a partir de la muestra contenga el verdadero valor del parámetro poblacional."
+calculo = "tamano_muestra"
+
+[[anexo_d]]
+clave = "openapi"
+termino = "OpenAPI"
+definicion = "Formato estándar de descripción de interfaces REST, legible por personas y por máquinas."
+referencia = "OpenAPI Initiative, OpenAPI Specification 3.1.0 (2021)."
+ejemplo = "Esta aplicación describe su interfaz de programación con OpenAPI 3.1 en /api/v1/openapi.json y la presenta navegable en /api/v1/docs. La descripción dice, por ejemplo, que POST /api/v1/analyses recibe el conjunto, las variables y las medidas, y que responde 201 con los resultados o 422 si la petición no es válida."
+
+[[anexo_d]]
+clave = "rango_intercuartilico"
+termino = "Rango intercuartílico"
+definicion = "Diferencia entre el tercer y el primer cuartil. Mide la dispersión de la mitad central de los datos y es robusto frente a valores atípicos."
+calculo = "ric"
+
+[[anexo_d]]
+clave = "regla_2k"
+termino = "Regla 2ᵏ"
+definicion = "Regla para determinar el número de clases de una tabla de frecuencias: el menor entero k tal que 2ᵏ sea mayor o igual que el número de observaciones."
+calculo = "tabla_frecuencias"
+
+[[anexo_d]]
+clave = "strd"
+termino = "StRD"
+definicion = "Statistical Reference Datasets. Colección de conjuntos de datos publicada por el NIST con valores certificados, empleada para acreditar la exactitud numérica de un programa estadístico."
+calculo = "strd"
+referencia = "NIST, Statistical Reference Datasets: Univariate Summary Statistics, NumAcc1."
+
+[[anexo_d]]
+clave = "suma_exactamente_redondeada"
+termino = "Suma exactamente redondeada"
+definicion = "Suma en coma flotante cuyo resultado es el número representable más próximo a la suma exacta de los sumandos, sea cual sea su orden. En Python la proporciona math.fsum."
+calculo = "suma_exactamente_redondeada"
+referencia = "Shewchuk (1997); documentación de Python: math.fsum."
+
+[[anexo_d]]
+clave = "trazabilidad"
+termino = "Trazabilidad"
+definicion = "Capacidad de seguir el rastro de una necesidad a través de los requisitos, el diseño, la implementación y las pruebas."
+referencia = "ISO/IEC/IEEE 29148:2018."
+ejemplo = "El requisito RF-CAL-06 de la especificación, calcular la varianza por doble pasada corregida, se implementa en el núcleo de cálculo y se verifica con los 8 conjuntos del NIST de la Tabla 29: si una de esas comprobaciones falla, se sabe qué requisito deja de cumplirse y qué código hay que revisar."
+
+[[anexo_d]]
+clave = "valor_atipico"
+termino = "Valor atípico"
+definicion = "Observación que se aleja del resto de forma llamativa. En este sistema se identifica con el criterio de Tukey: fuera del intervalo definido por los cuartiles más o menos 1.5 veces el rango intercuartílico."
+calculo = "diagrama_caja"
+
+[[anexo_d]]
+clave = "variable_metrica"
+termino = "Variable métrica"
+definicion = "Variable numérica sobre la que las operaciones aritméticas tienen significado."
+calculo = "variable_metrica"
+referencia = "Lind, Marchal y Wathen, cap. 1."
+
+[[anexo_d]]
+clave = "variable_nominal"
+termino = "Variable nominal"
+definicion = "Variable categórica sin orden natural entre sus categorías."
+calculo = "variable_nominal"
+referencia = "Lind, Marchal y Wathen, cap. 1."
+
+[[anexo_d]]
+clave = "variable_ordinal"
+termino = "Variable ordinal"
+definicion = "Variable categórica cuyas categorías admiten un orden, pero sin distancia numérica interpretable entre ellas."
+calculo = "variable_ordinal"
+referencia = "Lind, Marchal y Wathen, cap. 1; Hyndman y Fan (1996)."
+
+[[anexo_d]]
+clave = "varianza_muestral"
+termino = "Varianza muestral"
+definicion = "Suma de los cuadrados de las desviaciones respecto de la media, dividida entre n − 1. Es el estimador insesgado de la varianza poblacional."
+calculo = "varianza"
+
+[[anexo_d]]
+clave = "varianza_poblacional"
+termino = "Varianza poblacional"
+definicion = "Suma de los cuadrados de las desviaciones respecto de la media, dividida entre N. Se emplea cuando los datos constituyen la población completa."
+calculo = "varianza_poblacional"
+
+# ─────────────────────────── términos de la interfaz ───────────────────────────
+# Los demás términos estadísticos que muestra la interfaz y no son una medida del catálogo (decisión
+# 10 del E-28), por orden alfabético: las familias de medidas, los gráficos, los elementos de la caja
+# y de la tabla de frecuencias, los convenios y el muestreo.
+
+[[interfaz]]
+clave = "base_muestral"
+termino = "Base muestral"
+definicion = "Convenio que divide la suma de los cuadrados de las desviaciones entre n − 1 al calcular la varianza y la desviación típica. Es el valor por defecto y el que corresponde cuando los datos son una muestra de una población mayor."
+calculo = "desv_tipica"
+
+[[interfaz]]
+clave = "base_poblacional"
+termino = "Base poblacional"
+definicion = "Convenio que divide la suma de los cuadrados de las desviaciones entre N al calcular la varianza y la desviación típica. Corresponde cuando los datos son la población completa."
+calculo = "desv_tipica_poblacional"
+
+[[interfaz]]
+clave = "bigote"
+termino = "Bigote"
+definicion = "Línea del diagrama de caja que va desde la caja hasta el dato observado más extremo que queda dentro del vallado. No llega al vallado: llega a un dato que existe."
+calculo = "diagrama_caja"
+referencia = "Tukey (1977); Lind, Marchal y Wathen, cap. 4."
+
+[[interfaz]]
+clave = "correccion_por_poblacion_finita"
+termino = "Corrección por población finita"
+definicion = "Ajuste del tamaño de muestra cuando se conoce el tamaño N de la población: el tamaño calculado para una población infinita, n₀, pasa a ser n₀ N / (N + n₀ − 1). Reduce la muestra necesaria cuando sería una parte apreciable de la población."
+calculo = "tamano_muestra"
+referencia = "Cochran (1977); Lind, Marchal y Wathen, cap. 9."
+
+[[interfaz]]
+clave = "cuantil_de_tipo_6"
+termino = "Cuantil de tipo 6"
+definicion = "Método de cuantil de Hyndman y Fan que sitúa el orden p en la posición h = (n + 1) p e interpola entre los dos valores ordenados que la rodean. Es la alternativa del convenio y coincide con CUARTIL.EXC de Excel."
+calculo = "q3_tipo_6"
+referencia = "Hyndman y Fan (1996); Lind, Marchal y Wathen, cap. 4."
+
+[[interfaz]]
+clave = "cuantil_de_tipo_7"
+termino = "Cuantil de tipo 7"
+definicion = "Método de cuantil de Hyndman y Fan que sitúa el orden p en la posición h = (n − 1) p + 1 e interpola entre los dos valores ordenados que la rodean. Es el valor por defecto y coincide con CUARTIL.INC de Excel, con NumPy y con R."
+calculo = "q3"
+referencia = "Hyndman y Fan (1996); Lind, Marchal y Wathen, cap. 4."
+
+[[interfaz]]
+clave = "dispersion"
+termino = "Dispersión"
+definicion = "Familia de medidas que dicen cuánto se separan los datos entre sí o respecto de su centro: la varianza, la desviación típica, el rango, el rango intercuartílico y el coeficiente de variación."
+calculo = "dispersion"
+referencia = "Lind, Marchal y Wathen, cap. 3."
+
+[[interfaz]]
+clave = "forma"
+termino = "Forma"
+definicion = "Familia de medidas que describen la forma de la distribución: el coeficiente de asimetría, que dice si los datos se alargan hacia uno de los lados de la media, y el coeficiente de curtosis, que dice cuánto pesan los valores extremos frente a una distribución normal."
+calculo = "forma"
+referencia = "Lind, Marchal y Wathen, cap. 4; Joanes y Gill (1998)."
+
+[[interfaz]]
+clave = "frecuencia_absoluta_acumulada"
+termino = "Frecuencia absoluta acumulada"
+definicion = "Número de observaciones de una clase y de todas las anteriores, Fᵢ. La de la última clase es el total de observaciones válidas."
+calculo = "frecuencias_absolutas_acumuladas"
+
+[[interfaz]]
+clave = "frecuencia_relativa_acumulada"
+termino = "Frecuencia relativa acumulada"
+definicion = "Proporción de observaciones de una clase y de todas las anteriores, Hᵢ = Fᵢ / n. La de la última clase vale 1. En escala ordinal decide los cuantiles: el de orden p es la primera categoría cuya Hᵢ alcanza p."
+calculo = "frecuencias_relativas_acumuladas"
+
+[[interfaz]]
+clave = "grafico_de_barras"
+termino = "Gráfico de barras"
+definicion = "Gráfico con una barra por categoría, de altura igual a su frecuencia. Se usa con variables nominales y ordinales, y con una métrica agrupada antes en intervalos de clase."
+calculo = "grafico_barras"
+referencia = "Lind, Marchal y Wathen, cap. 2."
+
+[[interfaz]]
+clave = "grafico_de_lineas"
+termino = "Gráfico de líneas"
+definicion = "Gráfico que une con segmentos los puntos sucesivos de una serie. Solo tiene sentido si la sucesión significa algo: el orden de las filas, otra variable que las ordene o el orden declarado de las categorías de una variable ordinal."
+calculo = "grafico_lineas"
+referencia = "Lind, Marchal y Wathen, cap. 2."
+
+[[interfaz]]
+clave = "grafico_de_pastel"
+termino = "Gráfico de pastel"
+definicion = "Círculo dividido en sectores, uno por categoría, cada uno proporcional a su frecuencia relativa. Con muchas categorías se lee mal, y las menos frecuentes pueden reunirse en «Otros»."
+calculo = "grafico_pastel"
+referencia = "Lind, Marchal y Wathen, cap. 2."
+
+[[interfaz]]
+clave = "histograma"
+termino = "Histograma"
+definicion = "Gráfico de una variable métrica agrupada en intervalos de clase: barras contiguas, sin huecos entre ellas, cada una tan ancha como su intervalo y tan alta como su frecuencia."
+calculo = "grafico_histograma"
+referencia = "Lind, Marchal y Wathen, cap. 2."
+
+[[interfaz]]
+clave = "interpolacion"
+termino = "Interpolación"
+definicion = "Paso del cálculo de un cuantil cuando su posición h no es un número entero: el resultado queda entre los dos valores ordenados que rodean a h, a una distancia del menor proporcional a la parte decimal de h. En escala ordinal no se interpola."
+calculo = "q3"
+referencia = "Hyndman y Fan (1996); Lind, Marchal y Wathen, cap. 4."
+
+[[interfaz]]
+clave = "intervalo_de_clase"
+termino = "Intervalo de clase"
+definicion = "Cada uno de los tramos en que se reparte el recorrido de una variable métrica para tabularla. Incluye su límite inferior y excluye el superior, salvo el último, que incluye los dos, de modo que cada observación cae en uno y solo en uno."
+calculo = "intervalos_de_clase"
+
+[[interfaz]]
+clave = "limite_de_clase"
+termino = "Límite de clase"
+definicion = "Cada uno de los dos extremos de un intervalo de clase. El inferior de la primera clase es el múltiplo de la amplitud inmediatamente inferior o igual al mínimo observado."
+calculo = "tabla_frecuencias"
+
+[[interfaz]]
+clave = "numero_de_clases"
+termino = "Número de clases"
+definicion = "Cuántos intervalos tiene una tabla de frecuencias. Lo da la regla del convenio vigente, la regla 2ᵏ o la de Freedman-Diaconis, o se fija a mano; si con él alguna observación quedara fuera, se añaden clases hasta cubrirla."
+calculo = "tabla_frecuencias"
+
+[[interfaz]]
+clave = "posicion"
+termino = "Posición"
+definicion = "Familia de medidas que dicen dónde queda un valor dentro de los datos ordenados: el mínimo, el máximo, los cuartiles y los percentiles."
+calculo = "posicion"
+referencia = "Lind, Marchal y Wathen, cap. 4."
+
+[[interfaz]]
+clave = "proporcion"
+termino = "Proporción"
+definicion = "Parte de la población que tiene la característica que se estudia, en tanto por uno: 0.5 es la mitad. Para calcular el tamaño de muestra con que estimarla, p es la proporción que se espera encontrar; sin una estimación previa se usa p = 0.5, que hace máximo el producto p (1 − p) y con él el tamaño de muestra, por lo que es el valor más conservador."
+calculo = "tamano_muestra"
+referencia = "Cochran (1977); Lind, Marchal y Wathen, cap. 9."
+
+[[interfaz]]
+clave = "puntuacion_z"
+termino = "Puntuación z"
+definicion = "Valor de la normal tipificada que deja en su centro la probabilidad del nivel de confianza, de modo que fuera quedan α/2 a cada lado. Se calcula con la función de distribución normal tipificada inversa, no se lee de una tabla."
+calculo = "tamano_muestra"
+referencia = "Lind, Marchal y Wathen, cap. 9."
+formula = 'z = \Phi^{-1}\left(1 - \frac{\alpha}{2}\right)'
+
+[[interfaz]]
+clave = "regla_de_freedman_diaconis"
+termino = "Regla de Freedman-Diaconis"
+definicion = "Regla alternativa para el número de clases: la amplitud es a = 2 · RIC · n^(−1/3), y el número de clases, el recorrido de los datos entre a, redondeado hacia arriba. Es más robusta que la regla 2ᵏ ante valores atípicos."
+calculo = "tabla_frecuencias_freedman_diaconis"
+referencia = "Freedman y Diaconis (1981)."
+
+[[interfaz]]
+clave = "tamano_de_la_poblacion"
+termino = "Tamaño de la población"
+definicion = "Número total N de elementos de la población que se estudia. Si se conoce, el tamaño de muestra se ajusta con la corrección por población finita, que lo reduce; si no se indica, la población se trata como infinita."
+calculo = "tamano_muestra"
+referencia = "Cochran (1977); Lind, Marchal y Wathen, cap. 9."
+
+[[interfaz]]
+clave = "tendencia_central"
+termino = "Tendencia central"
+definicion = "Familia de medidas que resumen en un solo valor dónde se concentran los datos: la media aritmética, la mediana y la moda."
+calculo = "tendencia_central"
+referencia = "Lind, Marchal y Wathen, cap. 3."
+
+[[interfaz]]
+clave = "vallado"
+termino = "Vallado"
+definicion = "Umbral del diagrama de caja: el primer cuartil menos k veces el rango intercuartílico, y el tercer cuartil más k veces. Con el criterio de Tukey k vale 1.5, o 3 con la alternativa, y lo que queda fuera es un valor atípico. No tiene por qué coincidir con ningún dato."
+calculo = "diagrama_caja"
+referencia = "Tukey (1977); Lind, Marchal y Wathen, cap. 4."

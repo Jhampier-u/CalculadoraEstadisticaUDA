@@ -37,6 +37,8 @@ from typing import Final
 
 from core.catalog import measure_info
 from core.models import ChartType, DomainError, LineOrder, Scale, Variable
+from core.texts import section as _section
+from core.texts import text as _text
 
 __all__ = [
     "CHART_RULES",
@@ -155,7 +157,11 @@ class ChartRule:
 
 
 _SCALES: Final = (Scale.METRIC, Scale.ORDINAL, Scale.NOMINAL)
-_SCALE_NAMES: Final = {Scale.METRIC: "métrica", Scale.ORDINAL: "ordinal", Scale.NOMINAL: "nominal"}
+_SCALE_NAMES: Final = {
+    Scale.METRIC: _text("compatibilidad", "escala_metrica"),
+    Scale.ORDINAL: _text("compatibilidad", "escala_ordinal"),
+    Scale.NOMINAL: _text("compatibilidad", "escala_nominal"),
+}
 
 _A, _G, _W, _N = (
     Admission.ADMITTED,
@@ -164,84 +170,61 @@ _A, _G, _W, _N = (
     Admission.NOT_ADMITTED,
 )
 
+# Por qué una escala no admite una medida o un gráfico: los fundamentos que comparten varias filas.
+# Sus textos, como los de cada fila, están en la sección [compatibilidad] de core/es.toml.
+_ORDERLESS: Final = _text("compatibilidad", "sin_orden")
+_ORDERS: Final = _text("compatibilidad", "ordena", sin_orden=_ORDERLESS)
+_SUBTRACTS: Final = _text("compatibilidad", "resta")
+_SUMS: Final = _text("compatibilidad", "suma")
+_DISTANCES: Final = _text("compatibilidad", "distancias")
+
+_SHARED_BASES: Final = MappingProxyType(
+    {
+        "sin_orden": _ORDERLESS,
+        "ordena": _ORDERS,
+        "resta": _SUBTRACTS,
+        "suma": _SUMS,
+        "distancias": _DISTANCES,
+    }
+)
+"""Los fundamentos compartidos, por el nombre con el que los citan las filas."""
+
 # ─────────────────────────────── Tabla 18 ───────────────────────────────
 
 
 def _chart(
-    chart: ChartType,
-    name: str,
-    subject: str,
-    admissions: tuple[Admission, Admission, Admission],
-    conditions: str,
-    **explanations: str,
+    chart: ChartType, texts_key: str, admissions: tuple[Admission, Admission, Admission]
 ) -> ChartRule:
+    """Una fila de la Tabla 18, con sus textos de ``[compatibilidad.graficos]``."""
+    texts = _section("compatibilidad")["graficos"][texts_key]
+    explanations = {
+        field: texts[name].format(**_SHARED_BASES)
+        for field, name in (
+            ("basis", "fundamento"),
+            ("grouping", "agrupacion"),
+            ("warning", "aviso"),
+        )
+        if name in texts
+    }
     return ChartRule(
         chart=chart,
-        name=name,
-        subject=subject,
+        name=texts["nombre"],
+        subject=texts["sujeto"],
         admissions=MappingProxyType(dict(zip(_SCALES, admissions, strict=True))),
-        conditions=conditions,
+        conditions=texts["condiciones"],
         **explanations,
     )
 
-
-_ORDERLESS = "y las categorías de una variable nominal no tienen orden."
 
 CHART_RULES: Mapping[ChartType, ChartRule] = MappingProxyType(
     {
         rule.chart: rule
         for rule in (
-            _chart(
-                ChartType.HISTOGRAM,
-                "Histograma",
-                "el histograma",
-                (_A, _N, _N),
-                "Se construye sobre los intervalos de la tabla de frecuencias. Las barras "
-                "se dibujan contiguas, sin separación.",
-                basis="se dibuja sobre intervalos de valores numéricos, y las categorías no "
-                "forman intervalos.",
-            ),
-            _chart(
-                ChartType.BAR,
-                "Gráfico de barras",
-                "el gráfico de barras",
-                (_G, _A, _A),
-                "Barras separadas. Sobre una variable métrica exige agrupación previa en "
-                "intervalos.",
-                grouping="con una barra por cada valor distinto, la distribución no se aprecia.",
-            ),
-            _chart(
-                ChartType.BOX,
-                "Diagrama de caja",
-                "el diagrama de caja",
-                (_A, _W, _N),
-                "Muestra mediana, cuartiles, vallados y valores atípicos. En variables "
-                "ordinales, los cuartiles se obtienen por el método tipo 1 y la caja se "
-                "dibuja sin vallados ni atípicos, con los bigotes en las categorías mínima y "
-                "máxima, porque ambos exigen restar categorías; el aviso lo explica.",
-                basis=f"se construye con los cuartiles, que ordenan las observaciones, {_ORDERLESS}",
-                warning="Escala ordinal: la distancia entre categorías no es interpretable, así "
-                "que la caja no tiene vallados ni valores atípicos y los bigotes llegan a las "
-                "categorías extremas observadas (Tabla 18).",
-            ),
-            _chart(
-                ChartType.LINE,
-                "Gráfico de líneas",
-                "el gráfico de líneas",
-                (_A, _A, _N),
-                "Exige un orden con significado: el índice de fila, una variable temporal o "
-                "el orden declarado de categorías. El sistema debe pedir cuál usar.",
-                basis=f"une las observaciones en un orden con significado, {_ORDERLESS}",
-            ),
-            _chart(
-                ChartType.PIE,
-                "Gráfico de pastel",
-                "el gráfico de pastel",
-                (_G, _A, _A),
-                "Advertencia si hay más de 8 categorías, con opción de agrupar el resto en "
-                "«Otros». No admite frecuencias negativas.",
-                grouping="con un sector por cada valor distinto, el gráfico no se puede leer.",
-            ),
+            _chart(ChartType.HISTOGRAM, "histograma", (_A, _N, _N)),
+            _chart(ChartType.BAR, "barras", (_G, _A, _A)),
+            _chart(ChartType.BOX, "caja", (_A, _W, _N)),
+            _chart(ChartType.LINE, "lineas", (_A, _A, _N)),
+            _chart(ChartType.PIE, "pastel", (_G, _A, _A)),
         )
     }
 )
@@ -254,60 +237,43 @@ _ALL: Final = _SCALES
 _METRIC_ORDINAL: Final = (Scale.METRIC, Scale.ORDINAL)
 _METRIC: Final = (Scale.METRIC,)
 
-_ORDERS = f"ordena las observaciones de menor a mayor, {_ORDERLESS}"
-_SUBTRACTS = (
-    "restar categorías no tiene sentido, porque la distancia entre dos de ellas no está definida."
-)
-_SUMS = "y las categorías no se pueden sumar."
-_DISTANCES = "mide distancias a la media, y la distancia entre dos categorías no está definida."
-
 _BOX = CHART_RULES[ChartType.BOX]
+
+
+def _measure(key: str, scales: tuple[Scale, ...]) -> MeasureRule:
+    """Una fila de la Tabla 16, con sus textos de ``[compatibilidad.medidas]``."""
+    texts = _section("compatibilidad")["medidas"][key]
+    basis = texts.get("fundamento")
+    subject = texts["sujeto"]
+    return MeasureRule(
+        key, scales, subject, None if basis is None else basis.format(**_SHARED_BASES)
+    )
+
 
 _MEASURE_RULES: dict[str, MeasureRule] = {
     rule.key: rule
     for rule in (
-        MeasureRule("n", _ALL, "el recuento de casos válidos", None),
-        MeasureRule("n_omitido", _ALL, "el recuento de casos omitidos", None),
-        MeasureRule("suma", _METRIC, "la suma", f"suma los valores, {_SUMS}"),
-        MeasureRule(
-            "media",
-            _METRIC,
-            "la media aritmética",
-            f"reparte la suma de los valores entre las observaciones, {_SUMS}",
-        ),
-        MeasureRule("mediana", _METRIC_ORDINAL, "la mediana", _ORDERS),
-        MeasureRule("moda", _ALL, "la moda", None),
-        MeasureRule("varianza", _METRIC, "la varianza", _DISTANCES),
-        MeasureRule("desv_tipica", _METRIC, "la desviación típica", _DISTANCES),
-        MeasureRule("minimo", _METRIC_ORDINAL, "el mínimo", _ORDERS),
-        MeasureRule("maximo", _METRIC_ORDINAL, "el máximo", _ORDERS),
-        MeasureRule("rango", _METRIC, "el rango", f"resta el mínimo del máximo, y {_SUBTRACTS}"),
-        MeasureRule("q1", _METRIC_ORDINAL, "el primer cuartil", _ORDERS),
-        MeasureRule("q2", _METRIC_ORDINAL, "el segundo cuartil", _ORDERS),
-        MeasureRule("q3", _METRIC_ORDINAL, "el tercer cuartil", _ORDERS),
-        MeasureRule(
-            "ric",
-            _METRIC,
-            "el rango intercuartílico",
-            f"resta el primer cuartil del tercero, y {_SUBTRACTS}",
-        ),
-        MeasureRule("percentil", _METRIC_ORDINAL, "el percentil", _ORDERS),
-        MeasureRule(
-            "cv",
-            _METRIC,
-            "el coeficiente de variación",
-            "divide la desviación típica entre la media, y ninguna de las dos existe sin "
-            "valores numéricos.",
-        ),
-        MeasureRule(
-            "error_tipico",
-            _METRIC,
-            "el error típico de la media",
-            "se obtiene de la desviación típica, que exige valores numéricos.",
-        ),
-        MeasureRule("asimetria", _METRIC, "el coeficiente de asimetría", _DISTANCES),
-        MeasureRule("curtosis", _METRIC, "el coeficiente de curtosis", _DISTANCES),
-        MeasureRule("tabla_frecuencias", _ALL, "la tabla de frecuencias", None),
+        _measure("n", _ALL),
+        _measure("n_omitido", _ALL),
+        _measure("suma", _METRIC),
+        _measure("media", _METRIC),
+        _measure("mediana", _METRIC_ORDINAL),
+        _measure("moda", _ALL),
+        _measure("varianza", _METRIC),
+        _measure("desv_tipica", _METRIC),
+        _measure("minimo", _METRIC_ORDINAL),
+        _measure("maximo", _METRIC_ORDINAL),
+        _measure("rango", _METRIC),
+        _measure("q1", _METRIC_ORDINAL),
+        _measure("q2", _METRIC_ORDINAL),
+        _measure("q3", _METRIC_ORDINAL),
+        _measure("ric", _METRIC),
+        _measure("percentil", _METRIC_ORDINAL),
+        _measure("cv", _METRIC),
+        _measure("error_tipico", _METRIC),
+        _measure("asimetria", _METRIC),
+        _measure("curtosis", _METRIC),
+        _measure("tabla_frecuencias", _ALL),
         MeasureRule(
             "diagrama_caja",
             tuple(s for s in _SCALES if _BOX.admissions[s] is not Admission.NOT_ADMITTED),
@@ -339,7 +305,9 @@ def _measure_rule(key: str) -> MeasureRule:
         return MEASURE_RULES[key]
     except KeyError:
         raise DomainError(
-            f"{key!r} no es una medida que el motor calcule. Disponibles: {list(MEASURE_RULES)}."
+            _text(
+                "compatibilidad", "medida_desconocida", clave=key, disponibles=list(MEASURE_RULES)
+            )
         ) from None
 
 
@@ -385,10 +353,8 @@ def pie_warning(category_count: int) -> str | None:
     """El aviso de la Tabla 18 para un pastel de más de 8 sectores, o ``None``."""
     if category_count <= PIE_CATEGORY_LIMIT:
         return None
-    return (
-        f"El gráfico de pastel tiene {category_count} sectores, más de {PIE_CATEGORY_LIMIT}: "
-        "los pequeños no se distinguen. Puede reunir las categorías menos frecuentes en "
-        "«Otros» (Tabla 18)."
+    return _text(
+        "compatibilidad", "aviso_pastel", sectores=category_count, limite=PIE_CATEGORY_LIMIT
     )
 
 
@@ -400,15 +366,21 @@ def _alternatives(scales: Sequence[Scale]) -> str:
     names = [_SCALE_NAMES[scale] for scale in scales]
     if len(names) == 1:
         return names[0]
-    conjunction = "u" if names[-1].startswith("o") else "o"
-    return f"{', '.join(names[:-1])} {conjunction} {names[-1]}"
+    conjunction = "conjuncion_ante_o" if names[-1].startswith("o") else "conjuncion"
+    return _text(
+        "compatibilidad",
+        "alternativas",
+        primeras=", ".join(names[:-1]),
+        conjuncion=_text("compatibilidad", conjunction),
+        ultima=names[-1],
+    )
 
 
 def _sentence(text: str) -> str:
     return text[0].upper() + text[1:]
 
 
-_DECLARE_ORDINAL = "Si sus categorías siguen un orden natural, declárela ordinal."
+_DECLARE_ORDINAL = _text("compatibilidad", "declarar_ordinal")
 
 
 def _not_admitted(
@@ -420,10 +392,15 @@ def _not_admitted(
     scales: tuple[Scale, ...],
     variable: Variable,
 ) -> Rejection:
-    assert basis is not None, f"{subject_key} rechaza una escala sin explicar por qué"
-    reason = (
-        f"{_sentence(subject)} exige escala {_alternatives(scales)}, y «{variable.name}» es "
-        f"{_SCALE_NAMES[variable.scale]}: {basis}"
+    assert basis is not None, _text("compatibilidad", "sin_fundamento", clave=subject_key)
+    reason = _text(
+        "compatibilidad",
+        "no_admitida",
+        sujeto=_sentence(subject),
+        escalas=_alternatives(scales),
+        variable=variable.name,
+        escala=_SCALE_NAMES[variable.scale],
+        fundamento=basis,
     )
     remedy = None
     if variable.scale is Scale.NOMINAL and Scale.ORDINAL in scales:
@@ -435,10 +412,7 @@ def _not_admitted(
 def _identifier_excluded(
     subject_key: str, label: str, scales: tuple[Scale, ...], variable: Variable
 ) -> Rejection:
-    reason = (
-        f"«{variable.name}» está marcada como identificador, así que queda fuera del análisis. "
-        "Desmárquela para incluirla."
-    )
+    reason = _text("compatibilidad", "identificador", variable=variable.name)
     return Rejection(
         RejectionKind.IDENTIFIER_EXCLUDED,
         subject_key,
@@ -522,10 +496,13 @@ def check_chart(
             variable,
         )
     if admission is Admission.GROUPED_ONLY and not grouped:
-        reason = (
-            f"«{variable.name}» es {_SCALE_NAMES[variable.scale]}, y {rule.subject} de una "
-            f"variable métrica exige agruparla antes en intervalos: {rule.grouping} Agrúpela en "
-            "intervalos para generarlo."
+        reason = _text(
+            "compatibilidad",
+            "agrupar",
+            variable=variable.name,
+            escala=_SCALE_NAMES[variable.scale],
+            sujeto=rule.subject,
+            motivo=rule.grouping,
         )
         return Rejection(
             RejectionKind.GROUPING_REQUIRED,
@@ -538,10 +515,8 @@ def check_chart(
         )
     if chart is ChartType.LINE:
         if line_order is None:
-            reason = (
-                f"Para dibujar {rule.subject} de «{variable.name}» hay que indicar qué ordena el "
-                "eje: el orden de las filas, otra variable, como una fecha, o, en una variable "
-                "ordinal, el orden declarado de sus categorías."
+            reason = _text(
+                "compatibilidad", "orden_del_eje", sujeto=rule.subject, variable=variable.name
             )
             return Rejection(
                 RejectionKind.LINE_ORDER_REQUIRED,
@@ -553,10 +528,11 @@ def check_chart(
                 Remedy.CHOOSE_LINE_ORDER,
             )
         if line_order is LineOrder.CATEGORY_ORDER and variable.scale is not Scale.ORDINAL:
-            reason = (
-                "El orden declarado de categorías solo existe en las variables ordinales, y "
-                f"«{variable.name}» es {_SCALE_NAMES[variable.scale]}: ordene el eje por las "
-                "filas o por otra variable."
+            reason = _text(
+                "compatibilidad",
+                "orden_declarado_sin_ordinal",
+                variable=variable.name,
+                escala=_SCALE_NAMES[variable.scale],
             )
             return Rejection(
                 RejectionKind.LINE_ORDER_NOT_APPLICABLE,
@@ -580,10 +556,8 @@ def check_order_variable(variable: Variable) -> Rejection | None:
     if variable.scale is not Scale.NOMINAL:
         return None
     rule = CHART_RULES[ChartType.LINE]
-    reason = (
-        f"«{variable.name}» es nominal: sus categorías no tienen orden, así que no pueden "
-        f"ordenar el eje de {rule.subject}. Ordénelo por las filas o por una variable "
-        "métrica u ordinal, como una fecha."
+    reason = _text(
+        "compatibilidad", "variable_de_orden_nominal", variable=variable.name, sujeto=rule.subject
     )
     return Rejection(
         RejectionKind.ORDER_VARIABLE_WITHOUT_ORDER,

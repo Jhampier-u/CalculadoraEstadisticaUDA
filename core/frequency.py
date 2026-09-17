@@ -67,6 +67,7 @@ from core.models import (
     Variable,
 )
 from core.position import quantile_value, sorted_values
+from core.texts import text as _text
 
 __all__ = [
     "MAX_CLASSES",
@@ -110,7 +111,7 @@ def _as_written(value: float) -> Fraction:
 def _nice_width_exact(raw_width: float) -> Fraction:
     """Amplitud redondeada al alza, en aritmética exacta. Véase :func:`_nice_width`."""
     if not raw_width > 0:
-        raise DomainError(f"La amplitud bruta debe ser positiva; se recibió {raw_width}.")
+        raise DomainError(_text("frecuencias", "amplitud_bruta_no_positiva", amplitud=raw_width))
     step = Fraction(5) * Fraction(10) ** (math.floor(math.log10(raw_width)) - 1)
     multiple = math.ceil(Fraction(raw_width) / step - Fraction(1, 10**12))
     return multiple * step
@@ -178,13 +179,19 @@ def _freedman_diaconis(
     q1 = quantile_value(sorted_values, 0.25, quantile_type)
     q3 = quantile_value(sorted_values, 0.75, quantile_type)
     interquartile = q3 - q1
-    quartiles = (
-        f"con los cuartiles de tipo {int(quantile_type)}, RIC = Q3 − Q1 = "
-        f"{format_number(q3)} − {format_number(q1)} = {format_number(interquartile)}"
+    quartiles = _text(
+        "frecuencias",
+        "freedman_diaconis_cuartiles",
+        tipo=int(quantile_type),
+        q3=format_number(q3),
+        q1=format_number(q1),
+        ric=format_number(interquartile),
     )
     if interquartile <= 0 or spread <= 0:
         return _FreedmanDiaconis(
-            None, quartiles, f"{quartiles}: el rango intercuartílico vale cero"
+            None,
+            quartiles,
+            _text("frecuencias", "freedman_diaconis_ric_nulo", cuartiles=quartiles),
         )
     bin_width = 2 * interquartile * float(n) ** (-1 / 3)
     classes = spread / bin_width
@@ -194,12 +201,20 @@ def _freedman_diaconis(
     )
     if not classes <= n:
         count = (
-            f"{_thousands(math.ceil(classes))} clases"
+            _text("frecuencias", "clases", n=_thousands(math.ceil(classes)))
             if math.isfinite(classes)
-            else "más clases de las que caben en doble precisión"
+            else _text("frecuencias", "clases_sin_doble_precision")
         )
         return _FreedmanDiaconis(
-            None, width_step, f"{width_step}: daría {count} para {n} observaciones"
+            None,
+            width_step,
+            _text(
+                "frecuencias",
+                "freedman_diaconis_demasiadas",
+                amplitud=width_step,
+                clases=count,
+                n=n,
+            ),
         )
     class_count = int(max(1, math.ceil(classes)))
     return _FreedmanDiaconis(
@@ -291,8 +306,14 @@ def _by_value_substitution(variable: Variable, classes: Sequence[FrequencyClass]
 
     listing, abbreviated = enumerate_terms(classes, term, "; ")
     return with_abbreviation_note(
-        f"{len(classes)} clases sobre n = {n} observaciones válidas de «{variable.name}»: "
-        f"{listing}.",
+        _text(
+            "frecuencias",
+            "sustitucion_por_valores",
+            clases=len(classes),
+            n=n,
+            variable=variable.name,
+            enumeracion=listing,
+        ),
         abbreviated,
         len(classes),
     )
@@ -310,15 +331,14 @@ def _by_interval(values: Sequence[float], layout: _Layout) -> list[FrequencyClas
     try:
         bounds = [float(bound) for bound in exact]
     except OverflowError:
-        raise DomainError(
-            "Los límites de las clases superan el mayor valor representable en doble "
-            "precisión: no se pueden formar los intervalos."
-        ) from None
+        raise DomainError(_text("frecuencias", "limites_sin_doble_precision")) from None
     if any(a == b for a, b in itertools.pairwise(bounds)):
         raise DomainError(
-            f"La amplitud {format_number(float(layout.width))} es menor que la resolución de "
-            "la doble precisión a la escala de los datos: dos límites de clase consecutivos "
-            "serían el mismo número."
+            _text(
+                "frecuencias",
+                "amplitud_bajo_la_resolucion",
+                amplitud=format_number(float(layout.width)),
+            )
         )
 
     counts = [0] * k
@@ -326,8 +346,13 @@ def _by_interval(values: Sequence[float], layout: _Layout) -> list[FrequencyClas
         index = bisect.bisect_right(bounds, value, 0, k) - 1
         if index < 0 or value > bounds[-1]:  # pragma: no cover - lo impiden L₁ ≤ mínimo y k
             raise DomainError(
-                f"El valor {format_number(value)} queda fuera de las clases, de "
-                f"{format_number(bounds[0])} a {format_number(bounds[-1])} (Anexo A.4)."
+                _text(
+                    "frecuencias",
+                    "valor_fuera_de_las_clases",
+                    valor=format_number(value),
+                    desde=format_number(bounds[0]),
+                    hasta=format_number(bounds[-1]),
+                )
             )
         counts[index] += 1
 
@@ -381,14 +406,11 @@ def frequency_table(
     """
     values = variable.valid_values()
     if not values:
-        raise DomainError(
-            f"La variable {variable.name!r} no tiene ningún valor válido: no hay "
-            "distribución que tabular."
-        )
+        raise DomainError(_text("frecuencias", "sin_valores_validos", nombre=variable.name))
     if class_count is not None and class_count <= 0:
-        raise DomainError(f"El número de clases debe ser positivo; se recibió {class_count}.")
+        raise DomainError(_text("frecuencias", "clases_no_positivas", clases=class_count))
     if width is not None and width <= 0:
-        raise DomainError(f"La amplitud debe ser positiva; se recibió {width}.")
+        raise DomainError(_text("frecuencias", "amplitud_no_positiva", amplitud=width))
 
     info = measure_info("tabla_frecuencias")
     n = len(values)
@@ -397,13 +419,15 @@ def frequency_table(
     if _mode_for(variable) is FrequencyMode.BY_VALUE:
         classes = _by_value(variable, values)
         order = {
-            Scale.ORDINAL: "el orden de categorías declarado por el usuario (RF-FRE-06)",
-            Scale.METRIC: "orden numérico ascendente",
-        }.get(variable.scale, "frecuencia descendente, con desempate alfabético")
+            Scale.ORDINAL: "orden_ordinal",
+            Scale.METRIC: "orden_metrica",
+        }.get(variable.scale, "orden_nominal")
         explanation = Explanation(
             definition=info.definition,
             formula_latex=_BY_VALUE_FORMULA,
-            convention=f"Una clase por valor distinto, presentadas en {order}.",
+            convention=_text(
+                "frecuencias", "convenio_por_valores", orden=_text("frecuencias", order)
+            ),
             substitution=_by_value_substitution(variable, classes, n),
             reference=info.reference,
         )
@@ -455,24 +479,22 @@ class _Layout:
 _BY_VALUE_FORMULA = r"f_i,\quad h_i = f_i/n,\quad F_i = \sum_{j\le i} f_j,\quad H_i = F_i/n"
 
 _RULE_CONVENTION = {
-    BinningRule.POW2: "Número de clases por la regla 2^k ≥ n (Tabla 17).",
-    BinningRule.FREEDMAN_DIACONIS: (
-        "Número de clases por la regla de Freedman-Diaconis (Tabla 17), con el rango "
-        "intercuartílico del método de cuantil tipo {tipo} del convenio (Anexo A.3)."
-    ),
-    BinningRule.MANUAL: "Clases ajustadas a mano (RF-FRE-04); lo no fijado se calcula.",
+    BinningRule.POW2: "convenio_regla_2k",
+    BinningRule.FREEDMAN_DIACONIS: "convenio_regla_freedman_diaconis",
+    BinningRule.MANUAL: "convenio_ajustes_manuales",
 }
+"""Dónde están en ``core/es.toml`` los convenios de cada regla."""
 
 
 def _rule_convention(rule: BinningRule, options: CalcOptions) -> str:
     """El convenio de la regla aplicada, con el criterio de cierre de los intervalos."""
-    rule_text = _RULE_CONVENTION[rule].format(tipo=int(options.quantile_type))
+    rule_text = _text("frecuencias", _RULE_CONVENTION[rule], tipo=int(options.quantile_type))
     return f"{rule_text} {_CLOSURE}"
 
 
 _RULE_NAME = {
-    BinningRule.POW2: "la regla 2^k ≥ n",
-    BinningRule.FREEDMAN_DIACONIS: "la regla de Freedman-Diaconis",
+    BinningRule.POW2: _text("frecuencias", "nombre_regla_2k"),
+    BinningRule.FREEDMAN_DIACONIS: _text("frecuencias", "nombre_regla_freedman_diaconis"),
 }
 
 _RULE_FORMULA = {
@@ -480,7 +502,8 @@ _RULE_FORMULA = {
     BinningRule.FREEDMAN_DIACONIS: (
         r"a = 2\,RIC\,n^{-1/3};\quad k = \left\lceil \frac{x_{\max} - x_{\min}}{a} \right\rceil;\quad "
     ),
-    BinningRule.MANUAL: r"k,\ i,\ L_1:\ \text{los fijados a mano};\quad ",
+    # Lleva palabras («los fijados a mano»): está con los textos.
+    BinningRule.MANUAL: _text("frecuencias", "formula_ajustes_manuales"),
 }
 
 _COMMON_FORMULA = (
@@ -489,10 +512,7 @@ _COMMON_FORMULA = (
     r"\quad m_i = \frac{L_i + U_i}{2}"
 )
 
-_CLOSURE = (
-    "Intervalos cerrados por la izquierda y abiertos por la derecha, salvo el último, "
-    "cerrado por ambos extremos (RF-FRE-05)."
-)
+_CLOSURE = _text("frecuencias", "cierre_de_los_intervalos")
 
 
 def _thousands(number: int) -> str:
@@ -500,22 +520,33 @@ def _thousands(number: int) -> str:
 
 
 def _to_float(value: Fraction, what: str) -> float:
-    """Un límite o una amplitud exactos, como doble; si no cabe, rechazo con el motivo (Tabla 31)."""
+    """Un límite o una amplitud exactos, como doble; si no cabe, rechazo con el motivo (Tabla 31).
+
+    ``what`` es la clave, en ``core/es.toml``, del nombre de lo que no cabe.
+    """
     try:
         return float(value)
     except OverflowError:
         raise DomainError(
-            f"{what} supera el mayor valor representable en doble precisión: no se pueden "
-            "formar intervalos de clase."
+            _text("frecuencias", "sin_doble_precision", que=_text("frecuencias", what))
         ) from None
 
 
 def _too_many_classes(requested: int, reason: str) -> DomainError:
-    """Rechazo de RNF-REN-04: con el límite y el valor recibido."""
-    amount = _thousands(int(requested)) if requested < 10**15 else "más de 10¹⁵"
+    """Rechazo de RNF-REN-04: con el límite y el valor recibido. ``reason`` es una clave de textos."""
+    amount = (
+        _thousands(int(requested))
+        if requested < 10**15
+        else _text("frecuencias", "mas_de_10_elevado_a_15")
+    )
     return DomainError(
-        f"Una tabla de frecuencias admite como máximo {_thousands(MAX_CLASSES)} clases "
-        f"(RNF-REN-04); {reason} {amount}."
+        _text(
+            "frecuencias",
+            "demasiadas_clases",
+            maximo=_thousands(MAX_CLASSES),
+            motivo=_text("frecuencias", reason),
+            cantidad=amount,
+        )
     )
 
 
@@ -539,83 +570,98 @@ def _layout(
 
     if not math.isfinite(spread):
         raise DomainError(
-            f"El recorrido de los datos, de {format_number(lowest)} a {format_number(highest)}, "
-            "supera el mayor valor representable en doble precisión: no se pueden formar "
-            "intervalos de clase."
+            _text(
+                "frecuencias",
+                "recorrido_sin_doble_precision",
+                desde=format_number(lowest),
+                hasta=format_number(highest),
+            )
         )
     if overrides.lower_bound is not None and overrides.lower_bound > lowest:
         raise DomainError(
-            f"El límite inferior fijado a mano, {format_number(overrides.lower_bound)}, deja fuera "
-            f"el mínimo observado, {format_number(lowest)}: toda observación tiene que caer en "
-            "alguna clase (Anexo A.4)."
+            _text(
+                "frecuencias",
+                "limite_manual_sobre_el_minimo",
+                limite=format_number(overrides.lower_bound),
+                minimo=format_number(lowest),
+            )
         )
     if class_count is not None and class_count > MAX_CLASSES:
-        raise _too_many_classes(class_count, "se han pedido")
+        raise _too_many_classes(class_count, "motivo_clases_pedidas")
 
     warnings: tuple[str, ...] = ()
     if class_count is not None:
         effective_count = class_count
-        steps = [f"Número de clases fijado a mano: k = {class_count}."]
+        steps = [_text("frecuencias", "paso_clases_manuales", k=class_count)]
     elif spread == 0:
         # Todos los valores iguales: no hay nada que repartir (Tabla 31).
         effective_count = 1
-        steps = ["Todos los valores coinciden: una sola clase."]
+        steps = [_text("frecuencias", "paso_valores_iguales")]
     elif rule is BinningRule.FREEDMAN_DIACONIS:
         freedman_diaconis = _freedman_diaconis(numbers, quantile_type)
         if freedman_diaconis.class_count is not None:
             effective_count = freedman_diaconis.class_count
-            steps = [f"Regla de Freedman-Diaconis, {freedman_diaconis.steps}."]
+            steps = [_text("frecuencias", "paso_freedman_diaconis", pasos=freedman_diaconis.steps)]
         else:
             effective_count = _pow2_class_count(n)
-            fallback = (
-                "La regla de Freedman-Diaconis no es aplicable a estos datos: "
-                f"{freedman_diaconis.not_applicable}. Se usa la regla 2^k ≥ n."
+            fallback = _text(
+                "frecuencias",
+                "freedman_diaconis_no_aplicable",
+                motivo=freedman_diaconis.not_applicable,
             )
-            steps = [
-                fallback,
-                f"Regla 2^k ≥ n: 2^{effective_count} = {2**effective_count} ≥ {n} "
-                f"⇒ k = {effective_count}.",
-            ]
+            steps = [fallback, _pow2_step(effective_count, n)]
             warnings = (fallback,)
     else:
         effective_count = _pow2_class_count(n)
-        steps = [
-            f"Regla 2^k ≥ n: 2^{effective_count} = {2**effective_count} ≥ {n} "
-            f"⇒ k = {effective_count}."
-        ]
+        steps = [_pow2_step(effective_count, n)]
 
     if overrides.width is not None:
         width = _as_written(overrides.width)
-        steps.append(f"Amplitud fijada a mano: i = {format_number(overrides.width)}.")
+        steps.append(
+            _text("frecuencias", "paso_amplitud_manual", amplitud=format_number(overrides.width))
+        )
     elif spread == 0:
         width = Fraction(1)
     else:
         raw_width = spread / effective_count
         width = _nice_width_exact(raw_width)
         steps.append(
-            f"Amplitud mínima ({format_number(highest)} − {format_number(lowest)}) / "
-            f"{effective_count} = {format_number(raw_width)}, redondeada al alza a "
-            f"{format_number(_to_float(width, 'La amplitud de clase'))}."
+            _text(
+                "frecuencias",
+                "paso_amplitud",
+                maximo=format_number(highest),
+                minimo=format_number(lowest),
+                k=effective_count,
+                bruta=format_number(raw_width),
+                amplitud=format_number(_to_float(width, "que_amplitud")),
+            )
         )
 
     if overrides.lower_bound is not None:
         lower = _as_written(overrides.lower_bound)
-        steps.append(f"Límite inferior fijado a mano: L₁ = {format_number(overrides.lower_bound)}.")
+        steps.append(
+            _text("frecuencias", "paso_limite_manual", limite=format_number(overrides.lower_bound))
+        )
     elif spread == 0:
         lower = _as_written(lowest)
     else:
         lower = math.floor(_as_written(lowest) / width) * width
         shown_width = format_number(float(width))
         steps.append(
-            f"Límite inferior L₁ = ⌊{format_number(lowest)} / {shown_width}⌋ × {shown_width} = "
-            f"{format_number(_to_float(lower, 'El límite inferior de la primera clase'))}."
+            _text(
+                "frecuencias",
+                "paso_limite",
+                minimo=format_number(lowest),
+                amplitud=shown_width,
+                limite=format_number(_to_float(lower, "que_limite_inferior")),
+            )
         )
     # Las clases de la regla, o las fijadas a mano, pueden no llegar al máximo: L₁ se redondea a la
     # baja y la amplitud, o la fija el usuario. Se amplían hasta cubrirlo, para no perder
     # observaciones (Anexo A.4, decisión 6 del E-28), y la sustitución lo dice.
     needed = math.ceil((_as_written(highest) - lower) / width)
     if needed > MAX_CLASSES:
-        raise _too_many_classes(needed, "estos ajustes necesitarían")
+        raise _too_many_classes(needed, "motivo_clases_necesarias")
     total_classes = max(effective_count, needed, 1)
     if total_classes > effective_count:
         steps.append(_expansion_step(effective_count, width, lower, highest, total_classes))
@@ -629,6 +675,11 @@ def _layout(
     )
 
 
+def _pow2_step(class_count: int, n: int) -> str:
+    """El paso de la regla 2ᵏ en la sustitución: la potencia que alcanza n."""
+    return _text("frecuencias", "paso_regla_2k", k=class_count, potencia=2**class_count, n=n)
+
+
 def _expansion_step(
     count: int, width: Fraction, lower: Fraction, highest: float, total: int
 ) -> str:
@@ -637,22 +688,27 @@ def _expansion_step(
     ``count`` clases de amplitud ``width`` desde ``lower`` no llegan a ``highest``, el máximo
     observado: se añaden hasta ``total``, ⌈(xmáx − L₁) / i⌉, las que lo cubren.
     """
-    shown_width = format_number(_to_float(width, "La amplitud de clase"))
-    shown_lower = format_number(_to_float(lower, "El límite inferior de la primera clase"))
-    reach = format_number(_to_float(lower + count * width, "El límite de la última clase"))
+    shown_width = format_number(_to_float(width, "que_amplitud"))
+    shown_lower = format_number(_to_float(lower, "que_limite_inferior"))
+    reach = format_number(_to_float(lower + count * width, "que_limite_superior"))
     maximum = format_number(highest)
-    widened = (
-        f"a k = ⌈({maximum} − {shown_lower}) / {shown_width}⌉ = {total} clases, para que ninguna "
-        "observación quede fuera (Anexo A.4)."
+    widened = _text(
+        "frecuencias",
+        "ampliacion",
+        maximo=maximum,
+        limite=shown_lower,
+        amplitud=shown_width,
+        total=total,
     )
-    if count == 1:
-        return (
-            f"La única clase, de amplitud {shown_width} desde L₁ = {shown_lower}, llega hasta "
-            f"{reach} y deja fuera el máximo, {maximum}: se amplía {widened}"
-        )
-    return (
-        f"Las {count} clases de amplitud {shown_width} desde L₁ = {shown_lower} llegan hasta "
-        f"{reach} y dejan fuera el máximo, {maximum}: se amplían {widened}"
+    return _text(
+        "frecuencias",
+        "ampliacion_de_una_clase" if count == 1 else "ampliacion_de_las_clases",
+        clases=count,
+        amplitud=shown_width,
+        limite=shown_lower,
+        alcance=reach,
+        maximo=maximum,
+        ampliacion=widened,
     )
 
 
@@ -662,17 +718,27 @@ def _alternative(
     """Qué división habría dado la otra regla de la Tabla 17 (RF-EXP-05)."""
     if rule is BinningRule.MANUAL and options.binning_rule is not BinningRule.MANUAL:
         other = options.binning_rule
-        prefix = f"Sin los ajustes manuales, {_RULE_NAME[other]} del convenio"
+        prefix = _text("frecuencias", "alternativa_sin_ajustes", regla=_RULE_NAME[other])
     else:
         # Sin regla automática en el convenio se reparte con 2^k, que es la vigente.
         current = BinningRule.POW2 if rule is BinningRule.MANUAL else rule
         other = BinningRule.FREEDMAN_DIACONIS if current is BinningRule.POW2 else BinningRule.POW2
-        prefix = f"Con {_RULE_NAME[other]}"
+        prefix = _text("frecuencias", "alternativa_con_regla", regla=_RULE_NAME[other])
     alternative = _layout(numbers, other, _Overrides(), options.quantile_type)
     if (alternative.class_count, alternative.width) == (layout.class_count, layout.width):
-        return f"{prefix} saldría la misma división."
-    classes = "1 clase" if alternative.class_count == 1 else f"{alternative.class_count} clases"
-    return f"{prefix} daría {classes} de amplitud {format_number(float(alternative.width))}."
+        return _text("frecuencias", "alternativa_misma_division", regla=prefix)
+    classes = (
+        _text("frecuencias", "una_clase")
+        if alternative.class_count == 1
+        else _text("frecuencias", "clases", n=alternative.class_count)
+    )
+    return _text(
+        "frecuencias",
+        "alternativa_division",
+        regla=prefix,
+        clases=classes,
+        amplitud=format_number(float(alternative.width)),
+    )
 
 
 def _interval_table(
@@ -738,7 +804,8 @@ def not_computable_table(
     fórmula y el convenio de la tabla que tocaría.
     """
     if _mode_for(variable) is FrequencyMode.BY_VALUE:
-        formula, convention = _BY_VALUE_FORMULA, "Una clase por valor distinto."
+        formula = _BY_VALUE_FORMULA
+        convention = _text("frecuencias", "convenio_por_valores_sin_tabla")
     else:
         rule = options.binning_rule
         formula = _RULE_FORMULA[rule] + _COMMON_FORMULA
@@ -755,7 +822,7 @@ def not_computable_table(
 
 # ─────────────────────────────── «Otros» del gráfico de pastel ───────────────────────────────
 
-OTHERS_LABEL = "Otros"
+OTHERS_LABEL = _text("frecuencias", "otros")
 """Etiqueta de la clase que reúne las menos frecuentes (Tabla 18, CU-06 3b)."""
 
 
@@ -778,7 +845,7 @@ def group_others(table: FrequencyTable, keep: int) -> FrequencyTable:
     Referencia: Lind, Marchal y Wathen, cap. 2.
     """
     if keep < 1:
-        raise DomainError(f"Se conserva al menos una clase; se recibió {keep}.")
+        raise DomainError(_text("frecuencias", "conservar_al_menos_una_clase", recibido=keep))
     if table.n_classes <= keep:
         return table
 
@@ -789,7 +856,7 @@ def group_others(table: FrequencyTable, keep: int) -> FrequencyTable:
     label = (
         OTHERS_LABEL
         if all(item.label != OTHERS_LABEL for item in kept)
-        else f"{OTHERS_LABEL} ({len(grouped)} clases)"
+        else _text("frecuencias", "otros_con_clases", otros=OTHERS_LABEL, n=len(grouped))
     )
 
     accumulated = _accumulate([*(item.absolute for item in kept), others_count], table.valid_n)
@@ -821,17 +888,26 @@ def group_others(table: FrequencyTable, keep: int) -> FrequencyTable:
 
     members, abbreviated = enumerate_texts([f"{item.label} ({item.absolute})" for item in grouped])
     grouping = with_abbreviation_note(
-        f"«{label}» reúne {len(grouped)} clases: {members} = {others_count}.",
+        _text(
+            "frecuencias",
+            "sustitucion_otros",
+            etiqueta=label,
+            n=len(grouped),
+            miembros=members,
+            total=others_count,
+        ),
         abbreviated,
         len(grouped),
     )
     explanation = Explanation(
         definition=table.explanation.definition,
         formula_latex=table.explanation.formula_latex,
-        convention=(
-            f"{table.explanation.convention} Se conservan las {keep} clases más frecuentes, "
-            f"con desempate por su orden en la tabla, y las demás se reúnen en «{OTHERS_LABEL}» "
-            "(Tabla 18)."
+        convention=_text(
+            "frecuencias",
+            "convenio_otros",
+            convenio=table.explanation.convention,
+            conservadas=keep,
+            otros=OTHERS_LABEL,
         ),
         substitution=f"{table.explanation.substitution} {grouping}",
         reference=table.explanation.reference,

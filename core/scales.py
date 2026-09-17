@@ -61,6 +61,7 @@ from core.models import (
     Variable,
     finite_numbers,
 )
+from core.texts import text as _text
 
 __all__ = [
     "ChartChoice",
@@ -101,21 +102,16 @@ class Typing:
             object.__setattr__(self, "categories", tuple(self.categories))
         if self.scale is Scale.ORDINAL:
             if not self.categories:
-                raise DomainError(
-                    "Una variable ordinal necesita el orden de sus categorías: el sistema no "
-                    "lo infiere de los datos (RF-TIP-03)."
-                )
+                raise DomainError(_text("escalas", "ordinal_sin_orden"))
             if len(set(self.categories)) != len(self.categories):
-                raise DomainError("El orden declarado repite alguna categoría.")
+                raise DomainError(_text("escalas", "orden_repetido"))
         elif self.categories is not None:
             raise DomainError(
-                "Solo una variable ordinal declara el orden de sus categorías, y esta es "
-                f"{scale_name(self.scale)}."
+                _text("escalas", "orden_en_otra_escala", escala=scale_name(self.scale))
             )
         if self.identifier and self.scale is not Scale.NOMINAL:
             raise DomainError(
-                "Solo una variable nominal puede marcarse como identificador, y esta es "
-                f"{scale_name(self.scale)}."
+                _text("escalas", "identificador_no_nominal", escala=scale_name(self.scale))
             )
 
     def changed(
@@ -238,10 +234,10 @@ def _blank_to_none(cell: CellValue) -> CellValue:
     return cell
 
 
-_FIX_METRIC = "corrija el valor o cambie la escala de la columna"
+_FIX_METRIC = _text("escalas", "corregir_metrica")
 """Qué hacer con una celda que no encaja en una métrica (RF-IUS-07): la causa sola no basta."""
 
-_FIX_ORDINAL = "corrija el valor o añada la categoría al orden de la columna"
+_FIX_ORDINAL = _text("escalas", "corregir_ordinal")
 """Qué hacer con una categoría que el orden de una ordinal no nombra (RF-IUS-07)."""
 
 
@@ -251,14 +247,14 @@ def _metric_cell(position: int, value: Scalar) -> tuple[Scalar | None, Incompati
         if number is not None:
             return number, None
     if isinstance(value, bool) or not isinstance(value, int | float):
-        reason = f"«{value}» no es un número, y la variable es métrica: {_FIX_METRIC}."
+        reason = _text("escalas", "no_numerico", valor=value, que_hacer=_FIX_METRIC)
         return None, Incompatibility(position, value, IncompatibilityKind.NOT_NUMERIC, reason)
     try:
         representable = math.isfinite(float(value))
     except OverflowError:
         representable = False
     if not representable:
-        reason = f"El valor no es un número finito que quepa en doble precisión: {_FIX_METRIC}."
+        reason = _text("escalas", "no_representable", que_hacer=_FIX_METRIC)
         return None, Incompatibility(position, value, IncompatibilityKind.NOT_REPRESENTABLE, reason)
     return value, None
 
@@ -269,7 +265,7 @@ def _ordinal_cell(
     text = category_text(value)
     if text in categories:
         return text, None
-    reason = f"«{text}» no figura en el orden de categorías declarado: {_FIX_ORDINAL}."
+    reason = _text("escalas", "categoria_no_declarada", valor=text, que_hacer=_FIX_ORDINAL)
     return None, Incompatibility(position, value, IncompatibilityKind.UNDECLARED_CATEGORY, reason)
 
 

@@ -1,0 +1,47 @@
+# Recorrido guiado (RF-TUT-01, Tabla 20): la semilla de sus pasos en contenido_tutorial, que después
+# edita el administrador (RF-TUT-05). Lo lee app/resources/recorrido.py.
+#
+# Cada paso lleva su clave, su orden, la zona de la pantalla que señala mientras dura (Tabla 13), su
+# título y su texto. Cubren las cinco etapas de RF-TUT-01.
+
+[[paso]]
+clave = "datos"
+orden = 1
+zona = "zona-datos"
+titulo = "1. Cargue sus datos"
+texto = "Esta es la rejilla: se escribe en ella como en una hoja de cálculo y admite pegar un bloque copiado de otra. Con «Importar archivo» se carga un CSV, TSV o XLSX, después de revisar su vista previa. Para el recorrido hemos cargado el ejemplo del Anexo B.1 de la especificación: 24 estudiantes con su puntaje y su facultad. Con «Cargar un ejemplo» puede volver a él cuando quiera."
+
+[[paso]]
+clave = "tipificar"
+orden = 2
+zona = "zona-datos"
+titulo = "2. Revise la escala de cada variable"
+texto = "Bajo el nombre de cada columna está su escala de medida, que el programa infiere y usted puede cambiar. No es un detalle: la escala decide qué se puede calcular. Puntaje es métrica, así que admite media y varianza; Facultad es nominal, así que no las admite, y el programa no se las ofrecerá."
+
+[[paso]]
+clave = "seleccionar"
+orden = 3
+zona = "zona-variables"
+titulo = "3. Elija qué calcular"
+texto = "Elija una o varias variables y marque las medidas. Solo se ofrece lo que admiten todas las variables elegidas; lo demás está bajo «No disponibles», con el motivo de cada una. Arriba, la barra de módulos cambia entre descriptivos, frecuencias, gráficos y tamaño de muestra."
+
+[[paso]]
+clave = "convenios"
+orden = 4
+zona = "zona-convenios"
+titulo = "4. Compruebe el convenio vigente"
+texto = "Dos programas correctos pueden dar cifras distintas porque aplican convenios distintos. Aquí están los suyos a la vista: base de la varianza, método de cuantil, regla de intervalos, criterio de valores atípicos y decimales. Si los cambia, los resultados que ya tenga se recalculan solos."
+
+[[paso]]
+clave = "interpretar"
+orden = 5
+zona = "zona-resultados"
+titulo = "5. Interprete el resultado"
+texto = "Cada cálculo añade una tarjeta, y las anteriores se quedan. La tarjeta dice con qué convenio y con qué versión del motor se obtuvo, cuántos valores válidos y omitidos usó, y junto a cada cifra tiene «Cómo se calculó»: la fórmula, la sustitución con sus números y la referencia. Ninguna cifra aparece sin poder explicarse."
+
+[[paso]]
+clave = "exportar"
+orden = 6
+zona = "zona-exportacion"
+titulo = "6. Llévese el resultado"
+texto = "Con una tarjeta en el lienzo aparece la barra de exportación: PDF con portada, datos de origen y convenios, o XLSX con una hoja por tabla. Cada tarjeta se exporta también por separado, cada gráfico en PNG y SVG, y cualquier tabla se copia al portapapeles. Las cifras del documento son exactamente las de la pantalla."

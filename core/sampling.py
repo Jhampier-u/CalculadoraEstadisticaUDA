@@ -42,6 +42,7 @@ from core.models import (
     MarginOfErrorCalculation,
     SampleSizeCalculation,
 )
+from core.texts import text as _text
 
 __all__ = [
     "DEFAULT_PROPORTION",
@@ -68,12 +69,9 @@ CENSUS_SHARE = 0.5
 
 _STANDARD_NORMAL = NormalDist()
 
-_NO_POPULATION = "Sin corrección por población finita: no se ha indicado el tamaño de la población."
+_NO_POPULATION = _text("muestreo", "sin_poblacion")
 
-_SAMPLE_SIZE_OUT_OF_RANGE = (
-    "El tamaño de muestra resultante supera el mayor valor representable en doble "
-    "precisión: el margen de error es demasiado pequeño para los demás parámetros."
-)
+_SAMPLE_SIZE_OUT_OF_RANGE = _text("muestreo", "tamano_sin_doble_precision")
 
 
 # ─────────────────────────────── puntuación z ───────────────────────────────
@@ -88,9 +86,7 @@ def z_score(confidence: float) -> float:
     Referencia: Lind, cap. 9.
     """
     if not MIN_CONFIDENCE <= confidence <= MAX_CONFIDENCE:
-        raise DomainError(
-            f"El nivel de confianza debe estar entre 0.50 y 0.999; se recibió {confidence}."
-        )
+        raise DomainError(_text("muestreo", "confianza_fuera_de_rango", confianza=confidence))
     return _STANDARD_NORMAL.inv_cdf((1 + confidence) / 2)
 
 
@@ -100,17 +96,13 @@ def z_score(confidence: float) -> float:
 def _check_proportion_margin(margin_of_error: float) -> None:
     if not (math.isfinite(margin_of_error) and 0 < margin_of_error < 1):
         raise DomainError(
-            "El margen de error de una proporción debe estar entre 0 y 1, sin incluirlos "
-            f"(0.05 equivale a un 5 %); se recibió {margin_of_error}."
+            _text("muestreo", "margen_de_proporcion_invalido", margen=margin_of_error)
         )
 
 
 def _check_mean_margin(margin_of_error: float) -> None:
     if not (math.isfinite(margin_of_error) and margin_of_error > 0):
-        raise DomainError(
-            "El margen de error de una media debe ser un número mayor que 0, en las "
-            f"unidades de la variable; se recibió {margin_of_error}."
-        )
+        raise DomainError(_text("muestreo", "margen_de_media_invalido", margen=margin_of_error))
 
 
 def _resolve_proportion(proportion: float | None) -> tuple[float, bool]:
@@ -118,42 +110,35 @@ def _resolve_proportion(proportion: float | None) -> tuple[float, bool]:
     if proportion is None:
         return DEFAULT_PROPORTION, True
     if not (math.isfinite(proportion) and 0 < proportion < 1):
-        raise DomainError(
-            f"La proporción estimada debe estar entre 0 y 1, sin incluirlos; se recibió {proportion}."
-        )
+        raise DomainError(_text("muestreo", "proporcion_invalida", proporcion=proportion))
     return proportion, False
 
 
 def _check_std_dev(std_dev: float) -> None:
     if not (math.isfinite(std_dev) and std_dev > 0):
-        raise DomainError(
-            f"La desviación típica estimada debe ser un número mayor que 0; se recibió {std_dev}."
-        )
+        raise DomainError(_text("muestreo", "desviacion_invalida", desviacion=std_dev))
 
 
 def _check_population(population_size: int | None) -> None:
     if population_size is None:
         return
     if isinstance(population_size, bool) or not isinstance(population_size, int):
-        raise DomainError(
-            f"El tamaño de la población N debe ser un número entero; se recibió {population_size!r}."
-        )
+        raise DomainError(_text("muestreo", "poblacion_no_entera", poblacion=population_size))
     if population_size < 2:
-        raise DomainError(
-            "El tamaño de la población N debe ser un entero mayor o igual que 2; se "
-            f"recibió {population_size}."
-        )
+        raise DomainError(_text("muestreo", "poblacion_menor_que_2", poblacion=population_size))
 
 
 def _check_sample_size(sample_size: int, population_size: int | None) -> None:
     if isinstance(sample_size, bool) or not isinstance(sample_size, int) or sample_size < 1:
-        raise DomainError(
-            f"El tamaño de muestra debe ser un entero positivo; se recibió {sample_size!r}."
-        )
+        raise DomainError(_text("muestreo", "muestra_no_positiva", muestra=sample_size))
     if population_size is not None and sample_size > population_size:
         raise DomainError(
-            f"El tamaño de muestra, {sample_size}, no puede superar el de la población, "
-            f"{population_size}."
+            _text(
+                "muestreo",
+                "muestra_mayor_que_la_poblacion",
+                muestra=sample_size,
+                poblacion=population_size,
+            )
         )
 
 
@@ -195,19 +180,13 @@ def _z_substitution(confidence: float, z: float) -> str:
 
 
 def _z_convention(confidence: float) -> str:
-    return (
-        f"Nivel de confianza del {format_number(confidence * 100)} %, con z = Φ⁻¹(1 − α/2) "
-        "calculada con la normal tipificada inversa, no leída de una tabla (RF-MUE-03)."
-    )
+    return _text("muestreo", "convenio_z", porcentaje=format_number(confidence * 100))
 
 
 def _assumed_proportion_note(assumed: bool) -> str:
     if not assumed:
         return ""
-    return (
-        " Sin estimación previa de la proporción se usa p = 0.5, que maximiza el tamaño "
-        "de muestra: es la opción más conservadora (RF-MUE-08)."
-    )
+    return _text("muestreo", "proporcion_supuesta")
 
 
 # ─────────────────────────────── tamaño de muestra ───────────────────────────────
@@ -263,16 +242,10 @@ def _sample_size_result(
             f"n = ⌈{format_number(unrounded_n)}⌉ = {n} ; FCP = √(({population_size} − {n}) / "
             f"({population_size} − 1)) = {format_number(fpc)}"
         )
-        correction = (
-            f"Corrección por población finita de Cochran aplicada, con N = {population_size} "
-            "(RF-MUE-06)."
-        )
-        alternative = f"Sin la corrección por población finita harían falta {math.ceil(n0)}."
+        correction = _text("muestreo", "correccion_aplicada", poblacion=population_size)
+        alternative = _text("muestreo", "alternativa_sin_correccion", n=math.ceil(n0))
         warnings = (
-            (
-                f"El tamaño exigido, {n}, supera el 50 % de la población (N = "
-                f"{population_size}): conviene plantearse un censo (RF-MUE-07).",
-            )
+            (_text("muestreo", "aviso_censo", n=n, poblacion=population_size),)
             if n > Fraction(CENSUS_SHARE) * population_size
             else ()
         )
@@ -293,9 +266,12 @@ def _sample_size_result(
         explanation=Explanation(
             definition=info.definition,
             formula_latex=formula,
-            convention=(
-                f"{_z_convention(confidence)} Redondeo al entero superior (RF-MUE-05). "
-                f"{correction}{note}"
+            convention=_text(
+                "muestreo",
+                "convenio_tamano",
+                z=_z_convention(confidence),
+                correccion=correction,
+                nota=note,
             ),
             substitution=substitution,
             reference=info.reference,
@@ -406,10 +382,7 @@ def sample_size_for_mean(
 
 # ─────────────────────────────── cálculo inverso ───────────────────────────────
 
-_MARGIN_OUT_OF_RANGE = (
-    "El margen de error resultante no es representable en doble precisión con estos "
-    "parámetros: supera el mayor valor representable o se redondearía a cero."
-)
+_MARGIN_OUT_OF_RANGE = _text("muestreo", "margen_sin_doble_precision")
 
 
 def _checked_margin(margin: float) -> float:
@@ -455,10 +428,7 @@ def _margin_result(
             f"({population_size} − 1)) = {format_number(infinite_margin)} × "
             f"{format_number(fpc)} = {format_number(margin)}"
         )
-        correction = (
-            "Margen multiplicado por el factor de corrección de población finita, con "
-            f"N = {population_size} (Anexo A.6)."
-        )
+        correction = _text("muestreo", "correccion_del_margen", poblacion=population_size)
     if parameter is EstimatedParameter.PROPORTION:
         substitution += f" ({format_number(margin * 100, 4)} %)"
 

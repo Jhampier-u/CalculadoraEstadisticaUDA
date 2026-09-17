@@ -32,6 +32,7 @@ from core.models import (
     Scale,
     Variable,
 )
+from core.texts import text as _text
 
 __all__ = [
     "AnalysisEntry",
@@ -140,7 +141,7 @@ def request_measure(
         return function(variable, options)
     if key == "percentil":
         if percentile is None:
-            raise DomainError("La medida percentil se pide con su orden, entre 0 y 100.")
+            raise DomainError(_text("analisis", "percentil_sin_orden"))
         return position.percentile(variable, percentile, options)
     if key == "tabla_frecuencias":
         if variable.valid_n == 0:
@@ -167,7 +168,7 @@ def request_measure(
             return boxplot.not_computable_box(variable, options, reason=_reason(error))
     # Solo se llega si la matriz gana una clave que el núcleo no sabe calcular;
     # tests/unit/test_analisis.py pide todas las de la matriz y lo detectaría.
-    raise DomainError(f"{key!r} está en la matriz y no se calcula.")  # pragma: no cover
+    raise DomainError(_text("analisis", "clave_sin_calculo", clave=key))  # pragma: no cover
 
 
 def analyze(
@@ -188,7 +189,7 @@ def analyze(
             entries.append(AnalysisEntry(key, None, outcome))
             continue
         if not selection.percentiles:
-            raise DomainError("La medida percentil se pide con al menos un orden, entre 0 y 100.")
+            raise DomainError(_text("analisis", "percentil_sin_ordenes"))
         entries.extend(
             AnalysisEntry(key, order, request_measure(key, variable, options, percentile=order))
             for order in selection.percentiles

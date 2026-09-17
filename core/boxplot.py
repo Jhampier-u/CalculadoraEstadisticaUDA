@@ -64,6 +64,7 @@ from core.position import (
     quartile,
     sorted_values,
 )
+from core.texts import text as _text
 
 __all__ = ["box_plot", "not_computable_box", "ordinal_box_plot", "outlier_count"]
 
@@ -141,28 +142,21 @@ def _outlier_warning(outliers: tuple[float, ...]) -> tuple[str, ...]:
     if not outliers:
         return ()
     listed, abbreviated = enumerate_values(outliers, separator=", ")
-    if len(outliers) == 1:
-        text = f"Hay 1 valor atípico ({listed}). Se señala, pero no se excluye de ningún cálculo."
-    else:
-        text = (
-            f"Hay {len(outliers)} valores atípicos ({listed}). "
-            "Se señalan, pero no se excluyen de ningún cálculo."
-        )
+    key = "aviso_atipico" if len(outliers) == 1 else "aviso_atipicos"
+    text = _text("caja", key, n=len(outliers), valores=listed)
     return (with_abbreviation_note(text, abbreviated, len(outliers)),)
 
 
 def _convention(options: CalcOptions) -> str:
     """Convenio vigente, con el detalle que distingue vallado de bigote."""
-    method = f"Cuartiles con el método de Hyndman-Fan tipo {int(options.quantile_type)}"
+    method = _text("caja", "metodo_de_los_cuartiles", tipo=int(options.quantile_type))
     if options.outlier_factor is None:
-        return (
-            "Detección de valores atípicos desactivada (Tabla 17): la caja se dibuja "
-            f"del mínimo al máximo observados. {method}."
-        )
-    return (
-        f"Criterio de Tukey con factor {format_number(options.outlier_factor)} × RIC. "
-        "Los bigotes llegan al dato observado más extremo que queda dentro del "
-        f"vallado, no al vallado. {method}."
+        return _text("caja", "convenio_sin_atipicos", metodo=method)
+    return _text(
+        "caja",
+        "convenio_tukey",
+        factor=format_number(options.outlier_factor),
+        metodo=method,
     )
 
 
@@ -184,23 +178,36 @@ def _substitution(
         f"RIC = {format_number(q3)} − {format_number(q1)} = {format_number(iqr)}"
     )
     if factor is None or lower_fence is None or upper_fence is None:
-        return (
-            f"{head} ; sin vallados, la detección de atípicos está desactivada ; "
-            f"bigotes en los valores observados extremos {format_number(lower_whisker)} "
-            f"y {format_number(upper_whisker)}."
+        return _text(
+            "caja",
+            "sustitucion_sin_vallados",
+            cuartiles=head,
+            inferior=format_number(lower_whisker),
+            superior=format_number(upper_whisker),
         )
     listed, abbreviated = enumerate_values(outliers, separator=", ")
     tail = (
-        "ninguno queda fuera"
+        _text("caja", "ninguno_queda_fuera")
         if not outliers
-        else f"quedan fuera {with_abbreviation_note(listed, abbreviated, len(outliers))}"
+        else _text(
+            "caja",
+            "quedan_fuera",
+            valores=with_abbreviation_note(listed, abbreviated, len(outliers)),
+        )
     )
-    return (
-        f"{head} ; vallados = {format_number(q1)} − {format_number(factor)} × "
-        f"{format_number(iqr)} = {format_number(lower_fence)} y {format_number(q3)} + "
-        f"{format_number(factor)} × {format_number(iqr)} = {format_number(upper_fence)} ; "
-        f"bigotes en los datos observados {format_number(lower_whisker)} y "
-        f"{format_number(upper_whisker)} ; {tail}."
+    return _text(
+        "caja",
+        "sustitucion_con_vallados",
+        cuartiles=head,
+        q1=format_number(q1),
+        q3=format_number(q3),
+        factor=format_number(factor),
+        ric=format_number(iqr),
+        vallado_inferior=format_number(lower_fence),
+        vallado_superior=format_number(upper_fence),
+        bigote_inferior=format_number(lower_whisker),
+        bigote_superior=format_number(upper_whisker),
+        atipicos=tail,
     )
 
 
@@ -209,20 +216,21 @@ def _alternative(values: tuple[float, ...], q1: float, q3: float, factor: float 
     other = _DEFAULT_FACTOR if factor is None or factor != _DEFAULT_FACTOR else _WIDE_FACTOR
     lower_fence, upper_fence = _fences(q1, q3, other)
     if not (math.isfinite(lower_fence) and math.isfinite(upper_fence)):
-        return (
-            f"Con el criterio de {format_number(other)} × RIC los vallados no cabrían en doble "
-            "precisión."
-        )
+        return _text("caja", "alternativa_sin_doble_precision", factor=format_number(other))
     _, outliers = _split(values, lower_fence, upper_fence)
     if not outliers:
-        outcome = "no habría ningún valor atípico"
+        outcome = _text("caja", "habria_ningun_atipico")
     elif len(outliers) == 1:
-        outcome = "habría 1 valor atípico"
+        outcome = _text("caja", "habria_un_atipico")
     else:
-        outcome = f"habría {len(outliers)} valores atípicos"
-    return (
-        f"Con el criterio de {format_number(other)} × RIC los vallados valdrían "
-        f"{format_number(lower_fence)} y {format_number(upper_fence)}, y {outcome}."
+        outcome = _text("caja", "habria_atipicos", n=len(outliers))
+    return _text(
+        "caja",
+        "alternativa",
+        factor=format_number(other),
+        inferior=format_number(lower_fence),
+        superior=format_number(upper_fence),
+        atipicos=outcome,
     )
 
 
@@ -243,16 +251,11 @@ def box_plot(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> BoxP
     Referencia: Lind, Marchal y Wathen, cap. 4; criterio de Tukey.
     """
     if variable.scale is Scale.ORDINAL:
-        raise DomainError(
-            f"La variable {variable.name!r} es ordinal: su diagrama de caja no tiene "
-            "vallados ni atípicos y se obtiene con ordinal_box_plot (Anexo A.5)."
-        )
+        raise DomainError(_text("caja", "caja_de_una_ordinal", nombre=variable.name))
     require_measure_scale("diagrama_caja", variable)
     values = sorted_values(variable)
     if not values:
-        raise DomainError(
-            f"La variable {variable.name!r} no tiene ningún valor válido: no hay caja que dibujar."
-        )
+        raise DomainError(_text("caja", "sin_valores_validos", nombre=variable.name))
 
     q1 = _quartile_value(variable, 1, options)
     median = _quartile_value(variable, 2, options)
@@ -262,10 +265,7 @@ def box_plot(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> BoxP
     lower_fence, upper_fence = (None, None) if factor is None else _fences(q1, q3, factor)
     representable = (q3 - q1, *(f for f in (lower_fence, upper_fence) if f is not None))
     if not all(math.isfinite(element) for element in representable):
-        raise DomainError(
-            f"El rango intercuartílico o los vallados de «{variable.name}» superan el mayor "
-            "valor representable en doble precisión: no se puede dibujar la caja (Tabla 31)."
-        )
+        raise DomainError(_text("caja", "caja_sin_doble_precision", nombre=variable.name))
     inside, outliers = _split(values, lower_fence, upper_fence)
     warnings = size_warnings(len(values)) + _outlier_warning(outliers)
 
@@ -277,8 +277,7 @@ def box_plot(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> BoxP
         # dibujar, así que se reducen a la caja.
         lower_whisker, upper_whisker = q1, q3
         warnings += (
-            f"Con el factor {format_number(cast(float, factor))} × RIC ninguna "
-            "observación queda dentro de los vallados: los bigotes se reducen a la caja.",
+            _text("caja", "aviso_bigotes_en_la_caja", factor=format_number(cast(float, factor))),
         )
 
     info = measure_info("diagrama_caja")
@@ -327,12 +326,7 @@ _FORMULA_ORDINAL = (
 
 
 def _ordinal_convention(categories: tuple[str, ...]) -> str:
-    return (
-        "Escala ordinal: cuartiles por el método de Hyndman-Fan tipo 1, sin "
-        "interpolación; bigotes en las categorías mínima y máxima observadas; sin "
-        "vallados ni valores atípicos, que exigirían restar categorías (Anexo A.5). "
-        f"Orden declarado: {format_category_order(categories)}."
-    )
+    return _text("caja", "convenio_ordinal", orden=format_category_order(categories))
 
 
 def _category(result: Result) -> str:
@@ -357,15 +351,10 @@ def ordinal_box_plot(variable: Variable) -> OrdinalBoxPlot:
     Referencia: Lind, Marchal y Wathen, cap. 4; Hyndman y Fan (1996), tipo 1.
     """
     if variable.scale is Scale.METRIC:
-        raise DomainError(
-            f"La variable {variable.name!r} no es ordinal: su diagrama de caja se obtiene "
-            "con box_plot."
-        )
+        raise DomainError(_text("caja", "caja_de_una_no_ordinal", nombre=variable.name))
     require_measure_scale("diagrama_caja", variable)
     if variable.valid_n == 0:
-        raise DomainError(
-            f"La variable {variable.name!r} no tiene ningún valor válido: no hay caja que dibujar."
-        )
+        raise DomainError(_text("caja", "sin_valores_validos", nombre=variable.name))
 
     quartiles = [
         quartile(variable, 1, DEFAULT_OPTIONS),
@@ -401,12 +390,15 @@ def ordinal_box_plot(variable: Variable) -> OrdinalBoxPlot:
             definition=info.definition,
             formula_latex=_FORMULA_ORDINAL,
             convention=_ordinal_convention(categories),
-            substitution=(
-                "Frecuencias relativas acumuladas: "
-                f"{with_abbreviation_note(listing, abbreviated, len(categories))} ⇒ "
-                f"Q1 = «{q1}», Me = «{median}» y Q3 = «{q3}», las primeras categorías con "
-                f"H ≥ 0.25, 0.5 y 0.75 ; bigotes en «{lowest}» y «{highest}», las "
-                "categorías observadas extremas."
+            substitution=_text(
+                "caja",
+                "sustitucion_ordinal",
+                acumuladas=with_abbreviation_note(listing, abbreviated, len(categories)),
+                q1=q1,
+                mediana=median,
+                q3=q3,
+                inferior=lowest,
+                superior=highest,
             ),
             reference=info.reference,
         ),

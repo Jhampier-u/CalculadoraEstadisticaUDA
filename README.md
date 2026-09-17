@@ -146,7 +146,12 @@ HTMX, sin compilación de JavaScript ni marco de frontend (RES-05).
   tres a partir de ahí, sin desplazamiento horizontal.
 - **Textos** en `app/resources/es.toml` (RNF-I18N-01). Una prueba recorre las plantillas y falla
   si encuentra un texto incrustado, una operación aritmética o código o estilos en línea, que
-  impedirían la política de seguridad de contenidos (RF-COM-03).
+  impedirían la política de seguridad de contenidos (RF-COM-03). Los del núcleo (advertencias,
+  motivos, convenios, sustituciones, errores y catálogo) están en `core/es.toml`, y la semilla del
+  glosario y del recorrido, en `app/resources/glosario.toml` y `app/resources/recorrido.toml`;
+  [`tests/unit/test_textos_externalizados.py`](tests/unit/test_textos_externalizados.py) falla si
+  vuelve a escribirse un texto en ese código. Las descripciones de la documentación de la API
+  siguen en `app/schemas` y `app/api`, de donde FastAPI las publica en el contrato OpenAPI.
 
 ### Rejilla de datos
 
