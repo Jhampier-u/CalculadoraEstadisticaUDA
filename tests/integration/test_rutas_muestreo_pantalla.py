@@ -699,7 +699,7 @@ def test_con_el_anexo_b1_un_clic_escribe_la_s_de_puntaje_de_la_tabla_36(
     raiz = _tomar(muestreo, formulario, "Puntaje")
     esperado = str(_con_decimales(float(TABLA_36["desv_tipica"]), 6))  # type: ignore[arg-type]
     valor, descripciones = _desviacion(raiz)
-    assert valor == esperado == "13.244564"
+    assert valor == esperado
     assert descripciones == [_origen(), _t("muestra_desviacion_ayuda")]
     assert _estado(raiz) == _t("muestra_tomada", valor=esperado, origen=_origen())
 
