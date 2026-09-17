@@ -56,6 +56,14 @@ map $request_uri $ce_formato_de_error {
     default               html;
 }
 
+# Quién va a leer la negativa de un envío demasiado grande, que escribe la aplicación en una ruta
+# interna y por eso no sabe adónde iba el envío (RNF-USA-07, E-28): quien pega en la rejilla no sabe
+# de JSON. La misma regla que usa la aplicación para sus errores: lo de /api es de la interfaz.
+map $request_uri $ce_destinatario_de_la_negativa {
+    ~^/api(/|\?|$)  api;
+    default         screen;
+}
+
 # Un 504 puede ser de dos clases, y no dicen lo mismo. Si Nginx no llegó a conectar con la
 # aplicación —la dirección de un contenedor que ya no existe se pierde sin rechazo, y vence
 # proxy_connect_timeout—, la aplicación no responde: la página es la del 502. Si conectó y la
@@ -239,6 +247,7 @@ server {
         proxy_set_header        Content-Length            "";
         proxy_set_header        Transfer-Encoding         "";
         proxy_set_header        X-Original-Content-Length $http_content_length;
+        proxy_set_header        X-Rejected-Audience       $ce_destinatario_de_la_negativa;
         proxy_set_header        Host                      $host;
         proxy_set_header        X-Real-IP                 $remote_addr;
         proxy_set_header        X-Forwarded-For           $remote_addr;

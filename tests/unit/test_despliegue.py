@@ -497,6 +497,49 @@ def test_la_negativa_se_pide_a_la_aplicacion_sin_el_cuerpo(cabecera: str, ruta: 
     assert re.search(r"proxy_pass\s+http://aplicacion;", negativa)
 
 
+def _destinatario_de_la_negativa(plantilla: str) -> dict[str, str]:
+    mapa = re.search(
+        r"^map\s+\$request_uri\s+\$ce_destinatario_de_la_negativa\s*\{\n(.*?)^\}",
+        plantilla,
+        flags=re.M | re.S,
+    )
+    assert mapa is not None, "falta quién lee la negativa de un envío demasiado grande"
+    return dict(re.findall(r"^\s+(\S+)\s+(\S+);", mapa[1], flags=re.MULTILINE))
+
+
+@pytest.mark.parametrize(
+    ("ruta", "destinatario"),
+    [
+        ("/api/v1/datasets", "api"),
+        ("/api", "api"),
+        ("/api?x=1", "api"),
+        ("/fragmentos/rejilla/celdas", "screen"),
+        ("/fragmentos/rejilla/pegado", "screen"),
+        ("/", "screen"),
+        ("/apis", "screen"),
+    ],
+)
+def test_la_negativa_general_dice_a_la_aplicacion_quien_la_va_a_leer(
+    ruta: str, destinatario: str
+) -> None:
+    """RNF-USA-07, nota de WP5 en la integración de la E-28: a quien pega más de lo que cabe en la
+    rejilla, la negativa le aconsejaba importar el conjunto «que ocupa menos que en JSON». La
+    aplicación solo ve la ruta interna; el proxy le dice si el envío iba a /api o a la pantalla,
+    con la misma regla que usa la aplicación para sus propios errores."""
+    plantilla = _texto(NGINX)
+    mapa = _destinatario_de_la_negativa(plantilla)
+    elegido = mapa["default"]
+    for patron, valor in mapa.items():
+        if patron.startswith("~") and re.search(patron[1:], ruta):
+            elegido = valor
+            break
+    assert elegido == destinatario
+    negativa = _rutas_nginx(_servidor_https(plantilla))[NEGATIVA_GENERAL]
+    assert re.search(
+        r"proxy_set_header\s+X-Rejected-Audience\s+\$ce_destinatario_de_la_negativa;", negativa
+    )
+
+
 def test_la_ruta_de_la_negativa_no_se_alcanza_desde_fuera() -> None:
     """Solo la usa el proxy. Desde fuera no hay nada que ver en ella."""
     rutas = _rutas_nginx(_servidor_https(_texto(NGINX)))
