@@ -18,6 +18,7 @@ from app.resources import text
 from app.sessions import (
     ACCOUNT_COOKIE,
     SESSION_COOKIE,
+    UNVERIFIED_SESSIONS,
     account_of,
     cookie_options,
     is_valid_token,
@@ -34,6 +35,7 @@ __all__ = [
     "now",
     "request_id_of",
     "session_owner",
+    "session_unverified",
     "settings_of",
 ]
 
@@ -91,6 +93,17 @@ def account_owner(request: Request) -> str | None:
         now=int(time.time()),
     )
     return None if user is None else f"usuario:{user}"
+
+
+def session_unverified(request: Request, cookie: str) -> bool:
+    """Si la petición trajo esa sesión firmada y no se pudo comprobar, porque la base de datos no
+    respondía (E-28, ASVS 4.0.3 V3.3.1).
+
+    Las rutas la ven como si no estuviera, que es lo seguro para usarla; pero salir no puede dar
+    por cerrada una sesión que sigue abierta en el servidor.
+    """
+    state = request.scope.get("state") or {}
+    return cookie in state.get(UNVERIFIED_SESSIONS, frozenset())
 
 
 Owner = Annotated[str, Depends(session_owner)]

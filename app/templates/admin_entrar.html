@@ -1,4 +1,4 @@
-{# La puerta de la administración de contenidos (E-24). Provisional: el E-25 la sustituye por la cuenta institucional con rol de administrador (RF-SES-04, RF-SES-11). #}
+{# La puerta de la administración de contenidos (RF-SES-11, decisión 12 del E-28): una cuenta institucional con el rol de administrador y la clave de administración. Sin alguno de los dos, dice qué falta y cómo se consigue. #}
 {% extends "base.html" %}
 {% block cuerpo %}
 <main class="admin admin--entrar">
@@ -6,6 +6,8 @@
   {% if mensaje %}
   <p class="tarjeta__retirada" role="alert">{{ mensaje }}</p>
   {% endif %}
+  <p class="campo__ayuda">{{ t('admin_acceso_dos_factores') }}</p>
+  {% if puerta == 'clave' %}
   <form class="admin__formulario" method="post" action="/admin/entrar">
     <div class="campo">
       <label class="campo__etiqueta" for="clave">{{ t('admin_clave') }}</label>
@@ -13,6 +15,17 @@
     </div>
     <button class="boton boton--principal" type="submit">{{ t('admin_entrar') }}</button>
   </form>
-  <p class="campo__ayuda">{{ t('admin_aviso_provisional') }}</p>
+  {% elif puerta == 'salida_pendiente' %}
+  <form method="post" action="/admin/salir">
+    <button class="boton boton--discreto" type="submit">{{ t('admin_salir') }}</button>
+  </form>
+  {% elif puerta == 'sin_cuenta' %}
+  <p>{{ t('admin_acceso_sin_cuenta') }}</p>
+  <p><a class="enlace-boton" href="/">{{ t('admin_acceso_ir_a_la_cuenta') }}</a></p>
+  {% elif puerta == 'sin_rol' %}
+  <p>{{ t('admin_acceso_sin_rol') }}</p>
+  {% elif puerta == 'sin_registro' %}
+  <p>{{ t('admin_acceso_sin_registro') }}</p>
+  {% endif %}
 </main>
 {% endblock %}

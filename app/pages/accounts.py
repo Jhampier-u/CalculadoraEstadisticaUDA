@@ -30,7 +30,7 @@ from pymongo.errors import ConnectionFailure
 from starlette.concurrency import run_in_threadpool
 
 from app.api.analyses import register_analysis
-from app.api.dependencies import account_owner, database_of, now, settings_of
+from app.api.dependencies import account_owner, database_of, now, session_unverified, settings_of
 from app.logging_config import exception_summary, get_logger
 from app.pages.canvas import cards_response
 from app.pages.identity import account_context, current_account
@@ -39,7 +39,10 @@ from app.repositories.analyses import AnalysisRepository
 from app.repositories.catalog import load_catalog
 from app.repositories.datasets import DatasetRepository
 from app.repositories.users import (
+    ADMINISTRATOR,
     Account,
+    Role,
+    assign_role,
     claim,
     delete_account,
     pending_verification,
@@ -66,11 +69,14 @@ from app.services.catalog import stored_editorial
 from app.services.mail import MailError, registration_enabled
 from app.sessions import (
     ACCOUNT_COOKIE,
+    ADMIN_COOKIE,
     LINK_COOKIE,
     SESSION_COOKIE,
     account_cookie,
     account_options,
+    admin_options,
     cookie_options,
+    deletion_options,
     is_valid_token,
     link_mark,
     link_matches,
@@ -203,6 +209,7 @@ async def use_link(request: Request, query: Annotated[TokenQuery, Query()]) -> R
         if link_matches(request.cookies.get(LINK_COOKIE), digest, settings.session_secret):
             account = await verify(database, digest, now=now())
             if account is not None:
+                await _sync_role(database, account, settings.admin_emails)
                 await _claim_session(request, database, account)
         else:
             # Abierto en otro navegador: ni se entra ni se gasta. Quien lo pidió puede
@@ -239,6 +246,14 @@ async def use_link(request: Request, query: Annotated[TokenQuery, Query()]) -> R
     return response
 
 
+async def _sync_role(database: Database, account: Account, administrators: frozenset[str]) -> None:
+    """Al entrar, la cuenta recibe el rol de administrador si su correo está en ``CE_ADMIN_CORREO``,
+    y lo pierde si ha dejado de estar (RF-SES-11, decisión 12 del E-28)."""
+    role: Role = ADMINISTRATOR if account.email in administrators else "usuario"
+    if account.role != role:
+        await assign_role(database, account.id, role)
+
+
 async def _claim_session(request: Request, database: Database, account: Account) -> None:
     """Pasa a la cuenta lo que tenía la sesión anónima, para no perder el trabajo en curso."""
     token = request.cookies.get(SESSION_COOKIE)
@@ -256,26 +271,61 @@ async def leave(request: Request) -> Response:
     """Cierra la sesión de la cuenta y devuelve a la sesión anónima que hubiera.
 
     La cierra en el servidor, no solo en este navegador: sube la generación de sesión de la
-    cuenta, y ninguna copia de la cookie vuelve a valer (E-27, ASVS 4.0 V3.3.1).
+    cuenta, y ninguna copia de la cookie vuelve a valer (E-27, ASVS 4.0 V3.3.1). Con ella cae la
+    sesión de administración de la misma persona, si la tenía (decisión 12 del E-28).
+
+    Desde el E-28 (ASVS 4.0.3 V3.3.1 y V8.2.3):
+
+    - si la base de datos no responde, la sesión sigue abierta en el servidor, y no se finge lo
+      contrario: se dice, con 503, y la cookie se queda para volver a pulsar «Salir»;
+    - la cookie se borra con los mismos atributos con que se puso: el navegador no borra una
+      cookie ``__Host-`` sin ``Secure``;
+    - la pantalla entera se vuelve a cargar como anónima (``HX-Redirect``): la rejilla y el
+      lienzo de la cuenta no se quedan a la vista de quien se siente después.
     """
+    settings = settings_of(request)
     owner = account_owner(request)
+    if owner is None and session_unverified(request, ACCOUNT_COOKIE):
+        return _session_still_open(request)
     if owner is not None:
         try:
             await revoke_sessions(await database_of(request), owner.removeprefix("usuario:"))
         except ConnectionFailure as error:
             _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
+            return _session_still_open(request)
     response = _panel(
         request,
         {
             "cuenta": None,
-            "registro_activo": registration_enabled(settings_of(request)),
+            "registro_activo": registration_enabled(settings),
             "aviso_caducidad": True,
-            "horas_caducidad": settings_of(request).session_hours,
+            "horas_caducidad": settings.session_hours,
             "mensaje": t("cuenta_sesion_cerrada"),
         },
     )
-    response.delete_cookie(ACCOUNT_COOKIE, path="/")
+    _forget_sessions(response)
+    response.headers["HX-Redirect"] = "/"
     return response
+
+
+def _session_still_open(request: Request) -> HTMLResponse:
+    """El panel de una sesión que no se ha podido cerrar: lo dice y deja «Salir» a mano."""
+    settings = settings_of(request)
+    context = {
+        "cuenta": None,
+        "sesion_abierta": True,
+        "registro_activo": registration_enabled(settings),
+        "aviso_caducidad": False,
+        "horas_caducidad": settings.session_hours,
+        "mensaje": t("cuenta_salida_fallida"),
+    }
+    return _panel(request, context, status=503)
+
+
+def _forget_sessions(response: Response) -> None:
+    """Borra del navegador la sesión de la cuenta y la de administración, con sus atributos."""
+    response.delete_cookie(ACCOUNT_COOKIE, **deletion_options(account_options()))
+    response.delete_cookie(ADMIN_COOKIE, **deletion_options(admin_options()))
 
 
 # ─────────────────────────────── guardar y recuperar (CU-11) ───────────────────────────────
@@ -477,6 +527,13 @@ async def erase(request: Request, form: Annotated[DeleteForm, Form()]) -> Respon
         _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
         return _message(request, t("cuenta_sin_base_de_datos"), status=503)
     _logger.info("cuenta_borrada")
-    response = _message(request, t("cuenta_borrada"))
-    response.delete_cookie(ACCOUNT_COOKIE, path="/")
+    # La página «Mi cuenta» enseña el correo y los análisis de una cuenta que ya no existe: la
+    # respuesta la sustituye entera, con el aviso y la vuelta a la calculadora (E-28, V8.2.3).
+    response = templates.TemplateResponse(
+        request,
+        "fragmentos/cuenta_borrada.html",
+        {},
+        headers={"HX-Retarget": "body", "HX-Reswap": "innerHTML"},
+    )
+    _forget_sessions(response)
     return response

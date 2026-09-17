@@ -12,6 +12,7 @@ comparten, y no del contexto del registro, que ya se ha limpiado.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from typing import Final
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -25,6 +26,8 @@ from app.resources import text, texts
 from app.schemas.errors import ErrorBody, ErrorDetail
 
 __all__ = [
+    "API_DOWNLOAD",
+    "API_PATH_PREFIX",
     "ApiError",
     "error_response",
     "register_exception_handlers",
@@ -33,6 +36,15 @@ __all__ = [
 ]
 
 _logger = get_logger(__name__)
+
+API_PATH_PREFIX: Final = "/api/"
+"""Lo que es de la interfaz de programación y no de la pantalla."""
+
+API_DOWNLOAD: Final = 'attachment; filename="api.json"'
+"""Cómo se entrega toda respuesta JSON de la interfaz: como archivo (ASVS 4.0.3 V14.4.2, E-28).
+
+La pone :class:`app.security.ResponseHeadersMiddleware`; el error interno, que Starlette escribe
+fuera de todos los middleware, la lleva desde su propio manejador."""
 
 _HTTP_CODES = {404: "no_encontrado", 405: "metodo_no_permitido"}
 
@@ -223,11 +235,14 @@ async def _unhandled_handler(request: Request, exc: Exception) -> JSONResponse:
     # Se registra el tipo y dónde ocurrió, no el mensaje: el mensaje de una
     # excepción puede arrastrar valores de los datos del usuario (RNF-FIA-04).
     _logger.error("excepcion_no_controlada", request_id=request_id, **exception_summary(exc))
+    headers = {"X-Request-ID": request_id}
+    if request.url.path.startswith(API_PATH_PREFIX):
+        headers["Content-Disposition"] = API_DOWNLOAD
     return error_response(
         500,
         "error_interno",
         text("errores", "error_interno", identificador=request_id),
-        headers={"X-Request-ID": request_id},
+        headers=headers,
     )
 
 

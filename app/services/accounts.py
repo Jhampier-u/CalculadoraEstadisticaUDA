@@ -40,8 +40,11 @@ __all__ = [
 INSTITUTIONAL_EMAIL: Final = re.compile(r"[a-z0-9._%+-]+@([a-z0-9-]+\.)*uazuay\.edu\.ec")
 """El correo institucional de la Universidad del Azuay (RF-SES-04), como en el documento."""
 
-VERIFICATION_MINUTES: Final = 30
-"""Lo que vale un enlace. Suficiente para abrir el correo, poco para dejarlo olvidado."""
+VERIFICATION_MINUTES: Final = 10
+"""Lo que vale un enlace. Suficiente para abrir el correo, poco para dejarlo olvidado.
+
+Diez minutos desde el E-28, que es lo que ASVS 4.0.3 V2.7.2 fija para un código enviado por otro
+canal; hasta entonces eran 30."""
 
 LINK_RESEND_SECONDS: Final = 60
 """Lo que hay que esperar para pedir otro enlace a la misma dirección (E-27, ASVS 4.0 V2.2.1).

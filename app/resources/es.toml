@@ -22,6 +22,15 @@ importacion = "No se ha podido importar el archivo: revise los problemas indicad
 base_de_datos_no_disponible = "La base de datos no está disponible en este momento. Vuelva a intentarlo en unos segundos."
 imagenes_no_disponibles = "No se han podido dibujar las imágenes del gráfico en este momento. Vuelva a intentarlo en unos segundos, o pida el gráfico sin «representaciones»."
 servidor_ocupado = "El servidor está atendiendo ahora otras operaciones con muchos datos y no ha podido empezar la suya. Vuelva a intentarlo en unos segundos."
+# WP1 · Seguridad (E-28, ASVS 4.0.3 nivel 1). La negativa a una petición de otra página (V4.2.2,
+# V13.2.3) y los errores de arranque de una clave débil o de la lista de administradores
+# (RNF-SEG-05, decisiones 4 y 12). Los de arranque no repiten nunca el valor recibido.
+origen_no_permitido = "No se ha atendido la operación porque la petición llega desde otra página y no desde la propia Calculadora Estadística: por seguridad, lo que cambia datos solo se acepta desde la aplicación. Vuelva a la Calculadora y repita la operación desde ella."
+clave_de_ejemplo = 'Es la clave de ejemplo de .env.example, que conoce cualquiera que lea el repositorio. Genere una propia con: python -c "import secrets; print(secrets.token_urlsafe(32))"'
+clave_corta = 'Tiene menos de {minimo} caracteres. Genere una con: python -c "import secrets; print(secrets.token_urlsafe(32))"'
+clave_poco_variada = 'Repite casi siempre los mismos caracteres: necesita al menos {minimo} distintos, y que ninguno ocupe más de la mitad de la clave. Genere una con: python -c "import secrets; print(secrets.token_urlsafe(32))"'
+administradores_sin_correo = "Falta al menos un correo institucional: escriba los de quienes administran los contenidos, separados por comas."
+administradores_no_institucionales = "Todos los correos de la lista tienen que ser institucionales, terminados en uazuay.edu.ec, y estar separados por comas."
 medida_fallida = "No se ha podido calcular esta medida. Si persiste, comuníquelo indicando el identificador {identificador}."
 
 # Mensajes de cada problema de validación, por su tipo: los de pydantic con su
@@ -252,9 +261,8 @@ admin_clave = "Clave de administración"
 admin_entrar = "Entrar"
 admin_salir = "Salir"
 admin_clave_incorrecta = "La clave no es correcta."
-admin_sesion_cerrada = "Ha salido de la administración de contenidos."
+admin_sesion_cerrada = "Ha salido de la administración de contenidos y de su cuenta, en todos los navegadores."
 admin_sin_base_de_datos = "No se puede administrar el contenido ahora mismo: la base de datos no responde."
-admin_aviso_provisional = "Acceso provisional con la clave del entorno, hasta que las cuentas institucionales sustituyan esta puerta."
 admin_solo_contenido = "Aquí se edita lo que la aplicación dice, nunca lo que calcula: ni los datos ni los análisis de los usuarios son accesibles desde esta pantalla."
 admin_catalogo = "Catálogo de estadísticos"
 admin_tutorial_paso = "Pasos del recorrido"
@@ -281,6 +289,20 @@ admin_columna_quien = "Quién"
 admin_columna_accion = "Acción"
 admin_columna_contenido = "Contenido"
 admin_columna_clave = "Clave"
+# WP1 · Seguridad (E-28). La puerta de la administración con dos factores (decisión 12, ASVS 4.0.3
+# V4.3.1), que sustituye al aviso de acceso provisional: qué hace falta y, si falta algo, cómo se
+# consigue. Y los avisos de salir sin base de datos (V3.3.1) y de lo que se guarda al pedir el
+# enlace de acceso (V8.3.3).
+admin_acceso_dos_factores = "La administración de contenidos pide dos cosas: haber entrado con una cuenta institucional que tenga el rol de administrador y la clave de administración."
+admin_acceso_sin_cuenta = "Entre primero con su correo institucional desde la pantalla principal, con el enlace que le llegará, y vuelva después a esta página para escribir la clave."
+admin_acceso_ir_a_la_cuenta = "Ir a la pantalla principal para entrar"
+admin_acceso_sin_rol = "Su cuenta no tiene el rol de administrador de contenidos. Lo reciben al entrar las cuentas cuyo correo está en la lista de administradores de esta instalación: si debería tenerlo, pida que añadan su correo y vuelva a entrar con su cuenta."
+admin_acceso_sin_registro = "Esta instalación no tiene cuentas institucionales, porque el registro no está activo, así que tampoco hay acceso a la administración de contenidos. Quien opera la instalación puede activar el registro con un servidor de correo."
+admin_clave_intentos = "Se ha escrito una clave incorrecta demasiadas veces desde esta cuenta. Por seguridad, espere {minutos} minutos antes de volver a intentarlo."
+admin_salida_fallida = "No se ha podido cerrar la sesión de administración porque la base de datos no responde, así que sigue abierta. Vuelva a pulsar «Salir» en unos segundos."
+cuenta_salida_fallida = "No se ha podido cerrar su sesión porque la base de datos no responde, así que sigue abierta. Vuelva a pulsar «Salir» en unos segundos."
+cuenta_entrar_privacidad = "Al pedir el enlace se guardan su correo institucional y la fecha de alta, solo para identificar su cuenta."
+privacidad_que_auditoria = "Si administra los contenidos, el registro de cambios guarda su correo junto a cada cambio que haga, para saber quién lo hizo. Esa línea se conserva aunque borre su cuenta."
 tabla_copiada = "Tabla copiada al portapapeles."
 tabla_no_copiada = "No se ha podido copiar la tabla al portapapeles."
 grafico_histograma = "Histograma"
@@ -540,7 +562,7 @@ privacidad_entrada = "Esta página dice qué guarda la Calculadora Estadística 
 privacidad_que_titulo = "Qué se conserva"
 privacidad_que_datos = "Los datos que usted carga o escribe en la rejilla, y los resultados de los análisis que calcula con ellos."
 privacidad_que_cuenta = "Si crea una cuenta, su correo institucional y la fecha en que la creó. Nada más: ni nombre, ni cédula, ni contraseña, porque se entra con un enlace de un solo uso."
-privacidad_que_cookies = "En su navegador, solo cookies técnicas: la de la sesión, la de la cuenta si entra con ella, una marca de media hora mientras usa un enlace de acceso, el punto en que dejó el recorrido guiado y, solo para quien administra los contenidos, la de administración. Ninguna es de terceros ni sirve para seguirle."
+privacidad_que_cookies = "En su navegador, solo cookies técnicas: la de la sesión, la de la cuenta si entra con ella, una marca de diez minutos mientras usa un enlace de acceso, el punto en que dejó el recorrido guiado y, solo para quien administra los contenidos, la de administración. Ninguna es de terceros ni sirve para seguirle."
 privacidad_que_registro = "En los registros técnicos del servidor, un identificador aleatorio por petición, el tipo de operación —la forma de la ruta, sin identificadores ni nombres—, el código de respuesta y el tiempo que tardó. Nunca su dirección, su correo, sus datos ni el contenido de sus celdas."
 privacidad_cuanto_titulo = "Cuánto tiempo"
 privacidad_cuanto_anonima = "Sin cuenta, lo que cargue se borra solo a las {horas} horas de la última modificación. Lo borra la base de datos por sí misma, y el borrado es irreversible."

@@ -23,6 +23,7 @@ from app.api.dependencies import session_owner
 from app.config import Settings
 from app.sessions import (
     ACCOUNT_COOKIE,
+    ADMIN_COOKIE,
     ADMIN_HOURS,
     SESSION_COOKIE,
     SessionClaim,
@@ -33,6 +34,7 @@ from app.sessions import (
     admin_claim,
     admin_cookie,
     admin_of,
+    admin_options,
     cookie_options,
     is_valid_token,
     new_token,
@@ -105,12 +107,25 @@ def test_la_cookie_es_httponly_samesite_y_segura_siempre() -> None:
 
 def test_la_cookie_lleva_el_prefijo_que_impide_fijarla_desde_otro_subdominio() -> None:
     """``__Host-`` obliga al navegador a exigir Secure, Path=/ y ningún dominio: otro
-    subdominio de uazuay.edu.ec no puede escribir la sesión de nadie."""
+    subdominio de uazuay.edu.ec no puede escribir la sesión de nadie.
+
+    Desde el E-28 también la de administración, que antes llevaba ``__Secure-`` para limitarla a
+    ``/admin``: ASVS 4.0.3 V3.4.4 pide ``__Host-`` en toda cookie de sesión, y la administración
+    ya no es una identidad aparte, sino la cuenta del administrador con un segundo factor.
+    """
     assert SESSION_COOKIE.startswith("__Host-")
     assert ACCOUNT_COOKIE.startswith("__Host-")
+    assert ADMIN_COOKIE.startswith("__Host-")
     opciones = cookie_options(Settings.model_validate(AJUSTES))
     assert (opciones["secure"], opciones["path"]) == (True, "/")
     assert (account_options()["secure"], account_options()["path"]) == (True, "/")
+    assert admin_options() == {
+        "max_age": ADMIN_HOURS * 3600,
+        "httponly": True,
+        "samesite": "strict",
+        "secure": True,
+        "path": "/",
+    }
 
 
 # ─────────────────────────────── dependencia ───────────────────────────────
@@ -180,6 +195,10 @@ def test_la_sesion_de_administrador_va_firmada_y_caduca() -> None:
     assert admin_of(galleta, SecretStr("otra clave de treinta y dos caracteres"), now=ahora) is None
 
 
+ALEATORIO = "N" * 43
+"""Un aleatorio con la forma de los de ``secrets.token_urlsafe(32)``."""
+
+
 @pytest.mark.parametrize(
     "valor",
     [
@@ -188,15 +207,68 @@ def test_la_sesion_de_administrador_va_firmada_y_caduca() -> None:
         "sin-partes",
         "a:b:c",
         "a:b:c:d",
+        "a:b:c:d:e",
         "zzz:0:1800000000:" + "0" * 64,
-        "a" * 24 + ":x:1800000000:" + "0" * 64,
-        "a" * 24 + ":0:x:" + "0" * 64,
-        "a" * 24 + ":-1:1800000000:" + "0" * 64,
+        "a" * 24 + ":0:1800000000:" + "0" * 64,
+        "zzz:0:1800000000:" + ALEATORIO + ":" + "0" * 64,
+        "a" * 24 + ":x:1800000000:" + ALEATORIO + ":" + "0" * 64,
+        "a" * 24 + ":0:x:" + ALEATORIO + ":" + "0" * 64,
+        "a" * 24 + ":-1:1800000000:" + ALEATORIO + ":" + "0" * 64,
+        "a" * 24 + ":0:1800000000:" + "N" * 42 + ":" + "0" * 64,
+        "a" * 24 + ":0:1800000000:" + "N" * 42 + "$:" + "0" * 64,
+        "a" * 24 + ":0:1800000000::" + "0" * 64,
     ],
 )
 def test_una_sesion_firmada_con_otra_forma_se_descarta(valor: str | None) -> None:
     assert admin_of(valor, CLAVE, now=1_800_000_000) is None
     assert account_of(valor, CLAVE, now=1_800_000_000) is None
+
+
+# ──────────── testigo aleatorio en las sesiones firmadas (RNF-SEG-05, decisión 4) ────────────
+
+FIRMADAS = pytest.mark.parametrize(
+    ("fabrica", "lectura"),
+    [(account_cookie, account_claim), (admin_cookie, admin_claim)],
+    ids=["cuenta", "administracion"],
+)
+
+
+@FIRMADAS
+def test_dos_entradas_dan_cookies_distintas(fabrica: Any, lectura: Any) -> None:
+    """RNF-SEG-05: «un testigo aleatorio de al menos 128 bits». Hasta el E-28 la cookie de una
+    cuenta era la misma cada vez que su dueño entraba en el mismo segundo: usuario, generación,
+    caducidad y firma, sin nada que no se pudiera volver a calcular con la clave."""
+    ahora = 1_800_000_000
+    galletas = {fabrica("d" * 24, 2, CLAVE, now=ahora) for _ in range(100)}
+    assert len(galletas) == 100
+    assert all(lectura(g, CLAVE, now=ahora) == SessionClaim("d" * 24, 2) for g in galletas)
+
+
+@FIRMADAS
+def test_la_cookie_lleva_un_aleatorio_de_256_bits(fabrica: Any, lectura: Any) -> None:
+    """32 bytes de ``secrets``: 43 caracteres de base64 para URL, que es lo que valida la lectura."""
+    galleta = fabrica("e" * 24, 0, CLAVE, now=1_800_000_000)
+    usuario, generacion, caduca, aleatorio, firma = galleta.split(":")
+    assert (usuario, generacion) == ("e" * 24, "0")
+    assert caduca.isdigit() and len(firma) == 64
+    assert len(aleatorio) == 43 and is_valid_token(aleatorio)
+
+
+@FIRMADAS
+def test_alterar_el_aleatorio_invalida_la_cookie(fabrica: Any, lectura: Any) -> None:
+    """La firma cubre el aleatorio: cambiarlo, aunque sea por otro bien formado, invalida la cookie."""
+    ahora = 1_800_000_000
+    galleta = fabrica("f" * 24, 1, CLAVE, now=ahora)
+    usuario, generacion, caduca, aleatorio, firma = galleta.split(":")
+    otro_caracter = ("A" if aleatorio[0] != "A" else "B") + aleatorio[1:]
+    otro_aleatorio = new_token()
+    for cambiado in (otro_caracter, otro_aleatorio):
+        retocada = ":".join((usuario, generacion, caduca, cambiado, firma))
+        assert lectura(retocada, CLAVE, now=ahora) is None
+    # Y la firma de una cookie no vale para el aleatorio de otra.
+    otra = fabrica("f" * 24, 1, CLAVE, now=ahora)
+    mezcla = ":".join((*otra.split(":")[:4], firma))
+    assert lectura(mezcla, CLAVE, now=ahora) is None
 
 
 @pytest.mark.parametrize(

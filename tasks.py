@@ -16,6 +16,7 @@ import contextlib
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -198,12 +199,20 @@ def contrato() -> int:
 
 
 def _variables_de_ejemplo() -> dict[str, str]:
-    """Las variables de .env.example: la aplicación no se construye sin configuración."""
+    """Las variables de .env.example: la aplicación no se construye sin configuración.
+
+    Salvo sus claves, que la aplicación rechaza por ser de ejemplo (RNF-SEG-05, E-28): para
+    escribir el contrato basta con unas de usar y tirar, que no se guardan en ningún sitio.
+    """
     ejemplo = (RAIZ / ".env.example").read_text(encoding="utf-8")
-    return {
+    variables = {
         nombre: valor.strip()
         for nombre, valor in re.findall(r"^(CE_[A-Z_]+)=([^#\n]*)", ejemplo, flags=re.MULTILINE)
     }
+    for nombre in variables:
+        if nombre.startswith("CE_CLAVE_"):
+            variables[nombre] = secrets.token_urlsafe(32)
+    return variables
 
 
 def vulnerabilidades() -> int:
