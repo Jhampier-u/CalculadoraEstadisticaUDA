@@ -1,6 +1,6 @@
 # Demostraciones en el navegador del E-28
 
-Calculadora Estadística UDA · 16 y 17 de septiembre de 2026 · ERS v1.3
+Calculadora Estadística UDA · 16 de septiembre de 2026 · ERS v1.3
 
 Las demostraciones de la fase de corrección que cita [`conformidad.md`](conformidad.md), tal como se
 anotaron al hacerlas: con la aplicación ejecutada con uvicorn sobre un MongoDB efímero en un contenedor
@@ -27,7 +27,7 @@ uvicorn local (puerto 8019) + MongoDB efímero (27019), navegador del panel de l
    datos que cambian: 2.», la celda sigue en 62 hasta confirmar; «Sustituir» → 90 · Medicina.
 4. Recargar la página: nombres, escalas y las cuatro filas intactos.
 
-## S-1 y S-2 · Enlace de acceso con el testigo en el fragmento — 17-sep-2026, commit 51554dd (rama s2-enlace-fragmento)
+## S-1 y S-2 · Enlace de acceso con el testigo en el fragmento — 16-sep-2026, commit 51554dd (rama s2-enlace-fragmento)
 
 uvicorn local (puerto 8029) + MongoDB efímero (27029, contenedor ce-uda-demo-s2) + buzón SMTP local
 (scratchpad/buzon.py, puerto 1025), claves aleatorias nuevas; navegador del panel de la aplicación.
@@ -46,7 +46,7 @@ uvicorn local (puerto 8029) + MongoDB efímero (27029, contenedor ce-uda-demo-s2
    válido. Pida uno nuevo desde la pantalla principal.»: el testigo llegó por POST y ya estaba gastado.
 Entorno parado: uvicorn y buzón detenidos, contenedor ce-uda-demo-s2 parado (--rm), enlace capturado borrado.
 
-## RF-IUS-07 · Aviso de errores fuera de la rejilla — 17-sep-2026, rama avisos-de-error (sobre master con WP3)
+## RF-IUS-07 · Aviso de errores fuera de la rejilla — 16-sep-2026, rama avisos-de-error (sobre master con WP3)
 
 uvicorn local (8031) + MongoDB efímero (27031, contenedor ce-uda-demo-avisos); navegador del panel.
 
@@ -64,7 +64,7 @@ uvicorn local (8031) + MongoDB efímero (27031, contenedor ce-uda-demo-avisos); 
 4. Arrancar otra vez el servidor y pulsar «Calcular»: segunda tarjeta y el aviso se oculta solo.
 Entorno parado: uvicorn detenido y contenedor ce-uda-demo-avisos parado (--rm).
 
-## D1, D2 y comprobaciones de la matriz ASVS — 17-sep-2026, master 29cfc7b
+## D1, D2 y comprobaciones de la matriz ASVS — 16-sep-2026, master 29cfc7b
 
 uvicorn local (8033) + MongoDB efímero (27033, ce-uda-demo-asvs) + buzón SMTP local (1025); claves aleatorias nuevas.
 
@@ -101,7 +101,7 @@ Al final la marca sigue, la dirección sigue en `/` y hay una sola navegación: 
 tiempo» con los textos de la copia al guardar.
 Entorno parado: uvicorn y buzón detenidos, contenedor ce-uda-demo-asvs parado (--rm).
 
-## WP4 y zona D por POST — 17-sep-2026, rama s2-fragmentos-post (master 9a41909 con WP4 + d0c1828)
+## WP4 y zona D por POST — 16-sep-2026, rama s2-fragmentos-post (master 9a41909 con WP4 + d0c1828)
 
 uvicorn local (8035) + MongoDB efímero (27035, ce-uda-demo-wp4); `/api/v1/health`: «operativo», `motorVersion` 1.0.0.
 

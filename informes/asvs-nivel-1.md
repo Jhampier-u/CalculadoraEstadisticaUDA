@@ -316,7 +316,7 @@ matriz por buena:
    cuenta de un correo de `CE_ADMIN_CORREO`, pide la clave y abre el panel; la auditoría enseña ese
    correo.
 
-**Hechas el 17 de septiembre de 2026**, con uvicorn sobre un MongoDB efímero:
+**Hechas el 16 de septiembre de 2026**, con uvicorn sobre un MongoDB efímero:
 
 1. Swagger UI carga las 12 operaciones, en 7 etiquetas, y «Try it out» del M-1 devuelve 200 con
    `content-disposition: attachment; filename="api.json"`; Swagger enseña la respuesta igual.

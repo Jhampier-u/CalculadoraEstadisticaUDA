@@ -27,7 +27,7 @@ from pymongo.asynchronous.database import AsyncDatabase
 
 from app.capacity import MIB, MemoryBudget, ServerBusyError, dataset_memory, request_reservations
 from app.repositories.backup import BackupError, create_backup, restore_backup
-from app.repositories.catalog import load_catalog, seed_catalog
+from app.repositories.catalog import load_catalog, save_catalog_entry, seed_catalog
 from app.repositories.collections import (
     ANALYSES,
     AUDIT,
@@ -40,7 +40,7 @@ from app.repositories.collections import (
 )
 from app.repositories.datasets import DatasetRepository, split_into_blocks
 from app.repositories.documents import ColumnDocument, DatasetDocument, to_mongo_precision
-from app.repositories.tutorial import load_tutorial, seed_tutorial
+from app.repositories.tutorial import load_tutorial, save_tutorial_entry, seed_tutorial
 from app.resources.anexo_d import ANEXO_D
 from app.resources.anexo_d import GLOSSARY as GLOSARIO
 from app.resources.anexo_d import INTERFACE_TERMS as TERMINOS_DE_LA_INTERFAZ
@@ -880,6 +880,28 @@ async def test_el_volcado_no_pisa_una_edicion_del_administrador_y_actualiza_lo_n
     assert catalogo["mediana"].definition.endswith("Texto revisado.")
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("campo", ["name", "definition", "reference"])
+async def test_una_medida_con_un_texto_en_blanco_no_se_escribe(base: Db, campo: str) -> None:
+    """RNF-BDD-03: el documento se valida antes de escribirlo, no al leerlo.
+
+    El E-30 encontró que una referencia en blanco se escribía: el documento que quedaba no lo
+    admitía su modelo, y desde ese momento fallaban todas las lecturas del catálogo, también la
+    del volcado con que arranca la aplicación.
+    """
+    await prepare_collections(base)
+    await seed_catalog(base, now=_ahora())
+    textos = {"name": "Moda", "definition": "Valor más frecuente.", "reference": "Lind, cap. 3."}
+
+    with pytest.raises(ValueError):
+        await save_catalog_entry(base, "moda", **{**textos, campo: "   "}, now=_ahora())
+
+    catalogo = await load_catalog(base)
+    assert catalogo["moda"].name == NUCLEO["moda"].label
+    informe = await seed_catalog(base, now=_ahora())
+    assert (informe.inserted, informe.updated) == (0, 0)
+
+
 # ─────────────────────────────── copia de seguridad (RNF-BDD-04) ───────────────────────────────
 
 
@@ -1047,6 +1069,32 @@ async def test_el_volcado_del_tutorial_siembra_el_glosario_y_el_recorrido(base: 
 
     otra_vez = await seed_tutorial(base, tutorial_seed(), now=_ahora())
     assert (otra_vez.inserted, otra_vez.updated) == (0, 0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("campo", ["titulo", "texto", "referencia"])
+async def test_una_entrada_del_tutorial_con_un_texto_en_blanco_no_se_escribe(
+    base: Db, campo: str
+) -> None:
+    """RNF-BDD-03, como en el catálogo: la entrada se valida antes de escribirla (E-30)."""
+    await prepare_collections(base)
+    await seed_tutorial(base, tutorial_seed(), now=_ahora())
+    campos: dict[str, Any] = {
+        "titulo": "Contenedor",
+        "texto": "Unidad de empaquetado de una aplicación.",
+        "formula": None,
+        "ejemplo": None,
+        "referencia": None,
+    }
+
+    with pytest.raises(ValueError):
+        await save_tutorial_entry(
+            base, "glosario", "contenedor", {**campos, campo: "   "}, now=_ahora()
+        )
+
+    glosario = await load_tutorial(base, "glosario")
+    contenedor = next(entrada for entrada in glosario if entrada.key == "contenedor")
+    assert contenedor.version == 1
 
 
 @pytest.mark.asyncio

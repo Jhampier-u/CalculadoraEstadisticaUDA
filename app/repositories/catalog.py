@@ -123,11 +123,22 @@ async def save_catalog_entry(
     """Guarda lo que el administrador ha editado de una medida (RF-EXP-06, RF-SES-11).
 
     No toca ``huellaSemilla``: así el volcado del núcleo sabe que está editada y no la pisa.
+
+    El documento que resultaría se valida entero **antes** de escribirlo (RNF-BDD-03); si no es
+    válido, se levanta el error de validación, que es un ``ValueError``, y no se escribe nada.
+    Validarlo solo al leerlo dejaba escrita, por ejemplo, una referencia en blanco: desde ese
+    momento fallaba toda lectura del catálogo, también la del volcado con que arranca la
+    aplicación, que ya no arrancaba (E-30).
     """
     fields = _editorial(name, definition, reference)
+    moment = to_mongo_precision(now)
+    current = await db[CATALOG].find_one({"clave": key})
+    if current is None:
+        return None
+    CatalogEntryDocument.from_mongo({**current, **fields, "actualizadoEn": moment})
     result = await db[CATALOG].find_one_and_update(
         {"clave": key},
-        {"$set": {**fields, "actualizadoEn": to_mongo_precision(now)}},
+        {"$set": {**fields, "actualizadoEn": moment}},
         return_document=ReturnDocument.AFTER,
     )
     return None if result is None else CatalogEntryDocument.from_mongo(result)

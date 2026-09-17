@@ -2,7 +2,7 @@
 
 **Calculadora Estadística UDA** · motor de cálculo 1.0.0 · ERS v1.3, apartados 7.3.1 y 7.3.2 y Anexo B.
 
-Generado el 16 de septiembre de 2026 a las 21:27 (UTC−05:00) con `python tasks.py validar`. Este archivo se sobrescribe en cada ejecución de la batería: refleja siempre la última.
+Generado el 16 de septiembre de 2026 a las 23:27 (UTC−05:00) con `python tasks.py validar`. Este archivo se sobrescribe en cada ejecución de la batería: refleja siempre la última.
 
 | Entorno | Versión |
 |---|---|
@@ -19,7 +19,7 @@ Generado el 16 de septiembre de 2026 a las 21:27 (UTC−05:00) con `python tasks
 | Nivel | Referencia | Comprobaciones con criterio | No cumplen | Informativas | Tiempo |
 |---|---|---:|---:|---:|---:|
 | 1 | Valores certificados del NIST StRD | 14 | 0 | 2 | 0.0 s |
-| 2 | SciPy 1.17.1 y R 4.5.3, 500 conjuntos | 28 medidas (25 000 comparaciones por referencia) | 0 | 0 | 3.2 s |
+| 2 | SciPy 1.17.1 y R 4.5.3, 500 conjuntos | 28 medidas (25 000 comparaciones por referencia) | 0 | 0 | 3.0 s |
 | 3 | Anexo B de la ERS v1.3 | 77 | 0 | 2 | 0.0 s |
 
 ## Nivel 1 · Valores certificados del NIST StRD

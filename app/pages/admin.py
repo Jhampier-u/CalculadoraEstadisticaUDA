@@ -453,8 +453,8 @@ async def save_measure(
     account = await _gate(request)
     if isinstance(account, Response):
         return account
-    if not (form.name.strip() and form.definition.strip()):
-        return await _measure_error(request, clave, t("admin_texto_obligatorio"))
+    if not (form.name.strip() and form.definition.strip() and form.reference.strip()):
+        return await _measure_error(request, clave, t("admin_medida_obligatoria"))
     try:
         database = await database_of(request)
         saved = await save_catalog_entry(

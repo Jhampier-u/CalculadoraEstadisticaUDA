@@ -130,7 +130,17 @@ async def save_tutorial_entry(
     """Guarda una entrada editada por el administrador, con una versión más (Tabla 22).
 
     No toca ``huellaSemilla``: el volcado ve que está editada y la respeta (RF-TUT-05).
+
+    Como en el catálogo, el documento que resultaría se valida entero antes de escribirlo
+    (RNF-BDD-03): si no es válido, se levanta el error de validación y no se escribe nada (E-30).
     """
+    current = await db[TUTORIAL].find_one({"tipo": kind, "clave": key})
+    if current is None:
+        return None
+    version = int(current.get("version", 1)) + 1
+    TutorialContentDocument.from_mongo(
+        {**current, **fields, "actualizadoEn": now, "version": version}
+    )
     result = await db[TUTORIAL].find_one_and_update(
         {"tipo": kind, "clave": key},
         {"$set": {**fields, "actualizadoEn": now}, "$inc": {"version": 1}},

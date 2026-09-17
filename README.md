@@ -19,7 +19,22 @@ aplicado y de la sustitución numérica que conduce a él.
 | F2 | Interfaz de programación y datos | ✅ E-11 a E-16 completados: el Anexo B entero pasa por la interfaz de programación con los valores esperados, el criterio de salida de la fase |
 | F3 | Interfaz de usuario | ✅ E-17 a E-21 completados: pantalla de trabajo con sus siete zonas, rejilla de datos editable, selector de variables, panel de convenios, lienzo de resultados y servicio de gráficos |
 | F4 | Explicabilidad y salidas | ✅ E-22 a E-24 completados: el panel «¿Cómo se calculó?», la exportación a PDF, XLSX, PNG y SVG, y el tutorial con su glosario y su administración de contenidos |
-| F5 | Cuentas, despliegue y entrega | 🟡 E-25 a E-27 completados: sesiones anónimas y cuentas institucionales; el despliegue en contenedores con proxy inverso, TLS y copias cifradas programadas; y la auditoría de seguridad y privacidad de los apartados 4.7.2 y 4.7.3 |
+| F5 | Cuentas, despliegue y entrega | 🟡 E-25 a E-30 hechos: sesiones anónimas y cuentas institucionales; el despliegue en contenedores con proxy inverso, TLS y copias cifradas programadas; la auditoría de seguridad y privacidad; la revisión de conformidad con su fase de corrección; y la documentación de soporte. Faltan por demostrar el despliegue en una máquina limpia y el rendimiento de la versión entregada, la prueba con cinco usuarios y dos comprobaciones de ASVS del despliegue: ver [`informes/cierre-e30.md`](informes/cierre-e30.md) |
+
+## Documentación de soporte
+
+La que pide el apartado 4.8 de la ERS, que forma parte del producto:
+
+| Documento | Dónde |
+|---|---|
+| Manual de instalación y despliegue | [`docs/manual-instalacion-y-despliegue.md`](docs/manual-instalacion-y-despliegue.md) |
+| Manual de administración del catálogo y del contenido del tutorial | [`docs/manual-administracion-de-contenidos.md`](docs/manual-administracion-de-contenidos.md) |
+| Documentación de la interfaz de programación | La publica la propia aplicación en `/api/v1/docs` y `/api/v1/openapi.json`; cómo usarla, en [`docs/interfaz-de-programacion.md`](docs/interfaz-de-programacion.md) |
+| Informe de la batería de validación numérica | [`informes/validacion-numerica.md`](informes/validacion-numerica.md) |
+| Procedimiento de copia de seguridad y restauración | [`docs/copia-de-seguridad-y-restauracion.md`](docs/copia-de-seguridad-y-restauracion.md), con la [prueba de restauración](informes/prueba-restauracion.md) |
+
+El recorrido por los criterios de aceptación del apartado 7.4, con su evidencia, y los requisitos B y C
+que quedan sin implementar están en [`informes/cierre-e30.md`](informes/cierre-e30.md).
 
 ## Puesta en marcha
 

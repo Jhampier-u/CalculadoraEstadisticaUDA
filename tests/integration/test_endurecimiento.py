@@ -30,6 +30,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+from app.resources import text
 from app.services.health import DependencyCheck
 from arbol_html import Nodo, analizar
 
@@ -280,6 +281,27 @@ def test_el_aviso_dice_lo_que_se_conserva_de_una_cuenta_y_lo_que_caduca(
     assert "lo que guarde se conserva hasta que usted lo borre" not in todo
     assert "deja de caducar" not in todo
     assert "vuelve a borrarse" not in todo
+
+
+def test_borrar_la_cuenta_no_promete_lo_que_las_copias_de_seguridad_no_cumplen(
+    cliente: TestClient,
+) -> None:
+    """RNF-PRI-03: lo que dice «Mi cuenta» al borrarla tiene que ser lo que dice el aviso.
+
+    El aviso dice que lo guardado entra en las copias de seguridad cifradas y que, al borrarlo,
+    desaparece de ellas cuando vencen. La ayuda de «Eliminar mi cuenta» decía que no se conservaba
+    ninguna copia (E-30).
+    """
+    (copias,) = [
+        punto
+        for punto in _seccion(_pagina(cliente, "/privacidad"), "privacidad-cuanto")
+        if "copias de seguridad" in punto
+    ]
+    assert "de las copias cuando estas vencen" in copias
+
+    ayuda = _sin_tildes(text("pantalla", "cuenta_borrar_ayuda"))
+    assert "ninguna copia" not in ayuda
+    assert "copias de seguridad" in ayuda and "cuando estas vencen" in ayuda
 
 
 def test_el_aviso_dice_que_la_descarga_trae_tambien_lo_que_no_se_ha_guardado(

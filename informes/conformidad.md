@@ -1,6 +1,6 @@
 # Revisión de conformidad con la ERS (E-28)
 
-Calculadora Estadística UDA · 16 de septiembre de 2026, puesta al día el 17 tras la fase de corrección · ERS v1.3, apartado 4 completo
+Calculadora Estadística UDA · 16 de septiembre de 2026, puesta al día el mismo día tras la fase de corrección · ERS v1.3, apartado 4 completo
 
 ## Veredicto
 
@@ -23,7 +23,7 @@ falta una verificación que el repositorio no puede hacer por sí solo:
 - **RNF-SEG-01**, dos comprobaciones de ASVS que dependen de quien opera el correo y el DNS de la
   Universidad (V2.7.4 y V10.3.3).
 
-La fase de corrección está en [«Fase de corrección»](#fase-de-corrección-16-y-17-de-septiembre-de-2026);
+La fase de corrección está en [«Fase de corrección»](#fase-de-corrección-16-de-septiembre-de-2026);
 las decisiones que la guiaron, en [`decisiones-e28.md`](decisiones-e28.md).
 
 En la revisión había dos huecos de peso, los dos resueltos en la fase de corrección (WP2 y WP1):
@@ -125,7 +125,7 @@ vueltas a verificar se cita la prueba por su nombre, y un script comprobó que c
 
 | Requisito | Veredicto | Evidencia | Qué falta |
 |---|---|---|---|
-| RF-IUS-01 | **Cumplido** (antes parcial) | Lo de la revisión, más la **demostración D1** en el navegador (17-sep-2026, master `29cfc7b`): cargar el Anexo B.1, declarar Facultad ordinal con su orden, elegir Facultad y «Mediana», «Calcular» y abrir «Cómo se calculó», con una sola entrada de navegación y una marca en `window` intacta de principio a fin (véase «Demostraciones de la fase de corrección»). | — |
+| RF-IUS-01 | **Cumplido** (antes parcial) | Lo de la revisión, más la **demostración D1** en el navegador (16-sep-2026, master `29cfc7b`): cargar el Anexo B.1, declarar Facultad ordinal con su orden, elegir Facultad y «Mediana», «Calcular» y abrir «Cómo se calculó», con una sola entrada de navegación y una marca en `window` intacta de principio a fin (véase «Demostraciones de la fase de corrección»). | — |
 | RF-IUS-02 | Cumplido | `fragmentos/rejilla_cabecera.html:2-15`; cabecera fija (`estilos.css:746-753`). `test_pantalla.py:451`; `test_rutas_rejilla.py:392` (desplegable y marca «inferida»). | — |
 | RF-IUS-03 | Cumplido | `core/models.py:563-586`; `zonas/convenios.html:4-7`. `test_models.py:108`; `test_pantalla.py:218, 652, 701`; `test_rutas_lienzo.py:512`. | — |
 | RF-IUS-04 | Cumplido | `app/services/selection.py:339-378, 398-428`; motivos de la matriz. `test_seleccion.py:158, 303`; `test_rutas_seleccion.py:118, 311` (sin casilla de media; el motivo coincide con la API). | — |
@@ -135,7 +135,7 @@ vueltas a verificar se cita la prueba por su nombre, y un script comprobó que c
 
 | Requisito | Veredicto | Evidencia | Qué falta |
 |---|---|---|---|
-| RF-API-01 | **Cumplido** (antes parcial) | Lo de la revisión, más la **demostración D2** (17-sep-2026): `/api/v1/docs` carga Swagger UI con 12 operaciones en 7 etiquetas; «Try it out» del M-1 de `POST /api/v1/sample-size` da 200 con `content-disposition: attachment; filename="api.json"`, `motorVersion` y n = 385. | — |
+| RF-API-01 | **Cumplido** (antes parcial) | Lo de la revisión, más la **demostración D2** (16-sep-2026): `/api/v1/docs` carga Swagger UI con 12 operaciones en 7 etiquetas; «Try it out» del M-1 de `POST /api/v1/sample-size` da 200 con `content-disposition: attachment; filename="api.json"`, `motorVersion` y n = 385. | — |
 | RF-API-02 | Cumplido | `motorVersion` obligatorio en las cuatro respuestas de cálculo. `test_contratos.py:486`; `test_rutas_muestreo.py:87`; `test_rutas_calculo.py:142, 276`. | — |
 | RF-API-03 | **Cumplido** (antes parcial) | WP5 (`3cceb5d`, `5577eec`, `c9150b4`): los 404 localizados en `detalles` (`test_contratos.py::test_el_404_documentado_de_cada_ruta_localiza_lo_que_no_existe`, dos pruebas por archivo en `test_rutas_calculo.py`, `test_rutas_conjuntos.py` y `test_rutas_exportacion.py`, entre ellas `test_rutas_conjuntos.py::test_un_conjunto_que_no_existe_se_localiza_en_la_ruta`); el 400 de un cuerpo ilegible dice su causa en `["body"]` (`test_aplicacion.py::test_un_cuerpo_que_no_se_puede_leer_se_explica_en_el_cuerpo_con_su_causa_y_su_accion`); todo lo que cuelga de `/api` responde con el cuerpo común. | — |
 | RF-API-04 | Cumplido | Identificador derivado del contenido (`app/services/analyses.py:152-171`). `test_rutas_calculo.py:179` (100 peticiones, un análisis), `:304`; `test_rutas_muestreo.py:134, 145`; `test_persistencia_analisis.py:130`. | — |
@@ -382,7 +382,7 @@ La demostración sacó a la luz tres defectos de presentación, corregidos antes
 perdía tras un «Importar» con algo pendiente, «Sí» y «No» no tenían identificador con el que
 devolverles el foco, y los avisos partían su signo de su texto.
 
-## Fase de corrección (16 y 17 de septiembre de 2026)
+## Fase de corrección (16 de septiembre de 2026)
 
 El 16 de septiembre se decidió corregir todo lo pendiente y resolver las 16 cuestiones abiertas con
 el criterio propuesto ([`decisiones-e28.md`](decisiones-e28.md)). Se hizo en paquetes, en ramas
@@ -419,21 +419,21 @@ administración queda para las pruebas automáticas o para el responsable.
 
 1. **Pegado desde el portapapeles** (RF-DAT-04), 16-sep, `7d1ec0d`: bloque con encabezado, sin él y
    sobre datos con confirmación, por el manejador real de `rejilla.js`.
-2. **Enlace de acceso con el testigo en el fragmento** (S-1, S-2), 17-sep: el correo trae
+2. **Enlace de acceso con el testigo en el fragmento** (S-1, S-2), 16-sep: el correo trae
    `…/cuenta/verificar#testigo=…`, la página lo envía por `POST` y abre la sesión, la dirección queda sin
    fragmento y repetir el enlace dice que ya no es válido.
-3. **Avisos de error fuera de la rejilla** (RF-IUS-07), 17-sep: con el servidor parado, «Calcular» muestra
+3. **Avisos de error fuera de la rejilla** (RF-IUS-07), 16-sep: con el servidor parado, «Calcular» muestra
    el aviso de falta de conexión; un 502 del lienzo, el suyo; un 422 con cuerpo JSON, el mensaje de la
    aplicación; al volver el servidor, una operación correcta lo oculta.
-4. **D2, documentación navegable** (RF-API-01, ASVS V14.4.2), 17-sep: Swagger UI con 12 operaciones en 7
+4. **D2, documentación navegable** (RF-API-01, ASVS V14.4.2), 16-sep: Swagger UI con 12 operaciones en 7
    etiquetas y «Try it out» del M-1 con 200, `Content-Disposition` y n = 385.
-5. **Administración con dos factores** (ASVS V4.3.1), 17-sep: sin cuenta, `/admin` explica los dos
+5. **Administración con dos factores** (ASVS V4.3.1), 16-sep: sin cuenta, `/admin` explica los dos
    factores; con la cuenta de `CE_ADMIN_CORREO`, pide la clave.
-6. **Salir** (ASVS V3.3.1, V8.2.3), 17-sep: con datos en la rejilla, «Salir» recarga la pantalla como
+6. **Salir** (ASVS V3.3.1, V8.2.3), 16-sep: con datos en la rejilla, «Salir» recarga la pantalla como
    sesión anónima y sin la rejilla de la cuenta, y `/cuenta` responde 403.
-7. **D1, flujo principal sin recargar** (RF-IUS-01), 17-sep: cargar el Anexo B.1, declarar Facultad
+7. **D1, flujo principal sin recargar** (RF-IUS-01), 16-sep: cargar el Anexo B.1, declarar Facultad
    ordinal, elegir Facultad y «Mediana», «Calcular» y abrir «Cómo se calculó», con una sola navegación.
-8. **Tablas y explicación de WP4, y zona D por `POST`**, 17-sep, motor 1.0.0: tabla por intervalos con
+8. **Tablas y explicación de WP4, y zona D por `POST`**, 16-sep, motor 1.0.0: tabla por intervalos con
    «Intervalo», marca de clase y la nota de cierre; su panel con «Resultado: 5 clases de amplitud 15 desde
    30, con 24 casos»; tabla de Facultad con «Categoría», sin marca ni nota, y sustitución con los recuentos
    de cada clase; un GET a `/fragmentos/variables` responde 405.
@@ -563,6 +563,10 @@ Nada de esto lo pide la ERS. Ninguno contradice un requisito, salvo lo indicado.
 
 ## Prioridad B y C (para el E-30)
 
+> **Tabla superada.** Es la de la revisión, anterior a la fase de corrección, y algunas etiquetas no
+> corresponden al texto de la ERS. El estado vigente, requisito a requisito y con su evidencia, está en
+> [`requisitos-b-y-c.md`](requisitos-b-y-c.md), revisado para el cierre del E-30.
+
 | Requisito | Prioridad | Estado |
 |---|---|---|
 | RF-IUS-05 · indicador de progreso | B | Parcial: falta en la rejilla (pegar, ejemplos, escala, páginas), la cuenta y la exportación |
@@ -623,7 +627,7 @@ Nada de esto lo pide la ERS. Ninguno contradice un requisito, salvo lo indicado.
 
 Ordenado por lo que desbloquea del apartado 7.4. No es parte de la revisión: es una propuesta.
 
-**Ejecutado** en la fase de corrección (véase [«Fase de corrección»](#fase-de-corrección-16-y-17-de-septiembre-de-2026)),
+**Ejecutado** en la fase de corrección (véase [«Fase de corrección»](#fase-de-corrección-16-de-septiembre-de-2026)),
 salvo lo que depende de otros: la prueba con cinco usuarios y el despliegue en una máquina limpia.
 
 1. **Criterio 8, ASVS nivel 1.**

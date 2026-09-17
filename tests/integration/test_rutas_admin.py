@@ -297,6 +297,36 @@ def test_no_se_guarda_una_entrada_vacia(administrador: Pantalla) -> None:
     assert _t("admin_texto_obligatorio") in respuesta.text
 
 
+def _medida(pantalla: Pantalla, clave: str) -> dict[str, Any]:
+    """Una medida tal como la publica el catálogo de la API."""
+    respuesta = pantalla.cliente.get("/api/v1/catalog")
+    assert respuesta.status_code == 200, respuesta.text
+    (medida,) = [m for m in respuesta.json()["medidas"] if m["clave"] == clave]
+    return dict(medida)
+
+
+@pytest.mark.parametrize("campo", ["nombre", "definicion", "referencia"])
+def test_no_se_guarda_una_medida_con_un_texto_vacio_y_todo_sigue_en_pie(
+    administrador: Pantalla, campo: str
+) -> None:
+    """Los tres textos de una medida son obligatorios: los enseñan el selector, el panel y la API.
+
+    El E-30 encontró que, con la referencia en blanco, la ruta escribía un documento que su
+    modelo no admite: la respuesta era un 500 y, desde entonces, fallaban la lectura del catálogo,
+    el cálculo en pantalla, el propio panel y el arranque de la aplicación (RNF-BDD-03).
+    """
+    ruta = "/admin/catalogo/moda"
+    antes = _medida(administrador, "moda")
+    campos = _campos(analizar(administrador.cliente.get(ruta).text))
+
+    respuesta = administrador.cliente.post(ruta, data={**campos, campo: "   "})
+
+    assert respuesta.status_code == 422, respuesta.text
+    assert _t("admin_medida_obligatoria") in respuesta.text
+    assert _medida(administrador, "moda") == antes
+    assert administrador.cliente.get("/admin").status_code == 200
+
+
 # ─────────────────────────────── lo que no puede hacer (RF-SES-10) ───────────────────────────────
 
 
