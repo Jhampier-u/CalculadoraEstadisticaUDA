@@ -33,11 +33,16 @@ informes
 contratos
 Makefile
 tasks.py
-# la prueba de rendimiento se ejecuta contra el despliegue, desde fuera
+# la prueba de rendimiento y la comprobación de las comunicaciones se ejecutan contra el
+# despliegue, desde fuera
 scripts/rendimiento.py
+scripts/comprobar_despliegue.py
 
 # el propio despliegue: la imagen no se construye a sí misma
 Dockerfile
 .dockerignore
 docker-compose*.yml
 nginx
+# lo que usan los contenedores de MongoDB y del proxy, que no son esta imagen
+mongo
+scripts/vigilante.sh

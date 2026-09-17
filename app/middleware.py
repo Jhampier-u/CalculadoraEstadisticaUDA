@@ -387,17 +387,22 @@ def upload_too_large(max_mb: int, declared: int | None) -> JSONResponse:
     return error_response(413, "archivo_demasiado_grande", message)
 
 
-def body_too_large(max_mb: int, declared: int | None) -> JSONResponse:
+def body_too_large(max_mb: int, declared: int | None, *, screen: bool = False) -> JSONResponse:
     """La negativa de RNF-REN-04 a cualquier otro envío que no cabe: no es un archivo.
 
     La escribe la ruta que responde por el proxy (:mod:`app.proxy`) cuando rechaza, por su límite
-    general, un conjunto en JSON o un pegado en la rejilla.
+    general, un conjunto en JSON o un pegado en la rejilla. ``screen`` es que el envío iba a la
+    pantalla, que no sabe de JSON: su texto aconseja pegar en partes o importar (RNF-USA-07, E-28).
     """
+    suffix = "_pantalla" if screen else ""
     if declared is None:
-        message = text("errores", "cuerpo_demasiado_grande_sin_tamano", limite=max_mb)
+        message = text("errores", f"cuerpo_demasiado_grande_sin_tamano{suffix}", limite=max_mb)
     else:
         message = text(
-            "errores", "cuerpo_demasiado_grande", recibido=megabytes(declared), limite=max_mb
+            "errores",
+            f"cuerpo_demasiado_grande{suffix}",
+            recibido=megabytes(declared),
+            limite=max_mb,
         )
     return error_response(413, "envio_demasiado_grande", message)
 

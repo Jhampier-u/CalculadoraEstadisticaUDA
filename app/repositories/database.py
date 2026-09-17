@@ -36,9 +36,22 @@ def create_client(settings: Settings) -> AsyncMongoClient[dict[str, Any]]:
     )
 
 
+_PROBE_COLLECTION = "comprobacion_de_estado"
+"""Un nombre que no es de ninguna colección: la sonda no necesita leer ningún documento."""
+
+
 async def ping(client: AsyncMongoClient[dict[str, Any]], database: str) -> None:
-    """Comprueba que la base de datos responde. Levanta una excepción si no."""
-    await client[database].command("ping")
+    """Comprueba que la base de datos responde y que la aplicación puede usarla (RNF-FIA-02).
+
+    Levanta una excepción si no. MongoDB contesta a ``ping`` sin credenciales aunque tenga la
+    autenticación activada (RNF-BDD-05, E-28): con esa orden, una aplicación sin credenciales, o
+    con una contraseña equivocada, se daba por operativa sin poder leer nada. Listar las colecciones
+    de su base exige entrar con un usuario que pueda leerla; se filtra por un nombre que no existe,
+    para que la respuesta no dependa de lo que haya guardado.
+    """
+    await client[database].command(
+        "listCollections", nameOnly=True, filter={"name": _PROBE_COLLECTION}
+    )
 
 
 class Database:

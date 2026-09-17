@@ -53,6 +53,10 @@ conjunto_inexistente = "El conjunto de datos no existe o no es suyo: puede haber
 analisis_inexistente = "El análisis no existe o no es suyo: puede haber caducado con su conjunto de datos, haberse eliminado o ser de otra sesión. Calcúlelo de nuevo con POST /api/v1/analyses y use el identificador que devuelve."
 conjunto_del_analisis_inexistente = "El análisis existe, pero su conjunto de datos ya no: ha caducado o se ha eliminado, y sin él no se puede exportar. Vuelva a cargar los datos y a calcular el análisis."
 variable_inexistente = "El conjunto de datos no tiene ninguna variable con este nombre: compruebe el nombre, con sus mayúsculas y tildes, entre las variables que devuelve la consulta del conjunto."
+# WP3 · La negativa del proxy a un envío demasiado grande hecho desde la pantalla (RNF-USA-07, E-28):
+# quien pega en la rejilla no sabe de JSON. El proxy dice a quién va la negativa (app/proxy.py).
+cuerpo_demasiado_grande_pantalla = "Lo que ha pegado o escrito ocupa {recibido} MB, y la pantalla no puede enviar más de {limite} MB de una vez. Péguelo en partes más pequeñas o impórtelo como archivo CSV, TSV o XLSX."
+cuerpo_demasiado_grande_sin_tamano_pantalla = "Lo que ha pegado o escrito ocupa más de {limite} MB, lo máximo que la pantalla puede enviar de una vez. Péguelo en partes más pequeñas o impórtelo como archivo CSV, TSV o XLSX."
 
 # Mensajes de cada problema de validación, por su tipo: los de pydantic con su
 # nombre, y los propios del contrato con el suyo. Solo se usan como marcadores

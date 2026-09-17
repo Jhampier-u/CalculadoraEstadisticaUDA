@@ -30,6 +30,50 @@ log_format calculadora escape=json
 # accesos: un 413 o un 502 quedan con su código, su duración y su identificador.
 error_log /dev/stderr crit;
 
+# La aplicación, en el puerto de CE_PUERTO, el mismo que usa ella (RNF-POR-02, E-28).
+#
+# Con «resolve», Nginx vuelve a preguntar la dirección de «app» al DNS de Docker en lugar de
+# quedarse con la del arranque: arranca aunque la aplicación todavía no exista —o esté parada
+# cuando su vigilante reinicia el proxy—, y la encuentra cuando vuelve, con la misma dirección o
+# con otra. Sin él, Nginx no arranca si no resuelve el nombre («host not found in upstream»), y
+# un proxy parado no puede ni explicar el error. El resolutor es el del contenedor: el arranque
+# de la imagen lo deja en NGINX_LOCAL_RESOLVERS.
+resolver         ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+resolver_timeout 5s;
+
+upstream aplicacion {
+    zone   aplicacion 64k;
+    server app:${CE_PUERTO} resolve;
+}
+
+# Los errores que escribe el propio Nginx, en español (RNF-USA-07, E-28): a /api/ y a
+# /fragmentos/ los lee un programa —la interfaz de programación o el JavaScript de la pantalla,
+# que enseña su «mensaje»—, y reciben el cuerpo de error común en JSON (RF-API-03); lo demás lo
+# lee una persona en su navegador, y recibe una página. Se mira la ruta original de la petición,
+# que no cambia aunque la petición pase por una página de error.
+map $request_uri $ce_formato_de_error {
+    ~^/(api|fragmentos)/  json;
+    default               html;
+}
+
+# Quién va a leer la negativa de un envío demasiado grande, que escribe la aplicación en una ruta
+# interna y por eso no sabe adónde iba el envío (RNF-USA-07, E-28): quien pega en la rejilla no sabe
+# de JSON. La misma regla que usa la aplicación para sus errores: lo de /api es de la interfaz.
+map $request_uri $ce_destinatario_de_la_negativa {
+    ~^/api(/|\?|$)  api;
+    default         screen;
+}
+
+# Un 504 puede ser de dos clases, y no dicen lo mismo. Si Nginx no llegó a conectar con la
+# aplicación —la dirección de un contenedor que ya no existe se pierde sin rechazo, y vence
+# proxy_connect_timeout—, la aplicación no responde: la página es la del 502. Si conectó y la
+# respuesta tardó más que proxy_read_timeout, la página es la del 504. Sin conexión, el tiempo de
+# conexión vale «-» (comprobado con la imagen 1.31.6).
+map $upstream_connect_time $ce_pagina_del_504 {
+    ~^[-,:\s]*$  502;
+    default      504;
+}
+
 # El 80 existe solo para llevar a la gente al 443 (RF-COM-01).
 server {
     listen      80;
@@ -37,18 +81,34 @@ server {
     server_name _;
     access_log  /dev/stdout calculadora;
 
-    # La sonda del propio contenedor, que no puede seguir una redirección a un certificado
+    # La comprobación de estado del proxy, que no puede seguir una redirección a un certificado
     # que todavía no ha validado. Solo responde desde dentro (RNF-FIA-02).
+    #
+    # Verifica su dependencia: que la aplicación le responde. Antes respondía 200 siempre, con la
+    # aplicación en marcha o sin ella (E-28). Basta con que responda: si responde 503 es porque le
+    # falla una dependencia suya, y eso lo vigila su propia comprobación; reiniciar el proxy no lo
+    # arreglaría. Si no responde, Nginx da un 502 o un 504, y la comprobación falla.
     location = /estado-del-proxy {
-        allow      127.0.0.1;
-        allow      ::1;
-        deny       all;
-        access_log off;
-        return     200 "vivo\n";
+        allow                  127.0.0.1;
+        allow                  ::1;
+        deny                   all;
+        access_log             off;
+        proxy_connect_timeout  3s;
+        proxy_read_timeout     5s;
+        proxy_pass             http://aplicacion/api/v1/health;
+        proxy_intercept_errors on;
+        error_page             503 =200 @la_aplicacion_responde;
     }
 
+    location @la_aplicacion_responde {
+        access_log off;
+        return     200 "la aplicación responde, aunque alguna de sus dependencias no\n";
+    }
+
+    # A la misma ruta en el puerto HTTPS publicado, que puede no ser el 443: lo calcula el arranque
+    # del proxy a partir de CE_PUERTO_HTTPS (nginx/arranque/12-puertos.envsh).
     location / {
-        return 301 https://$host$request_uri;
+        return 301 https://$host${CE_PUERTO_HTTPS_EN_URL}$request_uri;
     }
 }
 
@@ -94,6 +154,21 @@ server {
     client_max_body_size ${CE_MAX_MB_ARCHIVO}m;
     error_page           413 @envio_demasiado_grande;
 
+    # Los errores que escribe el propio Nginx, en español y sin el código como único contenido
+    # (RNF-USA-07, E-28): antes, un 502 o un 504 enseñaban la página de Nginx, en inglés. El 502
+    # es la aplicación que no responde; el 504, la que tarda más que proxy_read_timeout; el 404,
+    # quien pide desde fuera una ruta interna del proxy. Los errores que escribe la aplicación
+    # pasan tal cual: proxy_intercept_errors está apagado.
+    #
+    # Una ruta que declara su propio error_page no hereda estos: tiene que repetirlos. Y un error
+    # dentro de una página de error —la negativa de un envío demasiado grande, que escribe la
+    # aplicación, con la aplicación parada— solo se vuelve a tratar con recursive_error_pages.
+    error_page            404 /errores-del-proxy/404.$ce_formato_de_error;
+    error_page            502 /errores-del-proxy/502.$ce_formato_de_error;
+    error_page            503 /errores-del-proxy/503.$ce_formato_de_error;
+    error_page            504 /errores-del-proxy/$ce_pagina_del_504.$ce_formato_de_error;
+    recursive_error_pages on;
+
     # Lo que la aplicación necesita saber de cada petición. Lo heredan las rutas que no fijan
     # ninguna cabecera propia; la que fija una pierde todas estas y tiene que repetirlas.
     proxy_http_version 1.1;
@@ -108,9 +183,13 @@ server {
     proxy_set_header   X-Request-ID      $request_id;
     # Una exportación a PDF de un análisis grande puede tardar unos segundos (E-23).
     proxy_read_timeout 120s;
+    # En la red interna, la aplicación acepta la conexión en el acto. Si no, está parada o
+    # reiniciándose: con la dirección de un contenedor que ya no existe, Nginx esperaba el plazo de
+    # serie, 60 s, antes de explicar el error (E-28, RNF-USA-07).
+    proxy_connect_timeout 5s;
 
     location / {
-        proxy_pass http://app:8000;
+        proxy_pass http://aplicacion;
     }
 
     # El límite de la subida (Tabla 24, RNF-REN-03). Nginx mide el cuerpo entero de la
@@ -121,14 +200,20 @@ server {
     location = /api/v1/datasets/import {
         client_max_body_size ${CE_MAX_KB_SUBIDA}k;
         error_page           413 @subida_demasiado_grande;
-        proxy_pass           http://app:8000;
+        error_page           502 /errores-del-proxy/502.$ce_formato_de_error;
+        error_page           503 /errores-del-proxy/503.$ce_formato_de_error;
+        error_page           504 /errores-del-proxy/$ce_pagina_del_504.$ce_formato_de_error;
+        proxy_pass           http://aplicacion;
     }
 
     # La misma subida desde la zona B de la pantalla (CU-02), con el mismo límite y la misma negativa.
     location = /fragmentos/rejilla/importacion {
         client_max_body_size ${CE_MAX_KB_SUBIDA}k;
         error_page           413 @subida_demasiado_grande;
-        proxy_pass           http://app:8000;
+        error_page           502 /errores-del-proxy/502.$ce_formato_de_error;
+        error_page           503 /errores-del-proxy/503.$ce_formato_de_error;
+        error_page           504 /errores-del-proxy/$ce_pagina_del_504.$ce_formato_de_error;
+        proxy_pass           http://aplicacion;
     }
 
     # RNF-REN-04: quien envía un archivo que no cabe recibe el límite y el tamaño recibido, no
@@ -151,7 +236,7 @@ server {
         proxy_set_header        X-Forwarded-For           $remote_addr;
         proxy_set_header        X-Forwarded-Proto         https;
         proxy_set_header        X-Request-ID              $request_id;
-        proxy_pass              http://app:8000;
+        proxy_pass              http://aplicacion;
     }
 
     # La misma negativa para cualquier otro envío que pase del límite general: no es un archivo.
@@ -162,16 +247,31 @@ server {
         proxy_set_header        Content-Length            "";
         proxy_set_header        Transfer-Encoding         "";
         proxy_set_header        X-Original-Content-Length $http_content_length;
+        proxy_set_header        X-Rejected-Audience       $ce_destinatario_de_la_negativa;
         proxy_set_header        Host                      $host;
         proxy_set_header        X-Real-IP                 $remote_addr;
         proxy_set_header        X-Forwarded-For           $remote_addr;
         proxy_set_header        X-Forwarded-Proto         https;
         proxy_set_header        X-Request-ID              $request_id;
-        proxy_pass              http://app:8000;
+        proxy_pass              http://aplicacion;
     }
 
     # Las dos rutas anteriores son solo para el proxy.
     location ^~ /interno/ {
         return 404;
+    }
+
+    # Las páginas de error del proxy (nginx/errores), que solo se sirven como respuesta a un
+    # error: pedidas desde fuera, son un 404. Sin nada que cargar: con la aplicación parada no
+    # hay /static, y la política de contenidos no deja ejecutar ningún script de la página.
+    #
+    # Sin límite de tamaño del envío: una página de error no lee ninguno. Con límite, un envío
+    # demasiado grande por HTTP/2 cuya negativa no llega a la aplicación volvía a dar 413 al pedir
+    # la página del 502, y así diez veces, hasta un 500 de Nginx (comprobado con la imagen 1.31.6).
+    location ^~ /errores-del-proxy/ {
+        internal;
+        alias                /usr/share/nginx/errores/;
+        charset              utf-8;
+        client_max_body_size 0;
     }
 }

@@ -1,0 +1,31 @@
+# shellcheck shell=sh
+# Los puertos y el resolutor del proxy (RNF-POR-02, RF-COM-01, E-28).
+#
+# El arranque de la imagen de Nginx lee los archivos .envsh de /docker-entrypoint.d antes de
+# sustituir las plantillas, y lo que exportan llega a la sustitución. Si falta una variable, o no
+# es un puerto, el proxy no arranca y el error dice cuál: mejor eso que hablar con un puerto vacío.
+#
+#   - CE_PUERTO: el puerto de la aplicación, el mismo con el que arranca ella;
+#   - CE_PUERTO_HTTPS: el puerto en el que la máquina publica el 443. La redirección del HTTP lleva
+#     a la misma ruta en ese puerto, y CE_PUERTO_HTTPS_EN_URL es lo que se escribe tras el nombre
+#     del servidor: nada con el 443 y «:puerto» con cualquier otro;
+#   - NGINX_ENTRYPOINT_LOCAL_RESOLVERS: pide al arranque de la imagen que deje el resolutor del
+#     contenedor en NGINX_LOCAL_RESOLVERS, con el que el proxy vuelve a encontrar a la aplicación
+#     cuando esta se reinicia.
+for puerto in "${CE_PUERTO:?falta CE_PUERTO: el puerto de la aplicación}" \
+  "${CE_PUERTO_HTTPS:?falta CE_PUERTO_HTTPS: el puerto en el que se publica el HTTPS}"; do
+  case "$puerto" in
+    '' | *[!0-9]*)
+      echo "arranque del proxy: «$puerto» no es un puerto" >&2
+      exit 1
+      ;;
+  esac
+done
+: "${NGINX_ENTRYPOINT_LOCAL_RESOLVERS:?falta NGINX_ENTRYPOINT_LOCAL_RESOLVERS: sin resolutor, el proxy no encuentra a la aplicación}"
+
+if [ "$CE_PUERTO_HTTPS" = 443 ]; then
+  CE_PUERTO_HTTPS_EN_URL=""
+else
+  CE_PUERTO_HTTPS_EN_URL=":$CE_PUERTO_HTTPS"
+fi
+export CE_PUERTO_HTTPS_EN_URL

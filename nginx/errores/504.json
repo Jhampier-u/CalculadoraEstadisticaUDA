@@ -1,0 +1,5 @@
+{
+  "codigo": "respuesta_demasiado_lenta",
+  "mensaje": "La calculadora ha tardado demasiado en responder, y no se sabe si la operación ha terminado. Compruebe si se hizo antes de repetirla y, si trabajaba con muchos datos, pruebe con menos. Si el problema continúa, comuníquelo a quien administra la calculadora.",
+  "detalles": []
+}

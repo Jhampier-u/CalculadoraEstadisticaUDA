@@ -7,8 +7,8 @@
 # mypy, ni pytest, ni las pruebas: lo que no está no se puede usar contra nadie.
 #
 # Una sola imagen sirve a los tres entornos de la Tabla 26 y a los dos servicios que la usan,
-# la aplicación y las copias programadas. Entre ellos solo cambian la configuración y la
-# orden, nunca la imagen.
+# la aplicación y las copias programadas. Entre los entornos solo cambia la configuración, por
+# variables de entorno (apartado 6.4); entre los dos servicios, la orden. La imagen, nunca.
 #
 #   docker build -t ce-uda:1.0.0 .
 
@@ -66,13 +66,18 @@ COPY --chown=calculadora:calculadora --chmod=0755 scripts/ /aplicacion/scripts/
 
 WORKDIR /aplicacion
 USER calculadora
-EXPOSE 8000
+# Sin EXPOSE: el puerto no es de la imagen, sino de la configuración (CE_PUERTO, RNF-POR-02).
 
-# RNF-FIA-02: la comprobación mira también sus dependencias, así que un MongoDB caído marca
-# el contenedor como enfermo y el orquestador lo reinicia.
+# RNF-FIA-02: la comprobación mira también sus dependencias, el motor de cálculo y MongoDB, en
+# /api/v1/health, donde dicen CE_HOST y CE_PUERTO. Un contenedor enfermo no lo reinicia Docker por
+# sí solo: la política de reinicio solo actúa cuando el proceso termina. Por eso la comprobación es
+# también un vigilante (scripts/vigilante.py), que en producción termina el proceso principal
+# cuando la comprobación falla una vez más después de que Docker lo haya marcado como enfermo.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=45s --retries=3 \
-  CMD ["python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=8)"]
+  CMD ["python", "/aplicacion/scripts/vigilante.py", "aplicacion", "--reiniciar-tras", "4", "--gracia", "45", "--limite", "8"]
 
+# La orden es el nombre de lo que se arranca. El arranque la convierte en la de uvicorn con la
+# dirección, el puerto y el entorno de CE_HOST, CE_PUERTO y CE_ENTORNO (RNF-POR-02, apartado 6.4);
+# en desarrollo, con recarga automática.
 ENTRYPOINT ["/aplicacion/scripts/entrada.sh"]
-CMD ["uvicorn", "app.main:create_app", "--factory", \
-     "--host", "0.0.0.0", "--port", "8000", "--no-server-header"]
+CMD ["aplicacion"]
