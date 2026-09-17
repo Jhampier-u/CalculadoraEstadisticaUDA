@@ -22,7 +22,6 @@ from importlib.metadata import version
 from typing import Any
 
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 from pymongo.errors import PyMongoError
 
 from app.api import API_PREFIX, analyses, catalog, charts, datasets, exports, health, sampling
@@ -48,10 +47,12 @@ from app.middleware import (
 )
 from app.pages import STATIC_DIR
 from app.pages import router as pages_router
+from app.pages.admin import KeyAttempts
 from app.pages.grid import IMPORT_PATH
 from app.pages.not_found import not_found_page
 from app.proxy import router as proxy_router
 from app.repositories.database import Database, create_client, ping
+from app.security import CrossOriginMiddleware, ExtensionStaticFiles, ResponseHeadersMiddleware
 from app.services.chart_images import ChartRenderer
 from app.services.health import DependencyCheck, check_engine
 from app.services.tutorial import tutorial_seed
@@ -191,6 +192,8 @@ def create_app(
         lifespan=lifespan,
     )
     app.state.settings = settings
+    # Los intentos fallidos de la clave de administración de cada cuenta (E-28, ASVS 4.0.3 V2.2.1).
+    app.state.admin_key_attempts = KeyAttempts()
     # Dibuja las imágenes de los gráficos (E-21). Abre su navegador con la primera imagen.
     app.state.chart_renderer = ChartRenderer()
     app.state.memory_budget = memory_budget or MemoryBudget(
@@ -215,16 +218,22 @@ def create_app(
         UploadSizeLimitMiddleware, path=f"{API_PREFIX}/datasets/import", max_mb=settings.max_file_mb
     )
     app.add_middleware(UploadSizeLimitMiddleware, path=IMPORT_PATH, max_mb=settings.max_file_mb)
+    # Una petición que cambia algo desde otra página no se atiende, y no se llega a leer su envío
+    # (E-28, ASVS 4.0.3 V4.2.2). Por dentro del límite de peticiones, que también la cuenta.
+    app.add_middleware(CrossOriginMiddleware, trusted_origins=[str(settings.base_url)])
     app.add_middleware(RateLimitMiddleware, limit=settings.requests_per_minute, clock=clock)
-    # Por fuera de los dos límites, para que sus negativas tampoco se guarden (E-27).
+    # Por fuera de los dos límites, para que sus negativas tampoco se guarden (E-27) y lleven
+    # también las cabeceras de toda respuesta (E-28, ASVS 4.0.3 V14.4).
     app.add_middleware(PrivateCacheMiddleware)
+    app.add_middleware(ResponseHeadersMiddleware)
     app.add_middleware(RequestContextMiddleware)
     for module in (datasets, analyses, charts, sampling, exports, catalog, health):
         app.include_router(module.router)
     app.include_router(pages_router)
     # La negativa que escribe la aplicación cuando el proxy rechaza una subida (Tabla 24).
     app.include_router(proxy_router)
-    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    # Solo lo que la pantalla usa (E-28, ASVS 4.0.3 V12.5.1).
+    app.mount("/static", ExtensionStaticFiles(directory=STATIC_DIR), name="static")
 
     generate_openapi = app.openapi
 

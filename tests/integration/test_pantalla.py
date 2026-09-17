@@ -132,6 +132,45 @@ def test_la_pantalla_de_trabajo_se_sirve_en_espanol(pagina: tuple[Any, Nodo]) ->
     assert "width=device-width" in str(vista.get("content"))
 
 
+def _pantalla_con(**cambios: object) -> Nodo:
+    """La pantalla servida con otra configuración, sin MongoDB."""
+    app = create_app(
+        settings=Settings.model_validate({**AJUSTES, **cambios}),
+        checks=[DependencyCheck(name="mongodb", probe=_responde)],
+        prepare_database=False,
+    )
+    with TestClient(app, base_url="https://testserver", raise_server_exceptions=False) as client:
+        respuesta = client.get("/")
+    assert respuesta.status_code == 200
+    return analizar(respuesta.text)
+
+
+def test_sin_registro_el_aviso_dice_que_el_trabajo_caduca_y_que_se_conserva_exportandolo(
+    pagina: tuple[Any, Nodo],
+) -> None:
+    """RF-SES-03 con el registro desactivado, que es la configuración por defecto (E-28).
+
+    La cabecera dice que no hay registro, así que el aviso no puede mandar a entrar con una
+    cuenta: dice que el trabajo caduca y que lo conserva exportándolo antes, en los formatos que
+    ofrece la barra de exportación.
+    """
+    _, raiz = pagina
+    assert _t("cuenta_sin_registro") in por_id(raiz, "cuenta").texto()
+    aviso = por_id(raiz, "aviso-caducidad")
+    assert aviso.texto() == _t("caducidad_aviso_sin_registro", horas=24)
+    assert "24" in aviso.texto()
+    for formato in ("exportar_pdf", "exportar_xlsx"):
+        assert _t(formato) in aviso.texto(), formato
+    assert aviso.texto() != _t("caducidad_aviso", horas=24)
+
+
+def test_con_registro_el_aviso_invita_a_entrar_para_conservar_el_trabajo() -> None:
+    """RF-SES-03 con el registro activo y un servidor de correo: el texto de siempre."""
+    raiz = _pantalla_con(CE_SMTP_URL="smtp+starttls://correo:clave@correo.uazuay.edu.ec:587")
+    assert raiz.buscar(lambda n: n.get("hx-post") == "/fragmentos/cuenta/entrar")
+    assert por_id(raiz, "aviso-caducidad").texto() == _t("caducidad_aviso", horas=24)
+
+
 def test_tiene_las_siete_zonas_de_la_tabla_13_en_su_orden_y_con_nombre(
     pagina: tuple[Any, Nodo],
 ) -> None:
@@ -678,6 +717,9 @@ def test_cambiar_de_modulo_devuelve_solo_el_fragmento_del_selector(
     assert _t(f"modulo_{modulo}_ayuda") in fragmento.texto()
     esperado = _t("variables_muestra") if modulo == "muestra" else _t("variables_vacio")
     assert esperado in fragmento.texto()
+    # Sin datos, solo el tamaño de muestra tiene algo que rellenar: su formulario (CU-07, RF-MUE-09).
+    campos = fragmento.buscar(lambda n: n.etiqueta == "input" and n.get("name") == "margenError")
+    assert len(campos) == (1 if modulo == "muestra" else 0)
 
 
 def test_un_modulo_que_no_existe_se_rechaza(cliente: TestClient) -> None:

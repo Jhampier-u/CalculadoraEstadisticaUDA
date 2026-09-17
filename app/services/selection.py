@@ -15,6 +15,8 @@ PR-3: es preferible impedir una operación sin sentido a permitirla y advertir d
   escala de una variable o la selección.
 - **Lo que se calcula** (E-20) es lo elegido de lo que se ofrece, en el orden de la Tabla 16, y
   solo se ofrece calcular cuando hay algo: una variable y, en Descriptivos, una medida.
+- **El tamaño de muestra** (CU-07) no elige variables ni necesita datos (RF-MUE-09): la zona D es
+  su formulario (:mod:`app.services.sampling_form`), y se ofrece calcular en cuanto da la petición.
 
 Qué se admite, y por qué no, lo dice solo la matriz de compatibilidad del núcleo
 (:mod:`core.compatibility`, E-14). Aquí únicamente se cruza con lo elegido.
@@ -23,7 +25,7 @@ Qué se admite, y por qué no, lo dice solo la matriz de compatibilidad del núc
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Final, Literal, get_args
 
@@ -31,6 +33,7 @@ from app.resources import text
 from app.schemas.charts import CORE_LINE_ORDER
 from app.schemas.charts import LineOrder as ApiLineOrder
 from app.schemas.common import API_CHART, CORE_CHART, ChartKind
+from app.services.sampling_form import SamplingEntry, SamplingForm, build_sampling_form
 from core.catalog import measure_info
 from core.compatibility import (
     CHART_RULES,
@@ -129,6 +132,26 @@ class SelectionRequest:
     grouped: bool = False
     line_order: str | None = None
     order_variable: str | None = None
+    sampling: SamplingEntry = field(default_factory=SamplingEntry)
+    """Lo escrito en el formulario del tamaño de muestra (CU-07)."""
+
+    def kept(self, module: Module) -> tuple[tuple[str, str], ...]:
+        """Lo elegido en los demás módulos, con el nombre de su campo, para no perderlo al cambiar.
+
+        Con el tamaño de muestra, la selección de variables, medidas y gráficos; con los demás, lo
+        escrito en el formulario del muestreo. Cambiar de módulo conserva lo elegido.
+        """
+        if module != "muestra":
+            return self.sampling.fields()
+        return (
+            *(("variables", name) for name in self.variables),
+            *(("medidas", key) for key in self.measures),
+            *((("percentiles", self.percentiles),) if self.percentiles else ()),
+            *(("graficos", key) for key in self.charts),
+            *((("agruparEnIntervalos", "true"),) if self.grouped else ()),
+            *((("criterioOrden", self.line_order),) if self.line_order else ()),
+            *((("variableOrden", self.order_variable),) if self.order_variable else ()),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -222,9 +245,15 @@ class SelectionView:
     pending: str | None = None
     """Lo que falta decidir para dibujar lo elegido, si falta algo."""
 
+    sampling: SamplingForm | None = None
+    """El formulario del tamaño de muestra, en ese módulo (CU-07)."""
+
     @property
     def calculable(self) -> bool:
-        """Si hay algo que calcular o dibujar: al menos una variable y algo que hacer con ella."""
+        """Si hay algo que calcular o dibujar: al menos una variable y algo que hacer con ella, o,
+        en el tamaño de muestra, lo que pide su formulario."""
+        if self.sampling is not None:
+            return self.sampling.calculable
         if not self.selected:
             return False
         return bool(self.chosen_measures) or (bool(self.chosen_charts) and self.pending is None)
@@ -444,7 +473,8 @@ def build_selection(
             lo que falte se nombra como en el núcleo.
     """
     if module == "muestra":
-        return SelectionView(module=module)
+        # Sin variables ni datos (RF-MUE-09): la zona D es el formulario del muestreo.
+        return SelectionView(module=module, sampling=build_sampling_form(request.sampling))
     requested = set(request.variables)
     chosen = [
         column

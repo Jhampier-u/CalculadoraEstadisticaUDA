@@ -3,8 +3,8 @@
   <div class="zona__cabecera">
     <h2 class="zona__titulo" id="datos-titulo">{{ t('datos') }}</h2>
     {% if aviso_caducidad %}
-    {# RF-SES-03: visible y antes de que se carguen datos. Con una cuenta iniciada no hace falta. #}
-    <p class="aviso-caducidad" id="aviso-caducidad">{{ t('caducidad_aviso', horas=horas_caducidad) }}</p>
+    {# RF-SES-03: visible y antes de que se carguen datos. Con una cuenta iniciada no hace falta. Sin registro no hay cuenta a la que mandar: se conserva exportando. #}
+    <p class="aviso-caducidad" id="aviso-caducidad">{{ t('caducidad_aviso' if registro_activo else 'caducidad_aviso_sin_registro', horas=horas_caducidad) }}</p>
     {% endif %}
     {% if rejilla_disponible %}
     <div class="datos__acciones">

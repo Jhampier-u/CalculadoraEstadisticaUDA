@@ -41,7 +41,11 @@ _DUPLICATE_KEY: Final = 11000
 
 @dataclass(frozen=True, slots=True)
 class SavedAnalysis:
-    """Un análisis guardado por un usuario: su identificador y sus metadatos (RF-SES-05)."""
+    """Un análisis de un propietario: su identificador y sus metadatos.
+
+    Los que lista la cuenta llevan nombre (RF-SES-05); los que se lleva la portabilidad, también
+    los que no (RNF-PRI-04).
+    """
 
     id: str
     document: AnalysisDocument
@@ -201,18 +205,38 @@ class AnalysisRepository:
             async for found in cursor
         ]
 
-    async def remove(self, analysis_id: str, owner: str) -> bool:
-        """Borra un análisis guardado y su instantánea. El conjunto no se toca."""
+    async def owned(self, owner: str, *, now: datetime) -> list[SavedAnalysis]:
+        """Todos los análisis vigentes de un propietario, guardados o no, del más reciente.
+
+        Lo usa el derecho de portabilidad (RNF-PRI-04): se lleva todo lo que se conserva, y cada
+        «Calcular» registra un análisis que se conserva hasta que caduca (decisión 16 del E-28).
+        """
+        check_owner(owner)
+        cursor = self._analyses.find(
+            {"tipo": "analisis", "propietario": owner, **alive(now)},
+            sort=[("creadoEn", DESCENDING), ("_id", DESCENDING)],
+        )
+        return [
+            SavedAnalysis(id=str(found["_id"]), document=AnalysisDocument.from_mongo(found))
+            async for found in cursor
+        ]
+
+    async def remove(self, analysis_id: str, owner: str) -> AnalysisDocument | None:
+        """Borra un análisis y su instantánea, y dice cuál era; nada si no era del propietario.
+
+        El conjunto no se toca: quien borra decide si, sin este análisis guardado, vuelve a
+        caducar (decisión 16 del E-28, :meth:`DatasetRepository.release`).
+        """
         check_owner(owner)
         oid = object_id_or_none(analysis_id)
         if oid is None:
-            return False
-        deleted = await self._analyses.delete_one(
+            return None
+        deleted = await self._analyses.find_one_and_delete(
             {"_id": oid, "tipo": "analisis", "propietario": owner}
         )
-        if deleted.deleted_count == 0:
-            return False
+        if deleted is None:
+            return None
         await self._analyses.delete_many(
             {"analisisId": oid, "tipo": "bloque", "propietario": owner}
         )
-        return True
+        return AnalysisDocument.from_mongo(deleted)

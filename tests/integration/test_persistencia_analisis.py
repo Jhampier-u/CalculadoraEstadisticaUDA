@@ -207,6 +207,62 @@ async def test_solo_su_propietario_ve_un_analisis_vigente(base: Db) -> None:
 
 
 @pytest.mark.asyncio
+async def test_borrar_un_analisis_dice_cual_era_para_liberar_su_conjunto(base: Db) -> None:
+    """Decisión 16 (E-28): quien lo borra necesita saber sobre qué conjunto se calculó."""
+    repositorio = AnalysisRepository(base, block_bytes=100)
+    conjunto = ObjectId()
+    guardado = await repositorio.save(ANALISIS, _documento(conjunto), INSTANTANEA)
+
+    assert await repositorio.remove(ANALISIS, OTRO) is None
+    borrado = await repositorio.remove(ANALISIS, PROPIETARIO)
+    assert borrado == guardado
+    assert borrado is not None and borrado.dataset_id == conjunto
+    assert await base[ANALYSES].count_documents({}) == 0
+    assert await repositorio.remove(ANALISIS, PROPIETARIO) is None
+
+
+@pytest.mark.asyncio
+async def test_los_analisis_de_un_propietario_son_los_vigentes_guardados_o_no(base: Db) -> None:
+    """RNF-PRI-04 y decisión 16: la portabilidad se lleva todo lo que se conserva, del más reciente."""
+    repositorio = AnalysisRepository(base, block_bytes=100)
+    cuenta = "usuario:" + "c" * 24
+    conjunto = ObjectId()
+    ahora = _ahora()
+    guardado, sin_guardar, caducado, ajeno = (
+        "6650a1b2c3d4e5f6a7b8ca02",
+        "6650a1b2c3d4e5f6a7b8ca03",
+        "6650a1b2c3d4e5f6a7b8ca04",
+        "6650a1b2c3d4e5f6a7b8ca05",
+    )
+    await repositorio.save(
+        guardado,
+        _documento(conjunto, propietario=cuenta, creadoEn=ahora - timedelta(hours=2)),
+        INSTANTANEA,
+    )
+    assert await repositorio.keep(guardado, cuenta, name="Guardado") is not None
+    await repositorio.save(
+        sin_guardar,
+        _documento(conjunto, propietario=cuenta, creadoEn=ahora - timedelta(hours=1)),
+        INSTANTANEA,
+    )
+    await repositorio.save(
+        caducado,
+        _documento(
+            conjunto,
+            propietario=cuenta,
+            creadoEn=ahora - timedelta(hours=30),
+            expiraEn=ahora - timedelta(hours=6),
+        ),
+        INSTANTANEA,
+    )
+    await repositorio.save(ajeno, _documento(conjunto), INSTANTANEA)
+
+    propios = await repositorio.owned(cuenta, now=ahora)
+    assert [analisis.id for analisis in propios] == [sin_guardar, guardado]
+    assert [analisis.document.name for analisis in propios] == [None, "Guardado"]
+
+
+@pytest.mark.asyncio
 async def test_los_bloques_de_los_analisis_tienen_su_indice(base: Db) -> None:
     indices = await base[ANALYSES].index_information()
     assert indices["bloques"]["key"] == [("analisisId", 1), ("n", 1)]

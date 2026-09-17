@@ -3,10 +3,15 @@
 Dos de las tres piezas de la Tabla 20. La tercera, la ayuda contextual, es el panel «¿Cómo se
 calculó?» del E-22, y aquí no se duplica.
 
-- **El glosario se siembra con lo que escribe el motor.** El Anexo D da el término y su
-  definición; la fórmula y el ejemplo numérico que pide RF-TUT-04 los produce el propio cálculo
-  sobre el Anexo B.1, igual que el catálogo obtiene su fórmula del motor. Un ejemplo copiado a
-  mano es un ejemplo que puede dejar de ser cierto sin que nadie se entere.
+- **El glosario se siembra con lo que escribe el motor.** El Anexo D y la interfaz dan el
+  término y su definición (:mod:`app.resources.anexo_d`); la fórmula y el ejemplo numérico que
+  pide RF-TUT-04 los produce el propio cálculo sobre los conjuntos del Anexo B, igual que el
+  catálogo obtiene su fórmula del motor. Un ejemplo copiado a mano es un ejemplo que puede dejar
+  de ser cierto sin que nadie se entere. Los gráficos se ilustran con la descripción que escribe
+  su servicio (RF-GRA-09), y una familia de medidas, con los valores de las suyas.
+- **Se consulta por orden alfabético** (:func:`glossary_order`), el del español, aunque se siembre
+  con el Anexo D primero: así una base ya sembrada recibe las entradas nuevas sin reordenar las
+  que tenía, y una entrada que el administrador renombra sigue en su sitio.
 - **El contenido vive en la base de datos** (RF-TUT-05): esto construye la semilla y presenta lo
   que haya guardado, que es lo que el administrador edita.
 - **El estado del recorrido es del navegador**, no del servidor: en qué paso va, si lo descartó
@@ -17,8 +22,9 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from functools import partial
 from typing import Final
 
 from markupsafe import Markup
@@ -26,15 +32,35 @@ from markupsafe import Markup
 from app.repositories.documents import TutorialContentDocument
 from app.repositories.tutorial import SeedEntry
 from app.resources import text
-from app.resources.anexo_b import B1_PUNTAJE
+from app.resources.anexo_b import (
+    B1_FACULTAD,
+    B1_PUNTAJE,
+    B8_SATISFACCION,
+    B8_SATISFACCION_ORDER,
+)
 from app.resources.anexo_d import GLOSSARY, GlossaryTerm
 from app.resources.recorrido import TOUR, TourStep
+from app.schemas.charts import ChartRequest
+from app.services.charts import chart_response
 from app.services.formulas import formula_mathml
-from core.analysis import request_measure
+from app.services.selection import MEASURE_GROUPS
+from core.analysis import Computed, request_measure
 from core.catalog import measure_info
 from core.compatibility import Rejection
-from core.models import CalcOptions, Scale, Variable, VarianceBasis
+from core.explain import format_number
+from core.models import (
+    BinningRule,
+    CalcOptions,
+    FrequencyTable,
+    QuantileType,
+    Result,
+    ResultValue,
+    Scale,
+    Variable,
+    VarianceBasis,
+)
 from core.sampling import sample_size_for_proportion
+from core.scales import Typing, type_variable
 
 __all__ = [
     "RECORRIDO_COOKIE",
@@ -43,6 +69,7 @@ __all__ = [
     "GlossaryView",
     "TourState",
     "TourView",
+    "glossary_order",
     "glossary_seed",
     "glossary_views",
     "matches",
@@ -56,11 +83,7 @@ __all__ = [
 ]
 
 _PERCENTILE_ORDER: Final = 90.0
-"""El orden con el que se ilustra el término «cuantil»."""
-
-_POPULATION_VARIANCE: Final = "varianza_poblacional"
-"""Clave con la que el Anexo D pide la varianza con el convenio poblacional, que no es una
-medida aparte del catálogo sino la misma con el otro convenio (Tabla 17)."""
+"""El orden con el que se ilustran los términos «cuantil» y «percentil»."""
 
 _SAMPLING_MEASURES: Final = frozenset({"tamano_muestra", "margen_error"})
 """Los términos del muestreo no se calculan sobre una variable (RF-MUE-09)."""
@@ -73,6 +96,57 @@ _REFERENCE_VARIABLE: Final = Variable(
     name="Puntaje", scale=Scale.METRIC, values=tuple(float(value) for value in B1_PUNTAJE)
 )
 """El Puntaje del Anexo B.1: la variable sobre la que se calculan los ejemplos del glosario."""
+
+_FACULTY: Final = Variable(name="Facultad", scale=Scale.NOMINAL, values=B1_FACULTAD)
+"""La Facultad del Anexo B.1: la variable nominal de los ejemplos."""
+
+_SATISFACTION: Final = Variable(
+    name="Satisfacción",
+    scale=Scale.ORDINAL,
+    values=B8_SATISFACCION,
+    categories=B8_SATISFACCION_ORDER,
+)
+"""La Satisfacción del Anexo B.8: la variable ordinal de los ejemplos, con un caso en blanco."""
+
+_EXAMPLE_TEXT: Final = {
+    _REFERENCE_VARIABLE.name: "ejemplo_anexo_b1",
+    _SATISFACTION.name: "ejemplo_anexo_b8",
+}
+"""Cómo presenta el ejemplo la variable sobre la que se calcula."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Scenario:
+    """Una medida del catálogo calculada sobre un conjunto del Anexo B, con un convenio."""
+
+    measure: str
+    variable: Variable = _REFERENCE_VARIABLE
+    options: CalcOptions = field(default_factory=CalcOptions)
+
+
+_SCENARIOS: Final[Mapping[str, _Scenario]] = {
+    # El Anexo D pide la varianza con el convenio poblacional, que no es una medida aparte del
+    # catálogo sino la misma con el otro convenio (Tabla 17). Lo mismo con las demás.
+    "varianza_poblacional": _Scenario(
+        "varianza", options=CalcOptions(variance_basis=VarianceBasis.POPULATION)
+    ),
+    "desv_tipica_poblacional": _Scenario(
+        "desv_tipica", options=CalcOptions(variance_basis=VarianceBasis.POPULATION)
+    ),
+    "q3_tipo_6": _Scenario("q3", options=CalcOptions(quantile_type=QuantileType.TYPE_6)),
+    "tabla_frecuencias_freedman_diaconis": _Scenario(
+        "tabla_frecuencias", options=CalcOptions(binning_rule=BinningRule.FREEDMAN_DIACONIS)
+    ),
+    # En el Anexo B.1 no falta ningún dato: el B.8 tiene un caso en blanco.
+    "n_omitido_anexo_b8": _Scenario("n_omitido", variable=_SATISFACTION),
+}
+"""Las ilustraciones que son una medida del catálogo con otro convenio o sobre otra variable."""
+
+_COMBINING_TILDE: Final = unicodedata.lookup("COMBINING TILDE")
+"""La tilde de la ñ, que la descomposición NFKD separa de su n."""
+
+_NO_DATASET: Final = "0" * 24
+"""El conjunto de las peticiones de gráfico de los ejemplos, que el servicio no consulta."""
 
 _STEP: Final = re.compile(r"paso:(\d+)")
 _DONE: Final = "hecho"
@@ -112,26 +186,41 @@ class GlossaryView:
     reference: str | None
 
 
-def _measure_example(key: str) -> tuple[str, str, str]:
-    """La fórmula, el ejemplo y la referencia de una medida, calculados sobre el Anexo B.1."""
-    options = CalcOptions()
-    measure = key
-    if key == _POPULATION_VARIANCE:
-        measure, options = "varianza", CalcOptions(variance_basis=VarianceBasis.POPULATION)
-    order = _PERCENTILE_ORDER if measure == "percentil" else None
-    outcome = request_measure(measure, _REFERENCE_VARIABLE, options, percentile=order)
-    assert not isinstance(outcome, Rejection), key
-    explanation = outcome.explanation
+@dataclass(frozen=True, slots=True)
+class _Illustration:
+    """Lo que el motor añade a una entrada: fórmula, si la tiene, ejemplo y referencia."""
+
+    formula: str | None
+    example: str
+    reference: str
+
+
+def _computed(scenario: _Scenario) -> Computed:
+    """Lo que calcula el motor para un escenario, que siempre procede: son datos de la ERS."""
+    order = _PERCENTILE_ORDER if scenario.measure == "percentil" else None
+    outcome = request_measure(
+        scenario.measure, scenario.variable, scenario.options, percentile=order
+    )
+    assert not isinstance(outcome, Rejection), scenario
+    return outcome
+
+
+def _measure_example(key: str) -> _Illustration:
+    """Una medida del catálogo, con su explicación calculada sobre el Anexo B."""
+    scenario = _SCENARIOS.get(key) or _Scenario(key)
+    explanation = _computed(scenario).explanation
     example = text(
         "tutorial",
-        "ejemplo_anexo_b1",
-        casos=len(B1_PUNTAJE),
+        _EXAMPLE_TEXT[scenario.variable.name],
+        casos=len(scenario.variable.values),
         sustitucion=explanation.substitution,
     )
-    return explanation.formula_latex, example, measure_info(measure).reference
+    return _Illustration(
+        explanation.formula_latex, example, measure_info(scenario.measure).reference
+    )
 
 
-def _sampling_example(key: str) -> tuple[str, str, str]:
+def _sampling_example(key: str) -> _Illustration:
     """Lo mismo para los términos del muestreo, que no se calculan sobre una variable."""
     result = sample_size_for_proportion(
         confidence=_SAMPLE_CONFIDENCE,
@@ -146,29 +235,180 @@ def _sampling_example(key: str) -> tuple[str, str, str]:
         poblacion=_SAMPLE_POPULATION,
         sustitucion=result.explanation.substitution,
     )
-    return result.explanation.formula_latex, example, measure_info(key).reference
+    return _Illustration(result.explanation.formula_latex, example, measure_info(key).reference)
+
+
+def _table(variable: Variable) -> FrequencyTable:
+    """La tabla de frecuencias de una variable del Anexo B, con los convenios por defecto."""
+    table = _computed(_Scenario("tabla_frecuencias", variable=variable))
+    assert isinstance(table, FrequencyTable)
+    return table
+
+
+def _listing(pairs: Iterable[tuple[str, object]]) -> str:
+    """«Administración: 8; Filosofía: 14; …», como enumera sus frecuencias un gráfico."""
+    return "; ".join(
+        text("graficos", "frecuencia", etiqueta=label, frecuencia=value) for label, value in pairs
+    )
+
+
+def _cumulative_example(relative: bool) -> _Illustration:
+    """Las frecuencias acumuladas de la Facultad del Anexo B.1, en el orden de su tabla."""
+    table = _table(_FACULTY)
+    values = (
+        (row.label, format_number(row.cumulative_relative) if relative else row.cumulative_absolute)
+        for row in table.classes
+    )
+    example = text("tutorial", "ejemplo_facultad", casos=table.valid_n, valores=_listing(values))
+    return _Illustration(
+        table.explanation.formula_latex, example, measure_info("tabla_frecuencias").reference
+    )
+
+
+def _classes_example() -> _Illustration:
+    """Los intervalos de clase del Puntaje del Anexo B.1, con los pasos que los deciden."""
+    table = _table(_REFERENCE_VARIABLE)
+    example = text(
+        "tutorial",
+        "ejemplo_clases",
+        casos=table.valid_n,
+        sustitucion=table.explanation.substitution,
+        clases="; ".join(row.label for row in table.classes),
+    )
+    return _Illustration(
+        table.explanation.formula_latex, example, measure_info("tabla_frecuencias").reference
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _Chart:
+    """Un gráfico de la Tabla 18 dibujado sobre una variable del Anexo B."""
+
+    kind: str
+    variable: Variable
+    example: str
+    """Cómo presenta el ejemplo el conjunto del que sale la variable."""
+
+    line_order: str | None = None
+
+
+_CHARTS: Final[Mapping[str, _Chart]] = {
+    "grafico_histograma": _Chart("histograma", _REFERENCE_VARIABLE, "ejemplo_grafico_anexo_b1"),
+    "grafico_barras": _Chart("barras", _FACULTY, "ejemplo_grafico_anexo_b1"),
+    "grafico_pastel": _Chart("pastel", _FACULTY, "ejemplo_grafico_anexo_b1"),
+    "grafico_lineas": _Chart(
+        "lineas", _SATISFACTION, "ejemplo_grafico_anexo_b8", line_order="orden_categorias"
+    ),
+}
+
+
+def _chart_example(key: str) -> _Illustration:
+    """Un gráfico, con la descripción que escribe su servicio para los lectores de pantalla.
+
+    La descripción enumera lo que dibuja, y lo dibujado sale de la tabla de frecuencias del
+    núcleo (RF-GRA-04, RF-GRA-09): su fórmula es la de esa tabla.
+    """
+    chart = _CHARTS[key]
+    variable = chart.variable
+    request = ChartRequest.model_validate(
+        {
+            "conjuntoId": _NO_DATASET,
+            "variable": variable.name,
+            "tipo": chart.kind,
+            **({} if chart.line_order is None else {"criterioOrden": chart.line_order}),
+        }
+    )
+    typing = Typing(scale=variable.scale, categories=variable.categories)
+    typed = type_variable(variable.name, variable.values, typing)
+    drawn = chart_response(request, {variable.name: typed})
+    example = text("tutorial", chart.example, descripcion=drawn.alt_text)
+    table = _table(variable)
+    return _Illustration(
+        table.explanation.formula_latex, example, measure_info("tabla_frecuencias").reference
+    )
+
+
+def _shown(value: ResultValue) -> str:
+    """El valor de una medida como lo escribe la explicación: sin redondeos de presentación."""
+    assert value is not None
+    if isinstance(value, tuple):
+        return ", ".join(_shown(item) for item in value)
+    return value if isinstance(value, str) else format_number(float(value))
+
+
+def _family_example(family: str) -> _Illustration:
+    """Una familia de medidas del selector, con el valor de cada una sobre el Anexo B.1.
+
+    Las medidas de la familia son las que agrupa la pantalla (``MEASURE_GROUPS``). No tiene
+    fórmula propia: cada medida tiene la suya y su entrada.
+    """
+    measures = [key for key, group in MEASURE_GROUPS.items() if group == family]
+    values = []
+    for key in measures:
+        result = _computed(_Scenario(key))
+        assert isinstance(result, Result), key
+        label = measure_info(key).label
+        if key == "percentil":
+            label = text("pantalla", "medida_con_orden", etiqueta=label, orden=format_number(_PERCENTILE_ORDER))  # fmt: skip
+        values.append(text("tutorial", "ejemplo_valor", medida=label, valor=_shown(result.value)))
+    example = text("tutorial", "ejemplo_familia", casos=len(B1_PUNTAJE), medidas="; ".join(values))
+    return _Illustration(None, example, measure_info(measures[0]).reference)
+
+
+_ILLUSTRATIONS: Final[Mapping[str, Callable[[], _Illustration]]] = {
+    "frecuencias_absolutas_acumuladas": partial(_cumulative_example, relative=False),
+    "frecuencias_relativas_acumuladas": partial(_cumulative_example, relative=True),
+    "intervalos_de_clase": _classes_example,
+    **{key: partial(_chart_example, key) for key in _CHARTS},
+    **{
+        family: partial(_family_example, family)
+        for family in ("tendencia_central", "dispersion", "posicion")
+    },
+}
+"""Las ilustraciones que no son la explicación de una sola medida."""
+
+
+def _illustration(key: str) -> _Illustration:
+    if key in _SAMPLING_MEASURES:
+        return _sampling_example(key)
+    if key in _ILLUSTRATIONS:
+        return _ILLUSTRATIONS[key]()
+    return _measure_example(key)
 
 
 def _seed_entry(term: GlossaryTerm) -> GlossaryEntry:
     if term.measure is None:
         return GlossaryEntry(key=term.key, term=term.term, definition=term.definition)
-    if term.measure in _SAMPLING_MEASURES:
-        formula, example, reference = _sampling_example(term.measure)
-    else:
-        formula, example, reference = _measure_example(term.measure)
+    illustration = _illustration(term.measure)
     return GlossaryEntry(
         key=term.key,
         term=term.term,
         definition=term.definition,
-        formula_latex=formula,
-        example=example,
-        reference=reference,
+        formula_latex=term.formula or illustration.formula,
+        example=illustration.example,
+        reference=term.reference or illustration.reference,
     )
 
 
 def glossary_seed(terms: Iterable[GlossaryTerm] = GLOSSARY) -> tuple[GlossaryEntry, ...]:
-    """Las entradas del Anexo D con lo que el motor añade a cada una (RF-TUT-04)."""
+    """Las entradas del glosario con lo que el motor añade a cada una (RF-TUT-04)."""
     return tuple(_seed_entry(term) for term in terms)
+
+
+def glossary_order(term: str) -> tuple[str, str]:
+    """Clave del orden alfabético del español para un término del glosario (RF-TUT-03).
+
+    Sin distinguir tildes ni mayúsculas, con la ñ detrás de la n y los superíndices como letras
+    («Regla 2ᵏ» va como «regla 2k»). El término mismo desempata, para que el orden no dependa
+    del de llegada.
+    """
+    letters: list[str] = []
+    for character in unicodedata.normalize("NFKD", term.casefold()):
+        if character == _COMBINING_TILDE and letters and letters[-1] == "n":
+            letters.append("~")  # «~» va detrás de cualquier letra
+        elif not unicodedata.combining(character):
+            letters.append(character)
+    return "".join(letters), term
 
 
 def tour_seed(steps: Iterable[TourStep] = TOUR) -> tuple[TourStep, ...]:
@@ -181,8 +421,9 @@ def tutorial_seed(
 ) -> tuple[SeedEntry, ...]:
     """El contenido con el que se siembra ``contenido_tutorial`` (RF-TUT-05).
 
-    El glosario lleva su orden, el del Anexo D: en la base de datos el orden alfabético del
-    español no coincide con el de los caracteres, así que se guarda en lugar de deducirse.
+    El glosario lleva el orden en que se siembra, primero el Anexo D y después los términos de la
+    interfaz: una base ya sembrada recibe las entradas nuevas al final, sin que cambie el orden de
+    las que tenía. La página las presenta por orden alfabético (:func:`glossary_views`).
     """
     entries = [
         SeedEntry(
@@ -234,7 +475,11 @@ def matches(entry: GlossaryEntry | GlossaryView, query: str) -> bool:
 def glossary_views(
     documents: Sequence[TutorialContentDocument], query: str = ""
 ) -> tuple[GlossaryView, ...]:
-    """Las entradas guardadas que responden a lo buscado, en el orden del glosario."""
+    """Las entradas guardadas que responden a lo buscado, por orden alfabético (RF-TUT-03).
+
+    El orden sale del término tal como está guardado, que es el que el administrador edita, y no
+    del orden en que se sembró: así las entradas del E-28 quedan entre las del Anexo D.
+    """
     views = [
         GlossaryView(
             key=document.key,
@@ -247,6 +492,7 @@ def glossary_views(
         )
         for document in documents
     ]
+    views.sort(key=lambda view: glossary_order(view.term))
     return tuple(view for view in views if matches(view, query))
 
 

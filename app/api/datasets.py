@@ -441,7 +441,7 @@ async def update_variable(
         owner,
         change.columns,
         modified_at=modified_at,
-        expires_at=expiry(owner, modified_at, settings_of(request)),
+        expires_at=expiry(modified_at, settings_of(request)),
     )
     if not updated:
         raise not_found("conjunto_inexistente", _DATASET_IN_PATH)

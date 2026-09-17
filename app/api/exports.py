@@ -243,7 +243,9 @@ async def _collect(
             decimals = item.chart.options.decimals
         else:
             assert item.sampling is not None
-            samplings.append(sampling_view(sampling_result(item.sampling), decimals=decimals))
+            # Con sus decimales, los de la Tabla 17: no trae convenio, y no toma el del elemento
+            # anterior (RF-OUT-05). La z, con seis, como en la pantalla (RF-MUE-04).
+            samplings.append(sampling_view(sampling_result(item.sampling), editorial=editorial))
 
     return ExportDocument(
         generated_at=moment,

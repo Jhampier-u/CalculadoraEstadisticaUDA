@@ -43,7 +43,7 @@ falta una, la aplicación no arranca y el error dice cuál. [`.env.example`](.en
 documenta cada una con su valor recomendado.
 
 ```bash
-cp .env.example .env    # y cambia CE_CLAVE_SESION por un valor propio
+cp .env.example .env    # y cambia las tres claves CE_CLAVE_*: con las de ejemplo no arranca
 uvicorn app.main:create_app --factory --env-file .env --host 127.0.0.1 --port 8000 --no-server-header
 ```
 
@@ -181,7 +181,7 @@ deshabilitada con un aviso, sino que no se ofrece, y consultarla da el motivo.
 | Medidas | Por familias, como en la herramienta de referencia: recuento, tendencia central, dispersión, posición, otras y tablas, con el nombre del catálogo, que el administrador puede editar. El diagrama de caja está en Gráficos |
 | Percentiles | Sus órdenes, separados por punto y coma y con punto o coma decimal, se validan al salir del campo, y el error se dice junto a él |
 | Gráficos | Con su condición, si la tienen, y lo que CU-06 pide decidir antes de dibujar: barras y pastel de una métrica piden aceptar que se agrupe en intervalos (2a), y el de líneas, qué ordena su eje: el orden de las filas, otra variable con un orden con significado o el orden declarado de las categorías (3a). Hasta decidirlo, no se ofrece «Calcular», y la zona dice qué falta. La caja ordinal lleva su aviso |
-| Identificadores | En su grupo, atenuados, con su motivo y sin casilla; una acción los devuelve al análisis |
+| Identificadores | En su grupo, atenuados, con sus recuentos (RF-TIP-07), su motivo y sin casilla; una acción los devuelve al análisis |
 | Cambios | La zona se vuelve a pintar cuando la rejilla guarda un cambio. Lo elegido que deja de admitirse, por un cambio de escala o de selección, se retira y se anuncia con su motivo (RF-TIP-04) |
 
 - **Una sola fuente.** Qué se admite, y por qué no, lo responde `core/compatibility.py`; el
@@ -237,6 +237,27 @@ una de gráficos, las figuras que da `POST /api/v1/charts` para lo mismo (E-21).
   botón, con Esc o fuera de él, y devuelve el foco a su acceso. Los gráficos los dibuja
   [`app/static/js/graficos.js`](app/static/js/graficos.js): pide plotly.js con el primer gráfico
   y le entrega la especificación del servidor; no calcula ni retoca nada.
+
+### Tamaño de muestra
+
+Con el módulo «Tamaño de muestra» de la zona C, la zona D es el formulario de CU-07, sin datos ni
+sesión (RF-MUE-09). La pantalla no calcula nada por su cuenta: lo escrito se convierte en la
+petición de `POST /api/v1/sample-size`, se valida con su esquema y lo calcula su servicio
+(apartado 4.1.2).
+
+| Qué | Cómo |
+|---|---|
+| Datos | Qué se calcula —el tamaño o, con una muestra ya disponible, el margen de error (CU-07 2a)—, el parámetro, el nivel de confianza (80, 85, 90, 95, 98 o 99 %, u otro entre 50 y 99.9 %: RF-MUE-02), el margen de error o el tamaño disponible, la proporción esperada, con 0.5 propuesto (RF-MUE-08), o la desviación típica, y la población N, opcional. Con punto o coma decimal |
+| Errores | Cada uno junto a su campo, con el mensaje y el rango de la interfaz de programación (RF-IUS-07, CU-07 E1). Lo que falta se pide sin darlo por error, y hasta tenerlo no se ofrece «Calcular» |
+| Tarjeta | Un aviso encima de los resultados dice si se ha corregido por población finita (RF-MUE-06). Después, el tamaño exigido y sin redondear (RF-MUE-05); la z, siempre con seis decimales, como la Tabla 40 (RF-MUE-04); con población, el tamaño sin corregir y el factor; el margen alcanzable, en el cálculo inverso; la advertencia del censo (RF-MUE-07) y la nota de p = 0.5 si no se indicó la proporción. Lo demás lleva los decimales del convenio, y cambiarlos la vuelve a presentar |
+| Explicación | Cada resultado tiene su acceso al panel del cálculo: nombre, definición, fórmula, convenio, sustitución numérica completa, resultado y referencia (RF-EXP-01, RF-EXP-02) |
+| Exportación | En PDF y XLSX, con lo mismo que la tarjeta (RF-OUT-05), y el aviso de la corrección como una fila más; detrás de las demás tarjetas. Un lienzo solo con muestreos se exporta sin datos de origen |
+
+- **La receta guarda la petición** de la interfaz de programación: recalcular la tarjeta es
+  volver a pedirla. Cambiar de módulo conserva lo elegido: lo escrito en el muestreo viaja oculto
+  en la zona D de los demás módulos, y la selección de variables, en el formulario del muestreo.
+- **En `POST /api/v1/exports/{formato}`** un elemento «muestra» no trae convenio: se presenta con
+  los decimales por defecto de la Tabla 17 y la z con seis, nunca con los del elemento anterior.
 
 ### Panel «¿Cómo se calculó?»
 
@@ -306,16 +327,36 @@ Las tres piezas de la Tabla 20, sin convertirlas en un documento largo:
 | Ayuda contextual | Es el panel «¿Cómo se calculó?» del E-22. No se duplica |
 | Glosario | Página propia en `/glosario`, buscable sin tildes ni mayúsculas, que la cabecera abre en otra pestaña para no perder el trabajo (RF-TUT-06) |
 
+El tutorial se abre desde cualquier punto (RF-TUT-06). En la pantalla de trabajo, el botón de la
+cabecera abre el recorrido sin navegar: su respuesta solo va al panel del recorrido, así que las
+tarjetas del lienzo, que viven en la página y no se guardan en el servidor, siguen donde estaban.
+Por eso la cabecera abre también la privacidad y «Mi cuenta» en otra pestaña, como el glosario. Y
+esas tres páginas llevan su propio acceso al tutorial, que abre la pantalla de trabajo con el
+recorrido empezado (`/?recorrido=empezar`) y el ejemplo cargado solo si la rejilla está vacía.
+
 Dónde va el recorrido lo recuerda el navegador, en una cookie con el paso actual: se interrumpe
 recargando, se reanuda donde estaba y, una vez terminado o descartado, no vuelve a ofrecerse solo
 (RF-TUT-02). No es un dato del usuario ni se guarda en la base.
 
 **El glosario no transcribe sus ejemplos.** El Anexo D da el término y su definición; la fórmula
-y el ejemplo numérico que pide RF-TUT-04 los escribe el motor sobre el Anexo B.1 al sembrar el
+y el ejemplo numérico que pide RF-TUT-04 los escribe el motor sobre el Anexo B al sembrar el
 contenido, igual que el catálogo obtiene del motor su fórmula. Un ejemplo copiado a mano es un
 ejemplo que puede dejar de ser cierto sin que nadie se entere. Dieciocho de los treinta y un
-términos nombran un cálculo y lo llevan; los demás —«Contenedor», «OpenAPI», «Trazabilidad»— no
-tienen fórmula ni ejemplo que dar, que es lo que significa el «cuando proceda» del requisito.
+términos del Anexo D nombran un cálculo y lo llevan; los demás —«Contenedor», «OpenAPI»,
+«Trazabilidad»— no tienen fórmula ni ejemplo que dar, que es lo que significa el «cuando proceda»
+del requisito.
+
+Desde el E-28 el glosario tiene además los términos estadísticos que muestra la interfaz
+(RF-TUT-03, decisión 10): las medidas del catálogo con su definición, los gráficos, las
+frecuencias acumuladas, el intervalo, el número y el límite de clase, el bigote y el vallado, las
+alternativas de la Tabla 17, la puntuación z, la corrección por población finita, la
+interpolación y las familias de medidas del selector. Cada una lleva definición, ejemplo numérico
+del motor, referencia de una obra del Anexo A y fórmula, salvo las familias, que no tienen una
+propia. Un gráfico se ilustra con la descripción que escribe su servicio, y una familia, con los
+valores de sus medidas. [`tests/unit/test_glosario_interfaz.py`](tests/unit/test_glosario_interfaz.py)
+cruza las etiquetas de la interfaz con las entradas, sin tildes ni mayúsculas y con las fuentes
+declaradas. Se siembran después de las del Anexo D, así que una base ya sembrada recibe las nuevas
+sin que cambie nada de lo que tenía; la página las presenta todas por orden alfabético.
 
 El contenido del recorrido y del glosario vive en `contenido_tutorial` y lo edita el
 administrador en `/admin`, con la misma política que el catálogo: el volcado inserta lo que falta,
@@ -324,10 +365,30 @@ entrada y deja una línea en el registro de auditoría: quién, qué y cuándo (
 pantallas no se ve ni un dato ni un análisis de ningún usuario, y su módulo ni siquiera conoce los
 repositorios que los guardan (RF-SES-10); hay una prueba de cada cosa.
 
-> La puerta de `/admin` es **provisional**: una clave del entorno (`CE_CLAVE_ADMIN`) y una sesión
-> firmada de ocho horas, mientras el E-25 no traiga las cuentas institucionales y su rol de
-> administrador (RF-SES-04, RF-SES-11). Lo demás ya es definitivo: la cuenta a la que se atribuyen
-> los cambios existe en `usuarios` desde el primer acceso, con el correo de `CE_ADMIN_CORREO`.
+**La puerta de `/admin` tiene dos factores** (decisión 12 del E-28, RF-SES-11, ASVS 4.0.3 V4.3.1):
+
+| Factor | Qué es |
+|---|---|
+| Posesión | Una sesión de cuenta institucional, abierta con el enlace de un solo uso que llega al correo, cuyo correo figure en `CE_ADMIN_CORREO` |
+| Conocimiento | La clave de administración, `CE_CLAVE_ADMIN` |
+
+- **El rol lo da la configuración.** `CE_ADMIN_CORREO` es una lista de correos institucionales
+  separados por comas (un solo correo sigue valiendo). La cuenta recibe el rol «administrador» de
+  la Tabla 22 al entrar si su correo figura en la lista, y lo pierde en cuanto deja de figurar: al
+  volver a entrar o al intentar abrir la administración, lo que ocurra antes.
+- **La sesión de administración es de una persona.** Dura ocho horas, va firmada con el usuario y
+  la generación de sesión de su cuenta, y no abre nada en la cuenta de otra. Salir de la cuenta la
+  cierra también, y salir de la administración cierra también la cuenta, en todos los
+  navegadores: las dos son la misma persona.
+- **La auditoría registra el correo** de quien hace cada cambio. Ya no existe la cuenta compartida
+  que se creaba con el correo de la configuración y a la que se atribuían los cambios de todos los
+  que sabían la clave. Las entradas anteriores al E-28, sin correo, se siguen enseñando con el de
+  su cuenta, si aún existe.
+- **La clave no se mira hasta que la cuenta tiene el rol**, y los intentos fallidos se frenan: diez
+  por cuenta en una hora (ASVS 4.0.3 V2.2.1).
+- **Sin registro de cuentas no hay administración** (SUP-2): sin primer factor no se puede entrar,
+  y la página de entrada lo explica, igual que explica cómo se consigue el acceso a quien llega sin
+  cuenta o con una cuenta sin el rol.
 
 ### Sesiones y cuentas
 
@@ -339,26 +400,41 @@ anónimo, sin que se resienta ningún requisito de prioridad A (SUP-2).
 | | Sesión anónima | Cuenta institucional |
 |---|---|---|
 | Quién es | Un testigo aleatorio de 256 bits; la base guarda su HMAC, nunca el testigo | Un correo `@uazuay.edu.ec` verificado y la fecha de alta. Nada más (RF-SES-09) |
-| Cómo se entra | Sola, con la primera respuesta | Pidiendo un enlace de un solo uso, que caduca en 30 minutos. No hay contraseña |
-| Qué dura | 24 horas desde la última modificación, por el índice TTL (RF-SES-02) | Hasta que su dueño lo borre |
+| Cómo se entra | Sola, con la primera respuesta | Pidiendo un enlace de un solo uso, que caduca en 10 minutos. No hay contraseña |
+| Qué dura | 24 horas desde la última modificación, por el índice TTL (RF-SES-02) | Lo que guarda —cada análisis con nombre y el conjunto con el que se calculó—, hasta que su dueño lo borre. Lo demás, 24 horas desde su última modificación, como sin cuenta (decisión 16 del E-28) |
 
-Las dos cookies llevan el prefijo **`__Host-`**, con `Secure`, `HttpOnly`, `SameSite=Lax` y
-`Path=/` (RNF-SEG-05). El prefijo obliga al navegador a rechazarlas si no cumplen eso y si llevan
-dominio: otro subdominio de la universidad no puede fijar la sesión de nadie. Los navegadores
+Las cookies de sesión —la anónima, la de la cuenta y, desde el E-28, la de administración— llevan
+el prefijo **`__Host-`**, con `Secure`, `HttpOnly`, `SameSite` (`Strict` la de administración) y
+`Path=/` (RNF-SEG-05, ASVS 4.0.3 V3.4.4). El prefijo obliga al navegador a rechazarlas si no
+cumplen eso y si llevan dominio: otro subdominio de la universidad no puede fijar la sesión de
+nadie. Las de cuenta y de administración llevan, además de su firma, un aleatorio de 256 bits nuevo
+en cada entrada (decisión 4 del E-28). Los navegadores
 admiten `Secure` también en `localhost`, así que no estorba en desarrollo; las pruebas hablan
 HTTPS, como el despliegue (RF-COM-01).
 
-**Entrar no pierde el trabajo en curso**: lo que tuviera la sesión anónima pasa a la cuenta y
-deja de caducar. Guardar un análisis le pone un nombre y lo hace encontrable en «Mi cuenta»
-(RF-SES-05). Al recuperarlo **no se recalcula**: se presenta la instantánea que se guardó, con
+**Entrar no pierde el trabajo en curso**: lo que tuviera la sesión anónima pasa a la cuenta, con
+su caducidad; entrar no lo vuelve permanente. Guardar un análisis le pone un nombre, lo hace
+encontrable en «Mi cuenta» (RF-SES-05) y le quita la caducidad a él y a su conjunto, que ya no
+caduca aunque se siga editando en la rejilla. Lo demás de la cuenta caduca como sin ella: la
+rejilla que no respalda ningún análisis guardado y los análisis que se calculan sin guardarlos.
+Borrar el último análisis guardado de un conjunto le devuelve la caducidad, 24 horas desde ese
+momento (decisión 16 del E-28, PR-5). Al recuperarlo **no se recalcula**: se presenta la instantánea que se guardó, con
 los convenios de entonces (RF-SES-06). Si la versión del motor ha cambiado, se advierte y se
 ofrece recalcular con la vigente, y se enseñan los dos resultados (RF-SES-07, CU-11 5b); si el
 conjunto ya no está, se dice y no se ofrece el recálculo (CU-11 E1).
 
+«Mi cuenta» no tiene lienzo: sus botones «Abrir» y «Recalcular» dejan abierto en la rejilla el
+conjunto del análisis y llevan a la pantalla de trabajo (`POST /cuenta/abrir`, que responde 303 a
+`/?analisis=…`), cuyo lienzo lo carga al pintarse con las mismas rutas de fragmentos que lo
+recuperan y lo recalculan. «Eliminar» no borra a la primera: pide confirmación con un panel que
+dice qué se pierde y, si era el único guardado de su conjunto, que el conjunto deja de
+conservarse (RNF-USA-03).
+
 **Borrarlo todo son tres acciones** desde la pantalla principal y no se pide ninguna explicación
 (RF-SES-08): «Mi cuenta», «Eliminar mi cuenta y todos mis datos» y confirmar. Se borran la
 cuenta, sus conjuntos con sus bloques y sus análisis con sus instantáneas; lo único que queda es
-la auditoría de contenidos, que nunca habla de los usuarios.
+la auditoría de contenidos, que nunca habla de los datos de nadie: solo guarda, de quien administra,
+el correo junto a cada cambio que hizo.
 
 ### Seguridad y privacidad
 
@@ -369,8 +445,9 @@ Lo que se ve desde la pantalla:
   conserva, cuánto tiempo —con el plazo que aplica de verdad la instalación— y con qué finalidad.
 - **Descargar mis datos** en `/cuenta/datos` (RNF-PRI-04): un JSON con todo lo que el sistema
   guarda de quien lo pide, con cuenta o sin ella: el correo y la fecha de alta, cada conjunto con
-  sus filas tal como se escribieron y cada análisis guardado con sus resultados. La ruta no admite
-  decir de quién: son los datos de quien pide.
+  sus filas tal como se escribieron y cada análisis, guardado con nombre o no, con sus resultados
+  y su caducidad. Es todo lo que se conserva en ese momento (decisión 16 del E-28). La ruta no
+  admite decir de quién: son los datos de quien pide.
 
 Y lo que no se ve:
 
@@ -397,6 +474,36 @@ Y lo que no se ve:
   se carga como archivo.
 - `/api/v1/docs` arranca Swagger UI desde un archivo de `/static` y no desde un script incrustado,
   que la política de contenidos no deja ejecutar, y sin consultar al validador de swagger.io.
+
+La revisión de conformidad del E-28 encontró controles de nivel 1 de OWASP ASVS 4.0.3 que la
+auditoría del E-27 no vio. La matriz de los controles de nivel 1, uno por uno, está en
+[`informes/asvs-nivel-1.md`](informes/asvs-nivel-1.md). Lo que cambió:
+
+- **Ninguna página de otro sitio puede hacer cambiar nada** (V4.2.2, V13.2.3). Una petición que
+  modifica algo —POST, PUT, PATCH, DELETE— y llega con `Sec-Fetch-Site` distinto de `same-origin`
+  o `none` se rechaza con 403 `origen_no_permitido`, y con ella las de otro subdominio de
+  uazuay.edu.ec, que `SameSite=Lax` dejaba pasar. Sin esa cabecera, `Origin` tiene que ser el de
+  `CE_URL_BASE` o el de la propia petición (su `Host` y su esquema); sin ninguna de las dos no es un
+  navegador —curl, un script— y se atiende. Vale para `/api/`, `/fragmentos/`, `/cuenta` y
+  `/admin` ([`app/security.py`](app/security.py)).
+- **Salir es salir** (V3.3.1, V8.2.3). La cookie se borra con los mismos atributos con que se puso,
+  porque el navegador no borra una cookie `__Host-` sin `Secure`; la pantalla entera se vuelve a
+  cargar como anónima, sin la rejilla ni el lienzo de la cuenta; y si la base de datos no responde,
+  no se finge: 503, la sesión sigue abierta y la cookie se queda para volver a intentarlo. Borrar la
+  cuenta sustituye la página «Mi cuenta» entera.
+- **Las respuestas JSON de la interfaz se descargan** (V14.4.2): llevan
+  `Content-Disposition: attachment; filename="api.json"`, también las de error, salvo las que ya
+  dicen su nombre, como las exportaciones.
+- **Claves fuertes** (RNF-SEG-05, decisión 4). La aplicación no arranca con una clave
+  `CE_CLAVE_SESION`, `CE_CLAVE_ADMIN` o `CE_CLAVE_COPIAS` de ejemplo, de menos de 32 caracteres o
+  que repita casi siempre los mismos caracteres. La de copias puede quedar vacía: entonces no se
+  hace ninguna copia.
+- **El enlace de acceso vale 10 minutos** (V2.7.2), y quien lo pide lee en el mismo formulario qué
+  se guarda de su correo, con acceso al aviso de privacidad (V8.3.3).
+- **Cabeceras de toda respuesta**: `X-Frame-Options: DENY` junto al `frame-ancestors 'none'` del
+  proxy (V14.4.7), y el juego de caracteres en lo que es XML, como los SVG (V14.4.1).
+- **`/static` sirve solo hojas de estilos, scripts, SVG y licencias** (V12.5.1): una copia de
+  trabajo olvidada, un archivo oculto o un directorio no se sirven.
 
 ### Componentes de terceros
 
@@ -443,7 +550,8 @@ visten con los esquemas del contrato. Ninguna aritmética estadística ocurre fu
   una tabla de medidas por variable (RF-CAL-02). Cada medida da un resultado: calculada, no
   calculable con su motivo, no admitida por la escala o fallida; una que falla no impide
   devolver las demás (RNF-FIA-03). El análisis queda registrado con sus convenios y la versión
-  del motor, y caduca con su conjunto.
+  del motor, y caduca con su conjunto; sobre el conjunto de un análisis guardado, que no caduca,
+  a las 24 horas de calcularse, salvo que también se guarde (decisión 16 del E-28).
 - **Mismos datos, misma respuesta** (RF-API-04). El identificador del análisis es la huella de
   la petición completa, de la última modificación del conjunto, de la versión del motor y del
   propietario: repetir la petición devuelve la misma respuesta y no crea nada. Una prueba la
@@ -521,11 +629,12 @@ colecciones son las de la Tabla 22 de la ERS.
 | `analisis` | Lo pedido en cada análisis, sus convenios, la versión del motor y la instantánea de los resultados, en bloques de hasta 8 MB | TTL sobre `expiraEn`; conjunto; bloques de cada análisis |
 | `catalogo_estadisticos` | Nombre, definición y referencia de cada medida, editables por el administrador | `clave`, único |
 | `contenido_tutorial` | Pasos del recorrido y entradas del glosario, versionados (E-24) | `tipo` + `clave`, único |
-| `usuarios` | Correo institucional, verificación, rol y fecha de alta. Por ahora solo el administrador de contenidos (E-24); las cuentas de usuario llegan con el E-25 | `correo`, único |
-| `auditoria` | Quién cambió qué contenido administrativo y cuándo | `cuando` |
+| `usuarios` | Correo institucional, verificación, rol y fecha de alta. El rol es «administrador» si el correo figura en `CE_ADMIN_CORREO` al entrar (E-28) | `correo`, único |
+| `auditoria` | Quién cambió qué contenido administrativo y cuándo: la cuenta y su correo (E-28) | `cuando` |
 
-- **Caducidad.** Un conjunto anónimo caduca a las 24 horas de su última modificación
-  (`CE_HORAS_CADUCIDAD_SESION`). El índice TTL de `conjuntos_datos`, con
+- **Caducidad.** Un conjunto caduca a las 24 horas de su última modificación
+  (`CE_HORAS_CADUCIDAD_SESION`), con cuenta o sin ella, salvo el que respalda un análisis guardado
+  con nombre (decisión 16 del E-28). El índice TTL de `conjuntos_datos`, con
   `expireAfterSeconds: 0`, borra los metadatos y los bloques cuando pasa su `expiraEn`, y el de
   `analisis` hace lo mismo con los análisis. El monitor de MongoDB pasa cada 60 segundos; hasta
   entonces, lo caducado ya no se devuelve.
@@ -696,7 +805,7 @@ marca enfermo, el proxy deja de enviarle peticiones nuevas y Docker lo reinicia.
 | `probar` | Pruebas unitarias y de integración que no necesitan servicios: sin la batería de validación ni MongoDB |
 | `integracion` | Pruebas contra MongoDB real, en un contenedor efímero `mongo:8.0.30` que se crea y se elimina en cada ejecución. Necesita Docker |
 | `validar` | Batería de validación numérica: NIST StRD, SciPy y R, Anexo B, propiedades y casos límite |
-| `cobertura` | Pruebas con medición de cobertura, incluidas las de MongoDB: también necesita Docker |
+| `cobertura` | Dos medidas, como las pide la ERS: el núcleo solo con las pruebas unitarias de `tests/unit`, que tiene que llegar al 90 % de líneas y al 90 % de ramas, cada una por su lado (RNF-MAN-01); y el resto con todas las pruebas salvo la validación, las de MongoDB incluidas, al 70 % (RNF-MAN-02). La segunda necesita Docker |
 | `contrato` | Regenera `contratos/openapi-v1.json`, la especificación OpenAPI revisada |
 | `vulnerabilidades` | Busca vulnerabilidades conocidas en la base pública OSV para todo lo instalado, transitivo incluido, y para el código de terceros que se sirve al navegador (RNF-SEG-07). Necesita red: si no puede consultar, falla |
 | `todo` | `revisar` + `probar` + `integracion` + `vulnerabilidades`: lo que debe pasar antes de cerrar una tarea, y lo que ejecuta la comprobación continua en cada envío |

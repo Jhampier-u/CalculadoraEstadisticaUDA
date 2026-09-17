@@ -29,13 +29,14 @@ from pymongo.errors import ConnectionFailure
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.formparsers import MultiPartException
 
-from app.api import API_PREFIX
 from app.capacity import BUSY_WAIT_SECONDS, ServerBusyError
 from app.logging_config import exception_summary, get_logger
 from app.resources import text, texts
 from app.schemas.errors import ErrorBody, ErrorDetail
 
 __all__ = [
+    "API_DOWNLOAD",
+    "API_PATH_PREFIX",
     "ApiError",
     "ErrorPage",
     "NotFound",
@@ -48,11 +49,17 @@ __all__ = [
 
 _logger = get_logger(__name__)
 
+API_PATH_PREFIX: Final = "/api/"
+"""Lo que es de la interfaz de programación y no de la pantalla."""
+
+API_DOWNLOAD: Final = 'attachment; filename="api.json"'
+"""Cómo se entrega toda respuesta JSON de la interfaz: como archivo (ASVS 4.0.3 V14.4.2, E-28).
+
+La pone :class:`app.security.ResponseHeadersMiddleware`; el error interno, que Starlette escribe
+fuera de todos los middleware, la lleva desde su propio manejador."""
+
 ErrorPage = Callable[[Request], Response]
 """La página que recibe quien abre en el navegador una dirección que no existe."""
-
-_API_ROOT: Final = "/" + API_PREFIX.strip("/").split("/")[0]
-"""``/api``: la raíz de la interfaz de programación, de cualquier versión."""
 
 _FIELD_SIZE: Final = re.compile(r"exceeded maximum size of (\d+)KB")
 """El límite de un campo en el mensaje de Starlette: «Part exceeded maximum size of 1024KB.»."""
@@ -246,7 +253,7 @@ def _from_screen(request: Request) -> bool:
     Todo lo que cuelga de ``/api`` es de la interfaz, también una versión que no existe.
     """
     path = request.url.path
-    return not (path == _API_ROOT or path.startswith(f"{_API_ROOT}/"))
+    return not (path.startswith(API_PATH_PREFIX) or path == API_PATH_PREFIX.rstrip("/"))
 
 
 def _for(request: Request, key: str) -> str:
@@ -385,11 +392,14 @@ async def _unhandled_handler(request: Request, exc: Exception) -> JSONResponse:
     # Se registra el tipo y dónde ocurrió, no el mensaje: el mensaje de una
     # excepción puede arrastrar valores de los datos del usuario (RNF-FIA-04).
     _logger.error("excepcion_no_controlada", request_id=request_id, **exception_summary(exc))
+    headers = {"X-Request-ID": request_id}
+    if request.url.path.startswith(API_PATH_PREFIX):
+        headers["Content-Disposition"] = API_DOWNLOAD
     return error_response(
         500,
         "error_interno",
         text("errores", "error_interno", identificador=request_id),
-        headers={"X-Request-ID": request_id},
+        headers=headers,
     )
 
 

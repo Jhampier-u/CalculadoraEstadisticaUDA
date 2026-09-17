@@ -18,6 +18,10 @@
   <p class="lienzo__estado" id="lienzo-estado" role="status"></p>
   <div id="lienzo-recalculo-convenios" hidden hx-post="/fragmentos/tarjetas/recalcular" hx-trigger="convenios-cambiados from:body" hx-vals='{"motivo": "convenios"}' hx-include="#tarjetas input[name='receta'], #convenio-vigente" hx-target="#tarjetas" hx-swap="innerHTML" hx-sync="#zona-resultados:queue all" hx-indicator="#lienzo-progreso"></div>
   <div id="lienzo-recalculo-datos" hidden hx-post="/fragmentos/tarjetas/recalcular" hx-trigger="datos-cambiados from:body delay:600ms" hx-vals='{"motivo": "datos"}' hx-include="#tarjetas input[name='receta'], #convenio-vigente" hx-target="#tarjetas" hx-swap="innerHTML" hx-sync="#zona-resultados:queue all" hx-indicator="#lienzo-progreso"></div>
+  {% if cuenta_carga %}
+  {# Un análisis guardado que se abre desde «Mi cuenta», que no tiene lienzo: este lo carga al pintarse, con las mismas rutas que lo recuperan y lo recalculan (E-28, RF-SES-05, RF-SES-07). Va antes del lienzo: el aviso de lienzo vacío tiene que seguirle. #}
+  <div hidden hx-post="{{ cuenta_carga.ruta }}" hx-trigger="load" hx-vals='{"analisis": "{{ cuenta_carga.analisis }}"}' hx-target="#tarjetas" hx-swap="afterbegin" hx-sync="#zona-resultados:queue all" hx-indicator="#lienzo-progreso"></div>
+  {% endif %}
   <div class="tarjetas" id="tarjetas"></div>
   <div class="vacio">
     <p class="vacio__ayuda">{{ t('resultados_vacio') }}</p>

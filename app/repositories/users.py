@@ -8,7 +8,8 @@ está verificado, el rol y la fecha de alta. Nada más: ni nombre, ni cédula, n
   se guarda su huella y su caducidad, así que quien lea la base de datos no puede entrar con
   ella.
 - **Lo que el usuario posee cambia de dueño al entrar.** El trabajo de la sesión anónima pasa a
-  la cuenta (:func:`claim`), con lo que guardarlo deja de ser una carrera contra las 24 horas.
+  la cuenta (:func:`claim`) con su caducidad, y la cuenta puede guardarlo antes de que venza
+  (decisión 16 del E-28).
 - **Borrar la cuenta borra todo** (RF-SES-08): sus conjuntos con sus bloques, sus análisis con
   sus instantáneas y la propia cuenta. Lo que queda es la auditoría de contenidos, que nunca
   habla de los usuarios (Tabla 22).
@@ -19,7 +20,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Final, Literal
 
 from bson import ObjectId
 from pymongo.asynchronous.database import AsyncDatabase
@@ -28,9 +29,16 @@ from pymongo.errors import DuplicateKeyError
 from app.repositories.collections import ANALYSES, DATASETS, USERS
 from app.repositories.documents import UserDocument
 
+Role = Literal["usuario", "administrador"]
+
+ADMINISTRATOR: Final[Role] = "administrador"
+"""El rol de la Tabla 22 que abre, con la clave, la administración de contenidos (RF-SES-11)."""
+
 __all__ = [
+    "ADMINISTRATOR",
     "Account",
-    "admin_user",
+    "Role",
+    "assign_role",
     "claim",
     "delete_account",
     "find_by_email",
@@ -58,6 +66,8 @@ class Account:
     created_at: datetime
     session_generation: int
     """La generación con la que se firma una sesión nueva (E-27)."""
+    role: Role = "usuario"
+    """«administrador» si su correo figuraba en ``CE_ADMIN_CORREO`` al entrar (decisión 12)."""
 
 
 def _account(found: Mapping[str, Any]) -> Account:
@@ -68,6 +78,7 @@ def _account(found: Mapping[str, Any]) -> Account:
         verified=document.verified,
         created_at=document.created_at,
         session_generation=document.session_generation,
+        role=document.role,
     )
 
 
@@ -186,34 +197,29 @@ async def revoke_sessions(db: AsyncDatabase[dict[str, Any]], user: str) -> None:
         await db[USERS].update_one({"_id": ObjectId(user)}, {"$inc": {"generacionSesion": 1}})
 
 
-async def admin_user(db: AsyncDatabase[dict[str, Any]], email: str, *, now: datetime) -> str:
-    """El identificador del administrador de contenidos; lo crea si aún no existe (E-24)."""
-    found = await db[USERS].find_one({"correo": email})
-    if found is not None:
-        return str(found["_id"])
-    document = UserDocument.model_validate(
-        {"correo": email, "verificado": True, "rol": "administrador", "altaEn": now}
-    )
-    try:
-        result = await db[USERS].insert_one(document.to_mongo())
-    except DuplicateKeyError:  # otra instancia lo ha creado a la vez
-        again = await db[USERS].find_one({"correo": email})
-        assert again is not None
-        return str(again["_id"])
-    return str(result.inserted_id)
+async def assign_role(db: AsyncDatabase[dict[str, Any]], user: str, role: Role) -> None:
+    """Pone a una cuenta el rol que le corresponde (RF-SES-11, decisión 12 del E-28).
+
+    El de administrador lo da la configuración: lo tiene la cuenta cuyo correo figura en
+    ``CE_ADMIN_CORREO``, se le asigna al entrar y se le retira en cuanto deja de figurar. Ya no
+    hay una cuenta de administración compartida, creada con el correo de la configuración y a la
+    que se atribuían los cambios de todos los que sabían la clave (E-24).
+    """
+    if ObjectId.is_valid(user):
+        await db[USERS].update_one({"_id": ObjectId(user)}, {"$set": {"rol": role}})
 
 
 async def claim(db: AsyncDatabase[dict[str, Any]], *, session: str, account: str) -> int:
     """Pasa a la cuenta lo que tenía la sesión anónima: conjuntos, bloques y análisis.
 
-    Con ellos se va su caducidad: las 24 horas son de las sesiones anónimas (RF-SES-02), y lo
-    de una cuenta se conserva hasta que su dueño lo borre. Guardarlo con un nombre es lo que
-    lo hace encontrable después (RF-SES-05).
+    Pasa con su caducidad (decisión 16 del E-28): entrar no conserva nada por sí solo. Una
+    cuenta conserva lo que guarda con un nombre, que es lo que lo hace encontrable después
+    (RF-SES-05), y lo demás caduca como en la sesión anónima (RF-SES-02).
     """
     changed = 0
     for collection in (DATASETS, ANALYSES):
         result = await db[collection].update_many(
-            {"propietario": session}, {"$set": {"propietario": account, "expiraEn": None}}
+            {"propietario": session}, {"$set": {"propietario": account}}
         )
         changed += result.modified_count
     return changed

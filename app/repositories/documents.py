@@ -315,11 +315,23 @@ class TutorialContentDocument(DocumentModel):
 
 
 class AuditEntryDocument(DocumentModel):
-    """Quién cambió qué contenido administrativo y cuándo. Nunca datos de los usuarios."""
+    """Quién cambió qué contenido administrativo y cuándo. Nunca datos de los usuarios.
+
+    «Quién» es una persona desde el E-28 (decisión 12): la cuenta que abrió la sesión de
+    administración y su correo institucional, que queda aunque la cuenta se borre después. Las
+    entradas anteriores no llevan correo, porque la cuenta era la compartida de la configuración.
+    """
 
     actor: Annotated[StrictStr, StringConstraints(pattern=r"^usuario:[0-9a-f]{24}$")] = Field(
         alias="quien"
     )
+    email: (
+        Annotated[
+            StrictStr,
+            StringConstraints(pattern=r"^[a-z0-9._%+-]+@([a-z0-9-]+\.)*uazuay\.edu\.ec$"),
+        ]
+        | None
+    ) = Field(default=None, alias="correo")
     action: Literal["crear", "modificar", "eliminar"] = Field(alias="accion")
     collection: Literal["catalogo_estadisticos", "contenido_tutorial"] = Field(alias="coleccion")
     key: NonBlankText = Field(alias="clave")

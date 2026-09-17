@@ -18,9 +18,9 @@ from test_rutas_lienzo import HX, Pantalla
 from test_rutas_lienzo import navegador as navegador
 
 from app.resources import text
-from app.resources.anexo_d import GLOSSARY
+from app.resources.anexo_d import ANEXO_D, GLOSSARY, INTERFACE_TERMS
 from app.resources.recorrido import TOUR
-from app.services.tutorial import RECORRIDO_COOKIE
+from app.services.tutorial import RECORRIDO_COOKIE, glossary_order
 from arbol_html import Nodo, analizar, por_id
 
 pytestmark = pytest.mark.integration
@@ -132,6 +132,105 @@ def test_empezar_el_recorrido_carga_el_ejemplo_si_la_rejilla_esta_vacia(
     assert analizar(otra.text).buscar(lambda n: n.get("hx-post") == "/fragmentos/rejilla/ejemplo") == []  # fmt: skip
 
 
+# ─────────────── desde cualquier punto, sin perder el trabajo (RF-TUT-06, E-28) ───────────────
+
+
+def _acceso_al_tutorial(raiz: Nodo) -> Nodo:
+    """El enlace «Tutorial» de la cabecera de una página que no es la pantalla de trabajo."""
+    cabecera = por_id(raiz, "zona-cabecera")
+    (enlace,) = cabecera.buscar(lambda n: n.etiqueta == "a" and n.texto() == _t("tutorial"))
+    return enlace
+
+
+def _carga_del_ejemplo(raiz: Nodo) -> list[Nodo]:
+    """Lo que carga solo el ejemplo del recorrido: la acción de la rejilla, al pintarse."""
+    return raiz.buscar(
+        lambda n: (
+            n.get("hx-post") == "/fragmentos/rejilla/ejemplo" and n.get("hx-trigger") == "load"
+        )
+    )
+
+
+def seguir_al_recorrido(pantalla: Pantalla, enlace: Nodo) -> Nodo:
+    """Sigue el acceso al tutorial: la pantalla de trabajo, con el recorrido en su primer paso."""
+    respuesta = pantalla.cliente.get(str(enlace.get("href")))
+    assert respuesta.status_code == 200, respuesta.text
+    raiz = analizar(respuesta.text)
+    panel = _panel(raiz)
+    assert panel is not None
+    assert TOUR[0].title in panel.texto()
+    assert panel.get("data-zona") == TOUR[0].zone
+    assert pantalla.cliente.cookies.get(RECORRIDO_COOKIE) == "paso:1"
+    return raiz
+
+
+@pytest.mark.parametrize("ruta", ["/glosario", "/privacidad"])
+def test_el_tutorial_se_abre_desde_las_otras_paginas_con_el_recorrido_empezado(
+    pantalla: Pantalla, ruta: str
+) -> None:
+    """RF-TUT-06: «accesible desde cualquier punto de la aplicación». La página lleva a la
+    pantalla de trabajo con el recorrido empezado y, con la rejilla vacía, su ejemplo cargado."""
+    pantalla.cliente.post("/fragmentos/recorrido/salir", headers=HX)
+    pagina = pantalla.cliente.get(ruta)
+    assert pagina.status_code == 200, pagina.text
+    raiz = seguir_al_recorrido(pantalla, _acceso_al_tutorial(analizar(pagina.text)))
+    (carga,) = _carga_del_ejemplo(raiz)
+    assert carga.get("hx-target") == "#rejilla"
+
+
+def test_el_recorrido_abierto_desde_otra_pagina_no_pisa_los_datos(pantalla: Pantalla) -> None:
+    """Como desde la cabecera: el ejemplo solo se carga si no hay datos que pisar."""
+    pantalla.cargar_ejemplo("anexo_b8")
+    conjunto = por_id(pantalla.recargar(), "rejilla-estado").get("data-conjunto")
+    assert conjunto
+
+    enlace = _acceso_al_tutorial(analizar(pantalla.cliente.get("/glosario").text))
+    raiz = seguir_al_recorrido(pantalla, enlace)
+
+    assert _carga_del_ejemplo(raiz) == []
+    assert por_id(raiz, "rejilla-estado").get("data-conjunto") == conjunto
+
+
+def test_abrir_el_recorrido_con_tarjetas_en_el_lienzo_no_toca_el_lienzo(pantalla: Pantalla) -> None:
+    """RF-TUT-06: «sin perder el trabajo en curso».
+
+    Las tarjetas del lienzo viven en la página y no se guardan en el servidor: abrir el
+    recorrido desde la cabecera no navega, y su respuesta solo va al panel del recorrido. Ni
+    sustituye nada fuera de banda, ni lanza el evento que recalcula el lienzo, ni carga el
+    ejemplo sobre los datos de las tarjetas.
+    """
+    pantalla.cargar_ejemplo("anexo_b1")
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
+    (tarjeta,) = pantalla.tarjetas
+    assert "74.125" in tarjeta.texto()
+
+    boton = _boton(por_id(pantalla.recargar(), "zona-cabecera"), "/fragmentos/recorrido/empezar")
+    assert (boton.etiqueta, boton.get("type")) == ("button", "button")
+    assert (boton.get("hx-target"), boton.get("hx-swap")) == ("#recorrido-panel", "innerHTML")
+    respuesta = pantalla.cliente.post(str(boton.get("hx-post")), headers=HX)
+    assert respuesta.status_code == 200, respuesta.text
+
+    raiz = analizar(respuesta.text)
+    assert {n.get("id") for n in raiz.elementos() if n.get("id")} == {"recorrido"}
+    assert raiz.buscar(lambda n: n.get("hx-swap-oob") is not None) == []
+    assert not {"hx-trigger", "hx-retarget", "hx-reswap", "hx-location", "hx-redirect"} & {
+        cabecera.lower() for cabecera in respuesta.headers
+    }
+    assert _carga_del_ejemplo(raiz) == []
+
+    # Las recetas que el lienzo tiene pintadas siguen valiendo tal cual.
+    pantalla.recalcular("datos")
+    (tarjeta,) = pantalla.tarjetas
+    assert "74.125" in tarjeta.texto()
+
+
+def test_la_privacidad_se_abre_en_otra_pestana_como_el_glosario(pantalla: Pantalla) -> None:
+    """RF-TUT-06: ir a otra página en la misma pestaña perdería las tarjetas del lienzo."""
+    cabecera = por_id(pantalla.recargar(), "zona-cabecera")
+    (enlace,) = cabecera.buscar(lambda n: n.etiqueta == "a" and n.get("href") == "/privacidad")
+    assert (enlace.get("target"), enlace.get("rel")) == ("_blank", "noopener")
+
+
 def test_un_estado_manipulado_no_rompe_la_pantalla(pantalla: Pantalla) -> None:
     pantalla.cliente.cookies.set(RECORRIDO_COOKIE, "paso:99")
     assert _panel(pantalla.recargar()) is None
@@ -146,15 +245,33 @@ def _entradas(raiz: Nodo) -> list[Nodo]:
     return raiz.buscar(lambda n: n.etiqueta == "article" and "glosario__entrada" in str(n.get("class") or ""))  # fmt: skip
 
 
-def test_el_glosario_lista_los_terminos_del_anexo_d(pantalla: Pantalla) -> None:
-    """Criterio de cierre: los términos del Anexo D, consultables."""
+def test_el_glosario_lista_los_terminos_del_anexo_d_y_los_de_la_interfaz(
+    pantalla: Pantalla,
+) -> None:
+    """Criterio de cierre: los términos del Anexo D, consultables.
+
+    Desde el E-28, también los términos estadísticos que muestra la interfaz (decisión 10), todos
+    por orden alfabético: la prueba anterior exigía los 31 del Anexo D en su orden.
+    """
     respuesta = pantalla.cliente.get("/glosario")
     assert respuesta.status_code == 200, respuesta.text
     raiz = analizar(respuesta.text)
     entradas = _entradas(raiz)
-    assert len(entradas) == len(GLOSSARY) == 31
+    assert len(entradas) == len(GLOSSARY) == len(ANEXO_D) + len(INTERFACE_TERMS)
     titulos = [e.buscar(lambda n: n.etiqueta == "h3")[0].texto() for e in entradas]
-    assert titulos == [termino.term for termino in GLOSSARY]
+    assert titulos == sorted((termino.term for termino in GLOSSARY), key=glossary_order)
+    assert {termino.term for termino in ANEXO_D} <= set(titulos)
+    assert _t("glosario_resumen", mostrados=len(GLOSSARY), total=len(GLOSSARY)) in raiz.texto()
+
+
+def test_una_entrada_nueva_lleva_lo_que_pide_la_especificacion(pantalla: Pantalla) -> None:
+    """RF-TUT-04 en una entrada del E-28: el histograma, con su fórmula y su ejemplo del motor."""
+    raiz = analizar(pantalla.cliente.get("/glosario", params={"buscar": "histograma"}).text)
+    entrada = por_id(raiz, "glosario-histograma")
+    escrito = entrada.texto()
+    assert "[60, 75): 11" in escrito
+    assert "Lind" in escrito
+    assert entrada.buscar(lambda n: n.etiqueta == "math")
 
 
 def test_cada_entrada_lleva_lo_que_pide_la_especificacion(pantalla: Pantalla) -> None:

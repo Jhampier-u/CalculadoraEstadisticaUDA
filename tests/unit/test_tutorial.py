@@ -16,13 +16,20 @@ Escritas antes que la implementación.
 
 from __future__ import annotations
 
-import pytest
+import re
+from datetime import UTC, datetime
 
-from app.resources.anexo_d import GLOSSARY
+import pytest
+from test_referencias_nucleo import cita_una_obra
+
+from app.repositories.documents import TutorialContentDocument
+from app.resources.anexo_d import ANEXO_D, GLOSSARY, INTERFACE_TERMS, GlossaryTerm
 from app.resources.recorrido import TOUR
 from app.services.tutorial import (
     TourState,
+    glossary_order,
     glossary_seed,
+    glossary_views,
     matches,
     parse_tour,
     tour_cookie,
@@ -55,14 +62,36 @@ ETAPAS = ("datos", "tipificar", "seleccionar", "interpretar", "exportar")
 # ─────────────────────────────── el glosario ───────────────────────────────
 
 
+SIN_FORMULA = {
+    "tendencia_central": "una familia de medidas no tiene fórmula: cada medida tiene la suya",
+    "dispersion": "una familia de medidas no tiene fórmula: cada medida tiene la suya",
+    "posicion": "una familia de medidas no tiene fórmula: cada medida tiene la suya",
+}
+"""Los términos que nombran un cálculo sin tener una fórmula propia («cuando proceda»)."""
+
+
 def test_el_glosario_tiene_los_terminos_del_anexo_d() -> None:
-    """RF-TUT-03. La guía dice treinta; la Tabla 46 de la ERS trae treinta y uno."""
-    assert len(GLOSSARY) == 31
-    terminos = [entrada.term for entrada in GLOSSARY]
+    """RF-TUT-03. La guía dice treinta; la Tabla 46 de la ERS trae treinta y uno.
+
+    Desde el E-28 el glosario tiene además los términos de la interfaz (decisión 10): lo que
+    aquí se comprueba es su parte del Anexo D, que antes era el glosario entero.
+    """
+    assert len(ANEXO_D) == 31
+    terminos = [entrada.term for entrada in ANEXO_D]
     assert terminos == sorted(terminos, key=lambda t: t.lower().replace("í", "i"))
     assert terminos[0] == "Amplitud de clase"
     assert terminos[-1] == "Varianza poblacional"
+    assert len({entrada.key for entrada in ANEXO_D}) == len(ANEXO_D)
+
+
+def test_el_glosario_suma_al_anexo_d_los_terminos_de_la_interfaz() -> None:
+    """Decisión 10 del E-28: el Anexo D y todos los términos que muestra la pantalla."""
+    assert GLOSSARY == ANEXO_D + INTERFACE_TERMS
+    assert len(INTERFACE_TERMS) >= 35
     assert len({entrada.key for entrada in GLOSSARY}) == len(GLOSSARY)
+    assert len({glossary_order(entrada.term) for entrada in GLOSSARY}) == len(GLOSSARY)
+    nuevos = [entrada.term for entrada in INTERFACE_TERMS]
+    assert nuevos == sorted(nuevos, key=glossary_order)
 
 
 def test_las_definiciones_son_las_de_la_ers() -> None:
@@ -76,7 +105,11 @@ def test_las_definiciones_son_las_de_la_ers() -> None:
 
 
 def test_cada_entrada_lleva_definicion_y_las_que_nombran_un_calculo_formula_y_ejemplo() -> None:
-    """RF-TUT-04, con «cuando proceda»: un término como «Contenedor» no tiene fórmula."""
+    """RF-TUT-04, con «cuando proceda»: un término como «Contenedor» no tiene fórmula.
+
+    Tampoco una familia de medidas, como «Tendencia central», que llega con el E-28: tiene
+    ejemplo y referencia, pero cada una de sus medidas tiene su propia fórmula.
+    """
     entradas = {entrada.key: entrada for entrada in glossary_seed()}
     assert len(entradas) == len(GLOSSARY)
     for entrada in entradas.values():
@@ -85,9 +118,90 @@ def test_cada_entrada_lleva_definicion_y_las_que_nombran_un_calculo_formula_y_ej
     assert len(con_calculo) >= 15
     for termino in con_calculo:
         entrada = entradas[termino.key]
-        assert entrada.formula_latex, termino.key
+        assert bool(entrada.formula_latex) is (termino.key not in SIN_FORMULA), termino.key
         assert entrada.example, termino.key
         assert entrada.reference, termino.key
+
+
+@pytest.mark.parametrize("termino", INTERFACE_TERMS, ids=[t.key for t in INTERFACE_TERMS])
+def test_cada_entrada_nueva_lleva_ejemplo_numerico_y_referencia_bibliografica(
+    termino: GlossaryTerm,
+) -> None:
+    """RF-TUT-04 en las entradas del E-28: definición, fórmula cuando procede, ejemplo numérico
+    y una referencia a una obra del apartado 2.2 de la ERS, como la del núcleo."""
+    (entrada,) = glossary_seed([termino])
+    assert entrada.definition
+    assert termino.measure is not None
+    assert entrada.example and re.search(r"\d", entrada.example), termino.key
+    assert entrada.reference and cita_una_obra(f"Referencia: {entrada.reference}"), termino.key
+    assert bool(entrada.formula_latex) is (termino.key not in SIN_FORMULA), termino.key
+
+
+@pytest.mark.parametrize(
+    ("clave", "esperados"),
+    [
+        ("media_aritmetica", ("74.125",)),
+        ("mediana", ("73.5",)),
+        ("moda", ("68",)),
+        ("desviacion_tipica", ("13.244564",)),
+        ("base_muestral", ("13.244564",)),
+        ("base_poblacional", ("12.9657",)),
+        ("cuantil_de_tipo_7", ("83.5",)),
+        ("cuantil_de_tipo_6", ("84.5",)),
+        ("interpolacion", ("18.25",)),
+        ("casos_omitidos", ("13", "12", "= 1")),
+        ("frecuencia_absoluta_acumulada", ("Administración: 8", "Filosofía: 14", "Diseño: 24")),
+        ("frecuencia_relativa_acumulada", ("Administración: 0.333333", "Diseño: 1")),
+        ("histograma", ("[60, 75): 11", "[90, 105]: 3")),
+        ("grafico_de_barras", ("Administración: 8", "Diseño: 2")),
+        ("grafico_de_pastel", ("Administración: 8",)),
+        ("grafico_de_lineas", ("Muy baja: 1", "Alta: 4")),
+        ("intervalo_de_clase", ("[30, 45)", "[90, 105]")),
+        ("vallado", ("44.75",)),
+        ("bigote", ("59",)),
+        ("tendencia_central", ("74.125", "73.5", "68")),
+        ("dispersion", ("175.418478", "13.244564", "15.5")),
+        ("posicion", ("32", "83.5", "95")),
+        ("puntuacion_z", ("1.959964",)),
+        ("correccion_por_poblacion_finita", ("278",)),
+    ],
+)
+def test_el_ejemplo_de_las_entradas_nuevas_lo_calcula_el_motor(
+    clave: str, esperados: tuple[str, ...]
+) -> None:
+    """RF-TUT-04: con los valores de las Tablas 36 a 42 de la ERS, transcritos por su cuenta."""
+    (termino,) = [t for t in INTERFACE_TERMS if t.key == clave]
+    (entrada,) = glossary_seed([termino])
+    for esperado in esperados:
+        assert esperado in str(entrada.example), (clave, esperado, entrada.example)
+
+
+def test_la_pagina_presenta_el_glosario_por_orden_alfabetico() -> None:
+    """Se siembra con el Anexo D primero, para no reordenar una base ya sembrada; se consulta
+    por orden alfabético del español, sin distinguir tildes ni mayúsculas y con la ñ tras la n."""
+    ahora = datetime(2026, 9, 16, tzinfo=UTC)
+    documentos = [
+        TutorialContentDocument.model_validate(
+            {
+                "tipo": "glosario",
+                "clave": entrada.key,
+                "titulo": entrada.term,
+                "texto": entrada.definition,
+                "orden": posicion,
+                "actualizadoEn": ahora,
+            }
+        )
+        for posicion, entrada in enumerate(glossary_seed(), start=1)
+    ]
+    vistas = [vista.term for vista in glossary_views(documentos)]
+    assert vistas == sorted(vistas, key=glossary_order)
+    assert vistas.index("Histograma") < vistas.index("Índice TTL") < vistas.index("Interpolación")
+    assert sorted(["Tanto", "Tamaño", "tamano", "Tamiz"], key=glossary_order) == [
+        "tamano",
+        "Tamaño",
+        "Tamiz",
+        "Tanto",
+    ]
 
 
 def test_un_termino_que_no_nombra_ningun_calculo_no_inventa_formula_ni_ejemplo() -> None:
