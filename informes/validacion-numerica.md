@@ -1,8 +1,8 @@
 # Informe de validación numérica
 
-**Calculadora Estadística UDA** · motor de cálculo 1.1.0 · ERS v1.4, apartados 7.3.1 y 7.3.2 y Anexo B.
+**Calculadora Estadística UDA** · motor de cálculo 1.1.0 · ERS v1.5, apartados 7.3.1 y 7.3.2 y Anexo B.
 
-Generado el 17 de septiembre de 2026 a las 14:48 (UTC−05:00) con `python tasks.py validar`. Este archivo se sobrescribe en cada ejecución de la batería: refleja siempre la última.
+Generado el 17 de septiembre de 2026 a las 15:24 (UTC−05:00) con `python tasks.py validar`. Este archivo se sobrescribe en cada ejecución de la batería: refleja siempre la última.
 
 | Entorno | Versión |
 |---|---|
@@ -19,8 +19,8 @@ Generado el 17 de septiembre de 2026 a las 14:48 (UTC−05:00) con `python tasks
 | Nivel | Referencia | Comprobaciones con criterio | No cumplen | Informativas | Tiempo |
 |---|---|---:|---:|---:|---:|
 | 1 | Valores certificados del NIST StRD | 14 | 0 | 2 | 0.0 s |
-| 2 | SciPy 1.17.1 y R 4.5.3, 500 conjuntos | 30 medidas (26 000 comparaciones por referencia) | 0 | 0 | 4.4 s |
-| 3 | Anexo B de la ERS v1.4 | 79 | 0 | 0 | 0.0 s |
+| 2 | SciPy 1.17.1 y R 4.5.3, 500 conjuntos | 30 medidas (26 000 comparaciones por referencia) | 0 | 0 | 3.9 s |
+| 3 | Anexo B de la ERS v1.5 | 79 | 0 | 0 | 0.0 s |
 
 ## Nivel 1 · Valores certificados del NIST StRD
 
@@ -132,7 +132,7 @@ En NumAcc3 y NumAcc4, la Tabla 29 solo fija criterio para la desviación típica
 
 SciPy no tiene función propia para la suma, la mediana, la moda ni el rango; para esas medidas se usa NumPy. R no trae varianza poblacional, error típico ni coeficiente de variación, que se obtienen de `var` y `sd` como es habitual en R. Tampoco trae asimetría ni curtosis: se calculan en R base con los momentos centrales divididos entre n, sobre d = x − mean(x), como fija el Anexo A.7.
 
-## Nivel 3 · Anexo B de la ERS v1.4
+## Nivel 3 · Anexo B de la ERS v1.5
 
 Conjuntos de las Tablas 35 y 42. Criterio del Anexo B: coincidencia hasta el sexto decimal, que se comprueba comparando el valor redondeado a seis decimales, o a los que muestre la tabla, con el texto de la ERS.
 

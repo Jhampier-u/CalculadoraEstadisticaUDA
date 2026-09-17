@@ -7,7 +7,7 @@ La propuesta de valor no es calcular estadística: es calcularla de forma **dete
 gratuita y auditable**. Cada resultado va acompañado de la fórmula empleada, del convenio
 aplicado y de la sustitución numérica que conduce a él.
 
-> **Documento rector:** `ERS - Calculadora Estadistica UDA v1.4.docx`. Ante cualquier
+> **Documento rector:** `ERS - Calculadora Estadistica UDA v1.5.docx`. Ante cualquier
 > discrepancia entre el código y la especificación, gana la especificación.
 > Las reglas de trabajo están en [`CLAUDE.md`](CLAUDE.md).
 

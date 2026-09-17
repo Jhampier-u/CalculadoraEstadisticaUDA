@@ -1,6 +1,6 @@
 # Procedimiento de copia de seguridad y restauración
 
-Calculadora Estadística UDA · motor 1.1.0 · ERS v1.4, apartado 4.8, RNF-BDD-04 y RNF-PRI-07
+Calculadora Estadística UDA · motor 1.1.0 · ERS v1.5, apartado 4.8, RNF-BDD-04 y RNF-PRI-07
 
 Este procedimiento es para quien opera el despliegue. Dice qué se copia, cómo se protege la copia,
 cómo se programan las copias diarias y **cómo se recupera el servicio a partir de una copia**. La

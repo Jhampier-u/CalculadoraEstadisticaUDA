@@ -1,6 +1,6 @@
 # Documentación de la interfaz de programación
 
-Calculadora Estadística UDA · motor 1.1.0 · ERS v1.4, apartados 4.1.2 y 4.8, RF-API-01
+Calculadora Estadística UDA · motor 1.1.0 · ERS v1.5, apartados 4.1.2 y 4.8, RF-API-01
 
 **La documentación la genera y la publica el propio sistema** (RF-API-01). No hay un documento aparte
 que mantener a mano: la especificación OpenAPI 3.1 sale del código de las rutas y de sus esquemas, y

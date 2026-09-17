@@ -1,6 +1,6 @@
 # Manual de administración de contenidos
 
-Calculadora Estadística UDA · motor 1.1.0 · ERS v1.4, apartados 4.8, RF-SES-11, RF-EXP-06 y RF-TUT-05
+Calculadora Estadística UDA · motor 1.1.0 · ERS v1.5, apartados 4.8, RF-SES-11, RF-EXP-06 y RF-TUT-05
 
 Este manual es para quien edita lo que la aplicación **dice**: el catálogo de estadísticos (el nombre,
 la definición y la referencia que enseñan el selector, las tarjetas y el panel «¿Cómo se calculó?»), el
