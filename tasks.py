@@ -13,6 +13,7 @@ existe por comodidad en entornos POSIX y se limita a delegar aquí.
 from __future__ import annotations
 
 import contextlib
+import io
 import json
 import os
 import re
@@ -22,6 +23,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from typing import cast
 
 RAIZ = Path(__file__).resolve().parent
 PY = sys.executable
@@ -31,7 +33,7 @@ PY = sys.executable
 # sustitución en lugar de romper la tarea.
 for _flujo in (sys.stdout, sys.stderr):
     with contextlib.suppress(AttributeError, OSError):  # depende de la consola
-        _flujo.reconfigure(encoding="utf-8", errors="replace")
+        cast(io.TextIOWrapper, _flujo).reconfigure(encoding="utf-8", errors="replace")
 
 _COLOR = sys.stdout.isatty()
 
@@ -111,67 +113,136 @@ def validar() -> int:
     return codigo
 
 
-#: Cobertura mínima exigida por capa (RNF-MAN-01 y RNF-MAN-02 de la ERS).
-UMBRALES: dict[str, float] = {"core": 90.0, "app": 70.0}
+#: RNF-MAN-01: el núcleo, con sus pruebas unitarias, al 90 % de líneas y al 90 % de ramas.
+UMBRAL_NUCLEO = 90.0
+
+#: RNF-MAN-02: el resto del sistema al 70 %, con todas las pruebas salvo la validación.
+UMBRAL_RESTO = 70.0
+
+#: Donde quedan los informes de cobertura, el navegable incluido.
+INFORMES_COBERTURA = RAIZ / ".cobertura"
+
+
+def orden_cobertura_nucleo(informe: Path) -> list[str]:
+    """RNF-MAN-01: el núcleo medido solo con las pruebas unitarias, las de ``tests/unit``.
+
+    Las de integración también ejecutan el núcleo, pero no son pruebas unitarias: con ellas,
+    una función sin prueba unitaria contaba como cubierta.
+    """
+    return [
+        PY,
+        "-m",
+        "pytest",
+        "tests/unit",
+        "--cov=core",
+        "--cov-branch",
+        "--cov-report=term-missing",
+        f"--cov-report=json:{informe}",
+    ]
+
+
+def orden_cobertura_resto(informe: Path) -> list[str]:
+    """RNF-MAN-02: la aplicación, con todas las pruebas salvo la validación, las de MongoDB
+    incluidas, y el informe navegable de las dos capas."""
+    return [
+        PY,
+        "-m",
+        "pytest",
+        *SIN_VALIDACION,
+        "--cov=core",
+        "--cov=app",
+        "--cov-report=term-missing",
+        f"--cov-report=html:{INFORMES_COBERTURA.name}",
+        f"--cov-report=json:{informe}",
+    ]
 
 
 def cobertura() -> int:
-    """Pruebas con medición de cobertura y umbrales por capa."""
-    informe = RAIZ / ".cobertura" / "cobertura.json"
-    codigo = _corre(
-        [
-            PY,
-            "-m",
-            "pytest",
-            *SIN_VALIDACION,
-            "--cov=core",
-            "--cov=app",
-            "--cov-report=term-missing",
-            "--cov-report=html:.cobertura",
-            f"--cov-report=json:{informe}",
-        ]
-    )
+    """El núcleo con sus pruebas unitarias, al 90 % de líneas y de ramas; el resto, al 70 %."""
+    nucleo = INFORMES_COBERTURA / "nucleo.json"
+    resto = INFORMES_COBERTURA / "cobertura.json"
+    codigo = _corre(orden_cobertura_nucleo(nucleo))
     if codigo:
         return codigo
-    return _comprueba_umbrales(informe)
+    # Se comprueba ya: la segunda medición reescribe los datos de cobertura.
+    fallo_nucleo = comprueba_nucleo(nucleo)
+    codigo = _corre(orden_cobertura_resto(resto))
+    if codigo:
+        return codigo
+    fallo_resto = comprueba_resto(resto)
+    print(f"\n{GRIS}Informe navegable en {INFORMES_COBERTURA / 'index.html'}{FIN}")
+    return 1 if fallo_nucleo or fallo_resto else 0
 
 
-def _comprueba_umbrales(informe: Path) -> int:
-    """Verifica la cobertura de cada capa por separado.
+def _capa(ruta: str) -> str:
+    """La capa de un archivo del informe, con la ruta escrita con barras de Windows o de POSIX."""
+    return ruta.replace("\\", "/").split("/", 1)[0]
 
-    pytest-cov solo sabe imponer un umbral global, y un umbral global permite
-    que un núcleo mal cubierto se esconda detrás de una capa web bien cubierta.
-    Aquí se comprueba capa por capa.
-    """
+
+def _resumenes(informe: Path, capa: str) -> list[dict[str, int]] | None:
+    """Los resúmenes de los archivos de una capa, o nada si el informe no existe."""
     if not informe.exists():
         print(f"{ROJO}No se ha generado {informe}{FIN}")
-        return 1
-
+        return None
     datos = json.loads(informe.read_text(encoding="utf-8"))
-    por_capa: dict[str, list[int]] = {capa: [0, 0] for capa in UMBRALES}
-    for ruta, medida in datos["files"].items():
-        capa = Path(ruta).parts[0]
-        if capa in por_capa:
-            resumen = medida["summary"]
-            por_capa[capa][0] += resumen["covered_lines"] + resumen["covered_branches"]
-            por_capa[capa][1] += resumen["num_statements"] + resumen["num_branches"]
+    return [medida["summary"] for ruta, medida in datos["files"].items() if _capa(ruta) == capa]
 
-    fallos = 0
-    print()
-    for capa, minimo in UMBRALES.items():
-        cubierto, total = por_capa[capa]
-        if total == 0:
-            print(f"  {GRIS}{capa:<6} sin código todavía; umbral {minimo:.0f} % no aplicable{FIN}")
-            continue
-        pct = 100.0 * cubierto / total
-        if pct + 1e-9 >= minimo:
-            print(f"  {VERDE}{capa:<6} {pct:6.2f} %  (mínimo {minimo:.0f} %){FIN}")
-        else:
-            fallos += 1
-            print(f"  {ROJO}{capa:<6} {pct:6.2f} %  (mínimo {minimo:.0f} %){FIN}")
 
-    print(f"\n{GRIS}Informe navegable en {informe.parent / 'index.html'}{FIN}")
-    return 1 if fallos else 0
+def _porcentaje(cubierto: int, total: int) -> float:
+    """Lo cubierto sobre el total; sin nada que cubrir, no falta nada."""
+    return 100.0 if total == 0 else 100.0 * cubierto / total
+
+
+def _linea_umbral(nombre: str, pct: float, minimo: float) -> bool:
+    """Escribe una medida con su mínimo y dice si lo alcanza."""
+    alcanza = pct + 1e-9 >= minimo
+    color = VERDE if alcanza else ROJO
+    print(f"  {color}{nombre:<28} {pct:6.2f} %  (mínimo {minimo:.0f} %){FIN}")
+    return alcanza
+
+
+def comprueba_nucleo(informe: Path) -> int:
+    """RNF-MAN-01: líneas y ramas del núcleo, cada una por su lado.
+
+    Sumarlas en una sola cifra dejaba pasar unas ramas por debajo del 90 % escondidas detrás de
+    unas líneas por encima. Devuelve 0 si las dos alcanzan el umbral y 1 si no.
+    """
+    resumenes = _resumenes(informe, "core")
+    if resumenes is None:
+        return 1
+    lineas = _porcentaje(
+        sum(r["covered_lines"] for r in resumenes), sum(r["num_statements"] for r in resumenes)
+    )
+    ramas = _porcentaje(
+        sum(r["covered_branches"] for r in resumenes), sum(r["num_branches"] for r in resumenes)
+    )
+    print(f"\n{GRIS}Núcleo, con las pruebas unitarias (RNF-MAN-01):{FIN}")
+    alcanzan = [
+        _linea_umbral("core · líneas", lineas, UMBRAL_NUCLEO),
+        _linea_umbral("core · ramas", ramas, UMBRAL_NUCLEO),
+    ]
+    return 0 if all(alcanzan) else 1
+
+
+def comprueba_resto(informe: Path) -> int:
+    """RNF-MAN-02: la aplicación, con líneas y ramas juntas, como se ha medido siempre.
+
+    pytest-cov solo sabe imponer un umbral global, y un umbral global dejaría que una capa mal
+    cubierta se escondiera detrás de otra: aquí solo cuentan los archivos de ``app``.
+    """
+    resumenes = _resumenes(informe, "app")
+    if resumenes is None:
+        return 1
+    cubierto = sum(r["covered_lines"] + r["covered_branches"] for r in resumenes)
+    total = sum(r["num_statements"] + r["num_branches"] for r in resumenes)
+    print(
+        f"\n{GRIS}Resto del sistema, con todas las pruebas salvo la validación (RNF-MAN-02):{FIN}"
+    )
+    return (
+        0
+        if _linea_umbral("app · líneas y ramas", _porcentaje(cubierto, total), UMBRAL_RESTO)
+        else 1
+    )
 
 
 #: Especificación OpenAPI revisada. Las pruebas del contrato fallan si la que publica

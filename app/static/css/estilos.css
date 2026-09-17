@@ -200,6 +200,14 @@ select {
   font-size: var(--texto-xs);
 }
 
+/* Las páginas que no son la de trabajo: el tutorial y la vuelta a la calculadora (RF-TUT-06). */
+.cabecera__enlaces {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-1) var(--espacio-4);
+}
+
 /* ─────────────────────────────── disposición ─────────────────────────────── */
 
 .trabajo {
@@ -2105,10 +2113,17 @@ select {
   color: var(--color-aviso);
 }
 
-.cuenta__acciones {
+.cuenta__acciones,
+.cuenta__abrir {
   display: flex;
   flex-wrap: wrap;
   gap: var(--espacio-2);
+}
+
+/* La confirmación de eliminar un análisis guardado ocupa su propia línea (RNF-USA-03). */
+.cuenta__confirmar {
+  flex-basis: 100%;
+  margin-bottom: 0;
 }
 
 .boton--destructivo {

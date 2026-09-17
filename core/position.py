@@ -248,8 +248,12 @@ _FORMULA_ORDINAL = r"Q(p) = x_{(\lceil np \rceil)} = \min\{\, c_i : H_i \ge p \,
 def ordinal_frequencies(variable: Variable) -> tuple[tuple[str, int], ...]:
     """Frecuencia absoluta de cada categoría en el orden declarado, vacías incluidas.
 
+    Son las fᵢ del Anexo A.4, con las que el cuantil de tipo 1 acumula la frecuencia relativa.
+
     Raises:
         DomainError: si la variable no es ordinal.
+
+    Referencia: Lind, Marchal y Wathen, cap. 2.
     """
     counts = Counter(variable.valid_values())
     return tuple((category, counts[category]) for category in variable.category_order())
@@ -382,6 +386,8 @@ def ordinal_median(variable: Variable) -> Result:
     """Mediana de una variable ordinal: el cuantil tipo 1 de orden 1/2. Anexos A.1 y A.3.
 
     Es pública porque :func:`core.descriptive.median` delega aquí la escala ordinal.
+
+    Referencia: Hyndman y Fan (1996), tipo 1; Lind, Marchal y Wathen, cap. 3.
     """
     return _ordinal_quantile_result("mediana", variable, Fraction(1, 2))
 
@@ -427,7 +433,10 @@ def _ordinal_extreme(key: str, variable: Variable, *, last: bool) -> Result:
 
 
 def minimum(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
-    """Valor más pequeño; en escala ordinal, la primera categoría observada. Anexo A.3."""
+    """Valor más pequeño; en escala ordinal, la primera categoría observada. Anexo A.3.
+
+    Referencia: Lind, Marchal y Wathen, cap. 4.
+    """
     del options
     require_measure_scale("minimo", variable)
     if variable.scale is Scale.ORDINAL:
@@ -457,7 +466,10 @@ def minimum(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Resul
 
 
 def maximum(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
-    """Valor más grande; en escala ordinal, la última categoría observada. Anexo A.3."""
+    """Valor más grande; en escala ordinal, la última categoría observada. Anexo A.3.
+
+    Referencia: Lind, Marchal y Wathen, cap. 4.
+    """
     del options
     require_measure_scale("maximo", variable)
     if variable.scale is Scale.ORDINAL:
@@ -540,6 +552,8 @@ def quantile(variable: Variable, p: float, options: CalcOptions = DEFAULT_OPTION
 
     En escala métrica, con el método activo en las opciones; en escala ordinal,
     siempre con el tipo 1, que no interpola (RF-CAL-08).
+
+    Referencia: Hyndman y Fan (1996); Lind, Marchal y Wathen, cap. 4.
     """
     _check_probability(p)
     if variable.scale is Scale.ORDINAL:
@@ -552,6 +566,8 @@ def quartile(variable: Variable, k: int, options: CalcOptions = DEFAULT_OPTIONS)
 
     Raises:
         DomainError: si ``k`` no es 1, 2 o 3.
+
+    Referencia: Lind, Marchal y Wathen, cap. 4; el método de cuantil, Hyndman y Fan (1996).
     """
     if k not in (1, 2, 3):
         raise DomainError(f"El cuartil debe ser 1, 2 o 3; se recibió {k}.")
@@ -566,6 +582,8 @@ def percentile(variable: Variable, p: float, options: CalcOptions = DEFAULT_OPTI
 
     Raises:
         DomainError: si ``p`` cae fuera de [0, 100].
+
+    Referencia: Lind, Marchal y Wathen, cap. 4; el método de cuantil, Hyndman y Fan (1996).
     """
     if not 0.0 <= p <= 100.0:
         raise DomainError(f"El percentil debe estar entre 0 y 100; se recibió {p}.")
@@ -586,6 +604,8 @@ def iqr(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
     Raises:
         DomainError: si la variable no es métrica, con el motivo de la matriz de
             compatibilidad: en una ordinal exigiría restar categorías (Tabla 16).
+
+    Referencia: Lind, Marchal y Wathen, cap. 4.
     """
     require_measure_scale("ric", variable)
     values = sorted_values(variable)

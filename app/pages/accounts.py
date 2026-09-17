@@ -7,7 +7,8 @@ siquiera (SUP-2): la aplicación sigue funcionando en modo anónimo.
 - **Entrar es pedir un enlace.** Sin contraseña que robar y sin más datos personales que el
   correo institucional y la fecha de alta (RF-SES-04, RF-SES-09).
 - **Entrar no pierde lo que se estaba haciendo**: el trabajo de la sesión anónima pasa a la
-  cuenta. Guardarlo con un nombre es lo que le quita la caducidad (RF-SES-05).
+  cuenta, con su caducidad. Guardarlo con un nombre es lo que se la quita, a él y a su conjunto
+  (RF-SES-05); lo demás de la cuenta caduca como sin ella (decisión 16 del E-28).
 - **Recuperar no recalcula** (RF-SES-06): se presenta la instantánea guardada, con los convenios
   de entonces. Si la versión del motor ha cambiado, se advierte y se ofrece recalcular; si las
   dos difieren, se enseñan las dos (RF-SES-07, CU-11 5b). Si el conjunto ya no está, se dice y
@@ -21,6 +22,7 @@ from __future__ import annotations
 import time
 from datetime import timedelta
 from typing import Annotated, Any
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Form, Query, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -66,6 +68,7 @@ from app.services.accounts import (
 from app.services.analyses import stored_analysis
 from app.services.canvas import CanvasError, Recipe, card_from_analysis, parse_recipe
 from app.services.catalog import stored_editorial
+from app.services.datasets import expiry
 from app.services.mail import MailError, registration_enabled
 from app.sessions import (
     ACCOUNT_COOKIE,
@@ -112,6 +115,18 @@ class AnalysisForm(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     analysis: str = Field(alias="analisis", max_length=24)
+
+
+class RemoveForm(AnalysisForm):
+    """Eliminar un análisis guardado: sin la confirmación explícita no se borra (RNF-USA-03)."""
+
+    confirmed: bool = Field(default=False, alias="confirmado")
+
+
+class OpenForm(AnalysisForm):
+    """Abrir un análisis guardado desde «Mi cuenta», o recalcularlo (RF-SES-05, RF-SES-07)."""
+
+    recalculate: str = Field(default="", alias="recalcular", max_length=10)
 
 
 class DeleteForm(BaseModel):
@@ -373,6 +388,25 @@ def _message(request: Request, message: str, status: int = 200) -> HTMLResponse:
     )
 
 
+def _page_message(request: Request, message: str, status: int) -> HTMLResponse:
+    """Una página de cuenta que solo dice algo y lleva de vuelta a la calculadora."""
+    return templates.TemplateResponse(
+        request,
+        "cuenta_enlace.html",
+        {"mensaje": message, "htmx_config": htmx_config()},
+        status_code=status,
+    )
+
+
+def _saved_list(request: Request, context: dict[str, Any]) -> HTMLResponse:
+    """La lista de análisis guardados de «Mi cuenta», con lo que haya que decir sobre ella."""
+    return templates.TemplateResponse(
+        request,
+        "fragmentos/cuenta_guardados.html",
+        {"motor_vigente": ENGINE_VERSION, "mensaje": "", **context},
+    )
+
+
 async def _saved(request: Request, owner: str) -> tuple[SavedView, ...]:
     database = await database_of(request)
     return saved_views(
@@ -407,6 +441,36 @@ async def account_page(request: Request) -> Response:
             "htmx_config": htmx_config(),
         },
     )
+
+
+@router.post("/cuenta/abrir", response_class=HTMLResponse)
+async def open_on_screen(request: Request, form: Annotated[OpenForm, Form()]) -> Response:
+    """Lleva un análisis guardado de «Mi cuenta» a la pantalla de trabajo (RF-SES-05, RF-SES-07).
+
+    «Mi cuenta» no tiene lienzo, así que abrir o recalcular no puede pintar tarjetas en ella: sus
+    botones apuntaban a un lienzo que la página no tiene (E-28). Esto deja abierto en la rejilla
+    el conjunto del análisis (CU-11, paso 4) y lleva a la pantalla, cuyo lienzo lo carga con las
+    mismas rutas que lo recuperan (:func:`open_saved`) y lo recalculan
+    (:func:`recalculate_saved`). Sin conjunto no se ofrece el recálculo: se abre la instantánea,
+    que lo explica (CU-11 E1).
+    """
+    owner = account_owner(request)
+    if owner is None:
+        return _page_message(request, t("cuenta_sin_sesion"), status=403)
+    try:
+        database = await database_of(request)
+        stored = await AnalysisRepository(database).get(form.analysis, owner, now=now())
+        if stored is None:
+            return _page_message(request, t("cuenta_analisis_no_encontrado"), status=404)
+        dataset_id = str(stored.document.dataset_id)
+        with_dataset = await DatasetRepository(database).touch(dataset_id, owner, now=now())
+    except ConnectionFailure as error:
+        _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
+        return _page_message(request, t("cuenta_sin_base_de_datos"), status=503)
+    query = {"analisis": form.analysis}
+    if form.recalculate == "true" and with_dataset:
+        query["recalcular"] = "true"
+    return RedirectResponse(f"/?{urlencode(query)}", status_code=303)
 
 
 @router.post("/fragmentos/cuenta/abrir", response_class=HTMLResponse)
@@ -483,28 +547,66 @@ async def recalculate_saved(request: Request, form: Annotated[AnalysisForm, Form
     return cards_response(request, message, cards=cards)
 
 
-@router.post("/fragmentos/cuenta/eliminar-analisis", response_class=HTMLResponse)
-async def remove_saved(request: Request, form: Annotated[AnalysisForm, Form()]) -> Response:
-    """Borra un análisis guardado (RF-SES-05)."""
+@router.get("/fragmentos/cuenta/guardados", response_class=HTMLResponse)
+async def saved_list(request: Request) -> Response:
+    """La lista de análisis guardados tal como está: lo que deja cancelar una eliminación."""
     owner = account_owner(request)
     if owner is None:
         return _message(request, t("cuenta_sin_sesion"), status=403)
     try:
-        database = await database_of(request)
-        removed = await AnalysisRepository(database).remove(form.analysis, owner)
         guardados = await _saved(request, owner)
     except ConnectionFailure as error:
         _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
         return _message(request, t("cuenta_sin_base_de_datos"), status=503)
-    if not removed:
+    return _saved_list(request, {"guardados": guardados})
+
+
+@router.post("/fragmentos/cuenta/eliminar-analisis", response_class=HTMLResponse)
+async def remove_saved(request: Request, form: Annotated[RemoveForm, Form()]) -> Response:
+    """Borra un análisis guardado, con confirmación explícita (RF-SES-05, RNF-USA-03).
+
+    Sin ella, la lista vuelve con el panel que dice qué se pierde, como en la rejilla (E-28).
+    Si era el último guardado de su conjunto, el conjunto vuelve a caducar a las 24 horas: una
+    cuenta solo conserva lo que guarda (decisión 16 del E-28), y el panel también lo dice.
+    """
+    owner = account_owner(request)
+    if owner is None:
+        return _message(request, t("cuenta_sin_sesion"), status=403)
+    if not form.confirmed:
+        return await _confirm_removal(request, owner, form.analysis)
+    try:
+        database = await database_of(request)
+        removed = await AnalysisRepository(database).remove(form.analysis, owner)
+        if removed is not None:
+            moment = now()
+            await DatasetRepository(database).release(
+                removed.dataset_id, owner, expires_at=expiry(moment, settings_of(request))
+            )
+        guardados = await _saved(request, owner)
+    except ConnectionFailure as error:
+        _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
+        return _message(request, t("cuenta_sin_base_de_datos"), status=503)
+    if removed is None:
         return _message(request, t("cuenta_analisis_no_encontrado"), status=404)
-    return templates.TemplateResponse(
+    _logger.info("analisis_guardado_eliminado")
+    return _saved_list(request, {"guardados": guardados, "mensaje": t("cuenta_analisis_eliminado")})
+
+
+async def _confirm_removal(request: Request, owner: str, analysis: str) -> Response:
+    """La lista con el panel de confirmación del análisis que se quiere eliminar (RNF-USA-03)."""
+    try:
+        guardados = await _saved(request, owner)
+    except ConnectionFailure as error:
+        _logger.error("cuenta_sin_base_de_datos", **exception_summary(error))
+        return _message(request, t("cuenta_sin_base_de_datos"), status=503)
+    if all(guardado.id != analysis for guardado in guardados):
+        return _message(request, t("cuenta_analisis_no_encontrado"), status=404)
+    return _saved_list(
         request,
-        "fragmentos/cuenta_guardados.html",
         {
             "guardados": guardados,
-            "motor_vigente": ENGINE_VERSION,
-            "mensaje": t("cuenta_analisis_eliminado"),
+            "confirmar": analysis,
+            "horas_caducidad": settings_of(request).session_hours,
         },
     )
 

@@ -10,6 +10,8 @@ la aplicación cumplía por dentro pero no enseñaba:
   eliminación ya existían —la pantalla enseña los datos y ``/cuenta`` los borra—, pero el de
   portabilidad no: ``/cuenta/datos`` entrega en un JSON todo lo que el sistema guarda de
   quien lo pide, con sus filas tal como las escribió y sus análisis tal como se calcularon.
+  Todo lo que se conserva en ese momento: cada conjunto y cada análisis, guardados con nombre o
+  no, que también se conservan hasta que caducan (decisión 16 del E-28).
 
 La descarga **no admite decir de quién son los datos**: son los de quien pide, y de nadie
 más. El propietario sale de la cookie, igual que en el resto de la aplicación.
@@ -107,17 +109,18 @@ async def personal_data(request: Request) -> Response:
         datasets = await DatasetRepository(database).owned(owner, now=moment)
         data["conjuntos"] = [_dataset(stored) for stored in datasets]
         analyses = AnalysisRepository(database)
-        for saved in await analyses.saved(owner):
-            snapshot = await analyses.get(saved.id, owner, now=moment)
+        for owned in await analyses.owned(owner, now=moment):
+            snapshot = await analyses.get(owned.id, owner, now=moment)
             if snapshot is None:
                 continue
             data["analisis"].append(
                 {
-                    "id": saved.id,
-                    "nombre": saved.document.name,
-                    "variables": list(saved.document.variables),
-                    "medidas": list(saved.document.measures),
-                    "creadoEn": _moment(saved.document.created_at),
+                    "id": owned.id,
+                    "nombre": owned.document.name,
+                    "variables": list(owned.document.variables),
+                    "medidas": list(owned.document.measures),
+                    "creadoEn": _moment(owned.document.created_at),
+                    "expiraEn": _moment(owned.document.expires_at),
                     "resultados": json.loads(snapshot.snapshot),
                 }
             )

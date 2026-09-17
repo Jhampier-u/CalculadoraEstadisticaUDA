@@ -5,7 +5,8 @@
   {% endif %}
   {% if cuenta %}
   <p class="cuenta__correo"><span class="visualmente-oculto">{{ t('cuenta_sesion_de') }}: </span>{{ cuenta.email }}</p>
-  <a class="enlace-boton" href="/cuenta">{{ t('cuenta_mi_cuenta') }}</a>
+  {# En otra pestaña, como el glosario: ir a otra página en esta se llevaría las tarjetas del lienzo (RF-TUT-06). #}
+  <a class="enlace-boton" href="/cuenta" target="_blank" rel="noopener">{{ t('cuenta_mi_cuenta') }}</a>
   <button class="boton boton--discreto" type="button" hx-post="/fragmentos/cuenta/salir" hx-target="#cuenta" hx-swap="outerHTML">{{ t('cuenta_salir') }}</button>
   {% elif sesion_abierta is defined and sesion_abierta %}
   <button class="boton boton--discreto" type="button" hx-post="/fragmentos/cuenta/salir" hx-target="#cuenta" hx-swap="outerHTML">{{ t('cuenta_salir') }}</button>

@@ -73,8 +73,9 @@ async def session_owner(
     llegar a usarse en ninguna consulta.
 
     Con la sesión de una cuenta iniciada (E-25), el propietario es el usuario: lo que guarde
-    es suyo y no caduca. La sesión anónima se renueva igualmente, así que al salir de la
-    cuenta el trabajo que tuviera sin guardar sigue donde estaba.
+    con un nombre es suyo y no caduca, y lo demás caduca como sin cuenta (decisión 16 del
+    E-28). La sesión anónima se renueva igualmente, así que al salir de la cuenta el trabajo
+    que tuviera sin guardar sigue donde estaba.
     """
     settings = settings_of(request)
     account = account_owner(request)
