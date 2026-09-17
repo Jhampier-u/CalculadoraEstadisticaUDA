@@ -15,13 +15,16 @@ Tres reglas que los modelos imponen por construcción:
 - **Fechas con zona horaria, al milisegundo**, que es la precisión con que MongoDB las
   guarda: un documento leído es igual al que se escribió.
 
+Una actualización parcial, con ``$set``, ``$unset`` o ``$inc``, no escribe un documento entero,
+pero lo deja: antes de escribirla se lee el documento y se valida con su modelo el que resultaría
+(:meth:`DocumentModel.updated`, :meth:`BlockDocument.check_update`).
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from datetime import UTC, datetime
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, ClassVar, Literal, Self
 
 from bson import ObjectId
 from pydantic import (
@@ -55,6 +58,7 @@ __all__ = [
     "AnalysisBlockDocument",
     "AnalysisDocument",
     "AuditEntryDocument",
+    "BlockDocument",
     "CatalogEntryDocument",
     "ColumnDocument",
     "DatasetDocument",
@@ -105,6 +109,53 @@ class DocumentModel(BaseModel):
     def from_mongo(cls, document: Mapping[str, Any]) -> Self:
         """El documento leído, validado. El ``_id`` lo conserva quien lee."""
         return cls.model_validate({key: value for key, value in document.items() if key != "_id"})
+
+    @classmethod
+    def updated(
+        cls,
+        current: Mapping[str, Any],
+        changes: Mapping[str, Any],
+        *,
+        removed: Collection[str] = (),
+    ) -> Self:
+        """El documento que dejaría una actualización parcial, validado entero (RNF-BDD-03).
+
+        ``current`` es el documento leído; ``changes``, los valores con que se quedan los campos que
+        la actualización fija, y ``removed``, los que quita. Se llama antes de escribir: si el
+        documento resultante no es válido, no se escribe nada.
+
+        Raises:
+            pydantic.ValidationError: si el documento resultante no es válido. Es un ``ValueError``.
+        """
+        merged = {**current, **changes}
+        return cls.from_mongo({key: value for key, value in merged.items() if key not in removed})
+
+
+class BlockDocument(DocumentModel):
+    """Un bloque: un trozo de las filas de un conjunto o de la instantánea de un análisis.
+
+    Lo que pesa es su contenido, ``PAYLOAD``; lo demás lo sitúa: de qué es, de quién y hasta cuándo.
+    """
+
+    PAYLOAD: ClassVar[str]
+    """El campo del contenido del bloque."""
+
+    EMPTY_PAYLOAD: ClassVar[object]
+    """Un contenido vacío y válido, que ocupa su lugar al validar un bloque leído sin él."""
+
+    @classmethod
+    def check_update(cls, header: Mapping[str, Any], changes: Mapping[str, Any]) -> None:
+        """Valida el bloque que dejaría una actualización parcial, leído sin su contenido.
+
+        Las actualizaciones de los bloques cambian dónde están, de quién son o cuándo caducan, nunca
+        su contenido, que se validó al escribirlo. Leerlo otra vez para validarlo costaría la memoria
+        del conjunto o de la instantánea enteros (RNF-REN-04): se lee sin él (``header``) y se valida
+        todo lo demás del documento resultante.
+
+        Raises:
+            pydantic.ValidationError: si el bloque resultante no es válido. Es un ``ValueError``.
+        """
+        cls.updated({**header, cls.PAYLOAD: cls.EMPTY_PAYLOAD}, changes)
 
 
 # ─────────────────────────────── conjuntos_datos ───────────────────────────────
@@ -183,13 +234,16 @@ class DatasetDocument(DocumentModel):
         return self
 
 
-class RowBlockDocument(DocumentModel):
+class RowBlockDocument(BlockDocument):
     """Un bloque de filas consecutivas de un conjunto.
 
     Un documento de MongoDB no puede pasar de 16 MB, y un conjunto de 100 000 filas y 50
     columnas (RNF-REN-02) ocupa bastante más. Las filas se reparten en bloques que caben,
     en la misma colección y con la misma caducidad que sus metadatos.
     """
+
+    PAYLOAD: ClassVar[str] = "filas"
+    EMPTY_PAYLOAD: ClassVar[object] = ()
 
     kind: Literal["bloque"] = Field(default="bloque", alias="tipo")
     dataset_id: ObjectIdField = Field(alias="conjuntoId")
@@ -243,12 +297,15 @@ class AnalysisDocument(DocumentModel):
     digest: Sha256Hex | None = Field(default=None, alias="huella")
 
 
-class AnalysisBlockDocument(DocumentModel):
+class AnalysisBlockDocument(BlockDocument):
     """Un trozo, en orden, de la instantánea de resultados de un análisis.
 
     Lleva el conjunto, el propietario y la caducidad de sus metadatos: el índice TTL y la
     eliminación del conjunto lo borran con ellos.
     """
+
+    PAYLOAD: ClassVar[str] = "datos"
+    EMPTY_PAYLOAD: ClassVar[object] = b""
 
     kind: Literal["bloque"] = Field(default="bloque", alias="tipo")
     analysis_id: ObjectIdField = Field(alias="analisisId")
