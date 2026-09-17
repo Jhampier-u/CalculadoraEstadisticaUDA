@@ -1,7 +1,9 @@
-# Cierre del proyecto (E-30)
+# Cierre del proyecto (E-30), puesto al día
 
-Calculadora Estadística UDA · 16 de septiembre de 2026, con el despliegue y el rendimiento del 17 · motor
-1.0.0 · código de `master` `6b8e8e6`, imagen `ce-uda:1.0.0` · ERS v1.3, apartados 4.8 y 7.4
+Calculadora Estadística UDA · cierre del 16 de septiembre de 2026, con el despliegue y el rendimiento
+del 17 · **puesto al día el 17 de septiembre de 2026** sobre `ae78dd9`, con el motor **1.1.0**, el
+paquete de robustez, la **ERS v1.4**, el rediseño de la interfaz y las funciones que faltaban ya
+integrados · imagen `ce-uda:1.0.0` · ERS v1.4, apartados 4.8 y 7.4
 
 Este informe prepara la entrega:
 
@@ -10,16 +12,18 @@ Este informe prepara la entrega:
 - los requisitos de prioridad B y C que quedan sin implementar.
 
 **Regla del cierre: no se da por cumplido nada que no se haya demostrado ejecutando algo.** Todo lo
-que este informe da por cumplido se ha vuelto a ejecutar hoy sobre el código que se entrega, salvo lo
-que se dice expresamente.
+que este informe da por cumplido se ha vuelto a ejecutar sobre el código que se entrega, salvo lo que
+se dice expresamente. Las cifras de los criterios 2, 3 y 4 son de las ejecuciones del **17 de
+septiembre** sobre `ae78dd9`; las de los criterios 5 y 6, del despliegue sin caché de la imagen 1.0.0,
+que no se ha vuelto a construir.
 
 ## Veredicto
 
 **El producto aún no es aceptable según el apartado 7.4**, que exige los nueve criterios a la vez:
 
-- **se cumplen seis**: el 2, el 3 (con una salvedad de prioridad C), el 4, el 5, el 6 y el 9. El 5 y
-  el 6 se demostraron el 17 de septiembre con la imagen 1.0.0 construida sin caché, con permiso del
-  responsable;
+- **se cumplen seis**: el 2, el **3 —ya sin la salvedad, porque la asimetría y la curtosis están
+  implementadas—**, el 4, el 5, el 6 y el 9. El 5 y el 6 se demostraron el 17 de septiembre con la
+  imagen 1.0.0 construida sin caché, con permiso del responsable;
 - **no se cumplen aún tres**, y ninguno por un defecto conocido del código:
   - el 7 es la prueba con cinco personas, que hace el responsable del proyecto;
   - el 8 espera dos comprobaciones de ASVS que dependen de quien opera el correo y el DNS de la
@@ -37,23 +41,25 @@ Los dos tienen ya prueba, y las baterías completas pasan con ellos corregidos.
 | # | Criterio (apartado 7.4) | Veredicto | Evidencia principal | Qué falta |
 |---|---|---|---|---|
 | 1 | Todos los requisitos A verificados y documentados | **No se cumple aún** | [`conformidad.md`](conformidad.md): 111 cumplidos, 2 parciales y 0 incumplidos de 113 | RNF-USA-01 (criterio 7) y RNF-SEG-01 (criterio 8) |
-| 2 | Batería de validación completa, sin fallos, con su informe | **Se cumple** | 108 pruebas en verde hoy a las 23:27, sobre el código final; [`validacion-numerica.md`](validacion-numerica.md): «Los tres niveles pasan» | — |
-| 3 | El Anexo B, por la interfaz de programación, devuelve exactamente los valores esperados | **Se cumple, con una salvedad** | `test_anexo_b_api.py`: 7 de 7 (B.2 a B.8), hoy a las 22:34 y de nuevo con la batería de integración sobre el código final | La asimetría y la curtosis de la Tabla 36 son de prioridad C, no están implementadas y la API rechaza pedirlas |
-| 4 | Cobertura del núcleo ≥ 90 % de líneas y de ramas | **Se cumple** | Hoy a las 23:28, sobre el código final: **100,00 % de líneas y 99,80 % de ramas**, con 2295 pruebas unitarias | — |
-| 5 | Despliegue en una máquina limpia con un único comando, operativo | **Se cumple, demostrado en esta máquina sin caché** | [`despliegue-limpio.md`](despliegue-limpio.md): imagen 1.0.0 sin caché; el único comando, sanos a los 21 s; 7 comprobaciones de comunicaciones y 11 funcionales a través del proxy; copias, recuperación y reinicio | Verlo en un navegador: aquí, el antivirus bloquea el certificado propio |
-| 6 | Tabla 21 con 20 usuarios concurrentes sobre la Tabla 25 | **Se cumple** | [`rendimiento.md`](rendimiento.md), sobre la imagen 1.0.0: las 8 operaciones dentro de su p95 y de su máximo, 0 errores; el peor caso resiste | — (conviene repetirlo en el servidor de la Universidad) |
+| 2 | Batería de validación completa, sin fallos, con su informe | **Se cumple** | **123 pruebas** en verde el 17 de septiembre sobre `ae78dd9`; [`validacion-numerica.md`](validacion-numerica.md), regenerado con el motor 1.1.0: «Los tres niveles pasan» | — |
+| 3 | El Anexo B, por la interfaz de programación, devuelve exactamente los valores esperados | **Se cumple** | `test_anexo_b_api.py`: 7 de 7 (B.2 a B.8), dentro de las 518 de integración del 17 de septiembre. **La salvedad ha desaparecido:** el motor 1.1.0 implementa la asimetría (−1.098989) y la curtosis (2.388923) de la Tabla 36, y la interfaz de programación ya las sirve | — |
+| 4 | Cobertura del núcleo ≥ 90 % de líneas y de ramas | **Se cumple** | El 17 de septiembre, sobre `ae78dd9`: **99,92 % de líneas y 99,41 % de ramas**, con 2822 pruebas unitarias | — (deja de ser el 100 % de líneas del cierre: véase el apartado 4) |
+| 5 | Despliegue en una máquina limpia con un único comando, operativo | **Se cumple, demostrado en esta máquina sin caché** | [`despliegue-limpio.md`](despliegue-limpio.md): imagen 1.0.0 sin caché; el único comando, sanos a los 21 s; 7 comprobaciones de comunicaciones y 11 funcionales a través del proxy; copias, recuperación y reinicio | Verlo en un navegador: aquí, el antivirus bloquea el certificado propio. **Conviene reconstruir la imagen con el código de hoy** antes de entregar |
+| 6 | Tabla 21 con 20 usuarios concurrentes sobre la Tabla 25 | **Se cumple** | [`rendimiento.md`](rendimiento.md), sobre la imagen 1.0.0: las 8 operaciones dentro de su p95 y de su máximo, 0 errores; el peor caso resiste | — · Medido sobre la imagen 1.0.0, **antes del motor 1.1.0 y del rediseño**; conviene repetirlo con el código de hoy y en el servidor de la Universidad |
 | 7 | Cinco usuarios de las tres clases, flujo básico en menos de 3 minutos sin ayuda | **No realizado** | Material listo en [`prueba-usuarios/`](prueba-usuarios/) | Hacer la prueba con cinco personas |
 | 8 | Ninguna revisión de seguridad detecta incumplimientos de ASVS nivel 1 | **No cerrado** | [`asvs-nivel-1.md`](asvs-nivel-1.md): 125 controles, 0 incumplimientos conocidos, 2 pendientes | V2.7.4 (entrega cifrada del correo) y V10.3.3 (DNS), con quien los opera |
 | 9 | Documentación de soporte del apartado 4.8 completa | **Se cumple** | Los cinco documentos, en el apartado siguiente | — |
 
 ## 1. Documentación de soporte (apartado 4.8)
 
-| Documento que pide la ERS | Dónde está | Comprobado hoy |
+Las comprobaciones de esta tabla son las del cierre, del 16 de septiembre, salvo donde se diga otra cosa.
+
+| Documento que pide la ERS | Dónde está | Comprobado |
 |---|---|---|
 | Manual de instalación y despliegue: requisitos previos, variables de entorno, arranque, parada y actualización | [`docs/manual-instalacion-y-despliegue.md`](../docs/manual-instalacion-y-despliegue.md) | Sus variables de entorno coinciden con las que leen `app/config.py`, `docker-compose.yml`, `scripts/entrada.sh`, `mongo/` y `nginx/`: no nombra ninguna que no exista, y solo omite las internas que fija el propio compose (directorios de volúmenes y límites calculados). Sus órdenes de arranque, parada con `down`, comprobación y registro se ejecutaron en el despliegue sin caché ([`despliegue-limpio.md`](despliegue-limpio.md)); la de actualización (`git pull`) no |
 | Manual de administración del catálogo y del contenido del tutorial | [`docs/manual-administracion-de-contenidos.md`](../docs/manual-administracion-de-contenidos.md) | La prueba de restauración siguió su flujo: entrada con los dos factores y edición de una medida del catálogo (200) |
 | Documentación de la interfaz de programación, generada y publicada por el propio sistema | `/api/v1/docs` y `/api/v1/openapi.json`, con la guía de uso [`docs/interfaz-de-programacion.md`](../docs/interfaz-de-programacion.md) | Hoy a las 22:15, contra la aplicación en marcha: `/api/v1/docs` 200; la especificación publicada es idéntica a `contratos/openapi-v1.json` (OpenAPI 3.1.0, 12 operaciones); el ejemplo del documento responde 200 con n = 385 |
-| Informe de ejecución de la batería de validación numérica, con sus resultados | [`informes/validacion-numerica.md`](validacion-numerica.md) | Regenerado hoy a las 23:27 por la propia batería |
+| Informe de ejecución de la batería de validación numérica, con sus resultados | [`informes/validacion-numerica.md`](validacion-numerica.md) | **Regenerado el 17 de septiembre a las 14:48** por la propia batería, ya con el motor 1.1.0 y la ERS v1.4 |
 | Procedimiento de copia de seguridad y restauración, con constancia de una prueba de restauración efectiva | [`docs/copia-de-seguridad-y-restauracion.md`](../docs/copia-de-seguridad-y-restauracion.md) y [`informes/prueba-restauracion.md`](prueba-restauracion.md) | Prueba ejecutada de 22:24 a 22:25, con la salida literal de cada orden; y las órdenes del procedimiento, dentro de los contenedores de la imagen 1.0.0 ([`despliegue-limpio.md`](despliegue-limpio.md)) |
 
 ## 2. Los nueve criterios, uno por uno
@@ -62,9 +68,9 @@ Los dos tienen ya prueba, y las baterías completas pasan con ellos corregidos.
 
 **Evidencia.** [`informes/conformidad.md`](conformidad.md) recorre los 113 requisitos A del apartado 4, con
 el método de verificación que les asigna la ERS, la prueba o la inspección que sostiene cada veredicto
-y lo que falta. Tras la fase de corrección y el despliegue sin caché quedan **111 cumplidos, 2 parciales y
-0 incumplidos**. Las
-baterías que sostienen esos veredictos pasan hoy sobre el código que se entrega (apartado 3).
+y lo que falta. Tras la fase de corrección, el despliegue sin caché y la tanda que se integró después
+quedan **111 cumplidos, 2 parciales y 0 incumplidos**. Las baterías que sostienen esos veredictos
+pasan el 17 de septiembre sobre el código que se entrega (apartado 3).
 
 **Qué falta.** Los dos parciales no esperan código, sino verificaciones que el repositorio no puede hacer
 solo. RNF-POR-01 y RNF-POR-04, que también lo eran, quedaron cumplidos con el despliegue sin caché
@@ -77,29 +83,34 @@ solo. RNF-POR-01 y RNF-POR-04, que también lo eran, quedaron cumplidos con el d
 
 ### Criterio 2 · Batería de validación numérica — se cumple
 
-**Evidencia, ejecutada hoy dos veces.** `pytest -m validation` sobre `4cd32f4`: **108 passed in
-17.12s**, código 0, a las 22:34. Y sobre el código final, con las correcciones del cierre: **108 passed
-in 13.12s**, a las 23:27. La última ejecución regeneró
-[`informes/validacion-numerica.md`](validacion-numerica.md):
+**Evidencia, vuelta a ejecutar el 17 de septiembre sobre `ae78dd9`:** `pytest -m validation` →
+**123 passed, 4002 deselected in 16.12s**, código 0. El informe
+[`informes/validacion-numerica.md`](validacion-numerica.md) lo regeneró la propia batería, ya con el
+motor **1.1.0** y la ERS **v1.4**:
 
 | Nivel | Referencia | Comprobaciones con criterio | No cumplen |
 |---|---|---:|---:|
 | 1 | Valores certificados del NIST StRD | 14 | 0 |
-| 2 | SciPy 1.17.1 y R 4.5.3, 500 conjuntos | 28 medidas, 25 000 comparaciones por referencia | 0 |
-| 3 | Anexo B de la ERS v1.3 | 77 | 0 |
+| 2 | SciPy 1.17.1 y R 4.5.3, 500 conjuntos | **30 medidas** (26 000 comparaciones por referencia) | 0 |
+| 3 | Anexo B de la ERS v1.4 | **79** | 0 |
+
+Las comprobaciones han crecido de 108 a 123 porque la asimetría y la curtosis entran ahora en los tres
+niveles: en el 2 se contrastan con `scipy.stats.skew(bias=True)` y `scipy.stats.kurtosis(fisher=True,
+bias=True)` y con R, y en el 3 con los valores de la Tabla 36. En el nivel 2 son las únicas medidas
+cuyo valor exacto puede ser cero con datos que varían, y la batería lo trata aparte.
 
 **A tener en cuenta.** La batería se ejecutó con el Python de la máquina de desarrollo, **3.14.5**. La
 imagen del despliegue lleva Python 3.12.14 con las mismas versiones fijadas de NumPy (2.4.6) y SciPy
 (1.17.1), que son las que calculan (comprobado en la imagen 1.0.0). Repetirla dentro de la imagen exigiría
 instalar en ella las herramientas de prueba y R, que la imagen de producción no lleva a propósito.
 
-### Criterio 3 · El Anexo B por la interfaz de programación — se cumple, con una salvedad
+### Criterio 3 · El Anexo B por la interfaz de programación — se cumple
 
-**Evidencia, ejecutada hoy.** `tests/integration/test_anexo_b_api.py`, contra un MongoDB efímero:
-**7 de 7** a las 22:34, y otra vez dentro de la batería de integración sobre el código final (462
-passed a las 23:27). Cada prueba carga los datos con `POST /api/v1/datasets`, pide lo que
-comprueba el anexo y compara la respuesta con la tabla, al sexto decimal que fija el Anexo B. Las
-frecuencias relativas se comparan con los cuatro decimales de sus tablas.
+**Evidencia, vuelta a ejecutar el 17 de septiembre.** `tests/integration/test_anexo_b_api.py`, contra
+un MongoDB efímero: **7 de 7**, dentro de la batería de integración sobre `ae78dd9` (**518 passed in
+498.89s**). Cada prueba carga los datos con `POST /api/v1/datasets`, pide lo que comprueba el anexo y
+compara la respuesta con la tabla, al sexto decimal que fija el Anexo B. Las frecuencias relativas se
+comparan con los cuatro decimales de sus tablas.
 
 | Prueba | Tabla |
 |---|---|
@@ -111,28 +122,44 @@ frecuencias relativas se comparan con los cuatro decimales de sus tablas.
 | `test_b7_casos_negativos_tabla_41` | 41, los nueve casos |
 | `test_b8_variable_ordinal_tablas_43_y_44` | 43 y 44 |
 
-**Salvedad.** La Tabla 36 da también la asimetría (−1.098989) y la curtosis (2.388923). Son medidas de
-**prioridad C** que no se implementaron, y pedirlas por la API se rechaza como medida inexistente; la
-prueba lo deja comprobado. Si el criterio 3 se lee como «todos los valores del Anexo B», esos dos no
-se devuelven. Implementarlas cambiaría el catálogo de medidas y obligaría a subir la versión del motor
-y a repetir la batería de validación.
+**La salvedad del cierre ha desaparecido.** El informe del 16 de septiembre anotaba que la Tabla 36 da
+también la asimetría (−1.098989) y la curtosis (2.388923), medidas de **prioridad C** que no se habían
+implementado y que la interfaz de programación rechazaba: si el criterio 3 se leía como «todos los
+valores del Anexo B», esos dos no se devolvían.
+
+**El motor 1.1.0 las implementa** (Anexo A.7), y `test_b2_medidas_descriptivas_de_puntaje_tabla_36` las
+pide y las compara con la Tabla 36 como a las demás (`tests/integration/test_anexo_b_api.py:87, 93`).
+Se hizo exactamente lo que el cierre decía que costaría: entraron en el catálogo de medidas, la versión
+del motor subió de 1.0.0 a **1.1.0** —menor, porque ninguna medida existente cambia de valor— y la
+batería de validación se repitió entera, con las dos medidas nuevas en los niveles 2 y 3. Con esto, el
+Anexo B se devuelve completo por la interfaz de programación y **el criterio 3 se cumple sin salvedad**.
 
 ### Criterio 4 · Cobertura del núcleo — se cumple
 
-**Evidencia, ejecutada hoy.** La orden de `python tasks.py cobertura` para el núcleo:
-`pytest tests/unit --cov=core --cov-branch`, solo con las pruebas unitarias. Se ejecutó sobre `4cd32f4`
-a las 22:35 y sobre el código final a las 23:28, con el mismo resultado:
+**Evidencia, vuelta a medir el 17 de septiembre sobre `ae78dd9`.** La orden que usa
+`python tasks.py cobertura` para el núcleo: `pytest tests/unit --cov=core --cov-branch`, solo con las
+pruebas unitarias.
 
-- Resultado de pytest: **2295 passed** (32.18s en la última).
-- Comprobación de `tasks.py`: **core · líneas 100.00 %, core · ramas 99.80 %** (mínimo 90 %).
+- Resultado de pytest: **2822 passed in 36.71s** (eran 2295 en el cierre).
+- Cifras del núcleo: **core · líneas 99,92 %, core · ramas 99,41 %** (mínimo 90 %). **Se cumple.**
 
-El resto del sistema, que la ERS pide al 70 % (RNF-MAN-02, prioridad B), se midió al 96,23 % sobre
-`d0c1828`, con todas las pruebas salvo la validación. No se ha repetido hoy.
+**Deja de ser el 100,00 % de líneas del cierre**, y conviene decirlo: el código que entró con el motor
+1.1.0 dejó tres puntos sin cubrir, `core/boxplot.py:127` (el recuento de atípicos con la variable sin
+valores válidos), `core/texts.py:36` (la rama que convierte en tupla una lista del recurso, que hoy
+`core/es.toml` no tiene) y una rama parcial de `core/models.py`. Ninguno pone en riesgo el criterio,
+que pide el 90 %, pero conviene cubrirlos o dejar dicho por qué no.
+
+El resto del sistema, que la ERS pide al 70 % (RNF-MAN-02, prioridad B), se midió también hoy:
+**96,20 %** en `app`, con todas las pruebas salvo la validación (`pytest -m "not validation"`:
+**4002 passed in 568.84s**).
 
 ### Criterio 5 · Despliegue en una máquina limpia con un único comando — se cumple, demostrado en esta máquina sin caché
 
 **Evidencia, ejecutada el 16 y 17 de septiembre**, con permiso del responsable, que eligió hacerlo aquí
-y sin caché. Está en [`informes/despliegue-limpio.md`](despliegue-limpio.md), con la salida literal:
+y sin caché. Está en [`informes/despliegue-limpio.md`](despliegue-limpio.md), con la salida literal.
+**Se hizo sobre el código anterior a esta tanda**, con el motor 1.0.0 y la interfaz sin rediseñar: lo
+que demuestra —que el despliegue se levanta con un único comando y queda operativo— no depende de
+ellos, pero conviene reconstruir la imagen con el código de hoy antes de entregar.
 
 - **La imagen `ce-uda:1.0.0`**, construida sin caché desde una exportación de `master`, sin nada de la
   copia de trabajo. Tardó 1 min 23 s y descargó 168 paquetes de Debian (208 MB) y 86 de PyPI (83 MB).
@@ -192,7 +219,11 @@ y en `informes/rendimiento.json`.
 - lo más justo es el PDF (2273 ms para 3000) y las medidas de 10 000 filas (213 ms para 300);
 - el peor caso salió entre un 10 y un 45 % más lento que en `ba991af`, sin investigar;
 - se midió en la máquina de desarrollo, con otros proyectos en marcha: conviene repetirlo en el
-  servidor de la Universidad.
+  servidor de la Universidad;
+- **se midió sobre la imagen 1.0.0, anterior al motor 1.1.0 y al rediseño.** Nada de lo integrado
+  después debería empeorarlo —la asimetría y la curtosis solo se calculan cuando se piden, y la letra
+  propia la sirve la propia aplicación desde `/static/fuentes`—, pero con márgenes tan justos conviene
+  repetir la medida con el código que se entrega.
 
 ### Criterio 7 · Prueba con cinco usuarios — no realizada
 
@@ -206,7 +237,10 @@ y en `informes/rendimiento.json`.
 Un piloto en el navegador comprobó que el flujo se completa y encontró un defecto, ya corregido.
 
 **Qué falta.** Hacer la prueba con cinco personas reales y rellenar la hoja. No la puede hacer el
-equipo de desarrollo: la ERS pide usuarios sin experiencia previa.
+equipo de desarrollo: la ERS pide usuarios sin experiencia previa. **Hágase sobre la interfaz
+rediseñada**, no sobre la del piloto: la pantalla cambió de aspecto, con la barra de pasos
+Datos → Análisis → Resultados y el botón de tema, y el material de `prueba-usuarios/` conviene
+revisarlo antes por si alguna instrucción nombra algo que ya no está donde estaba.
 
 ### Criterio 8 · ASVS nivel 1 — no cerrado
 
@@ -233,10 +267,35 @@ Los cinco documentos del apartado 4.8 están entregados y comprobados (apartado 
 la interfaz de programación la genera y la publica la propia aplicación, y lo publicado coincide con el
 contrato versionado. La prueba de restauración se ejecutó entera hoy, y su registro está en el informe.
 
-## 3. Lo ejecutado para este cierre
+## 3. Lo ejecutado
 
-Todo el 16 de septiembre de 2026, hora de Ecuador (UTC−05:00). Primero sobre el código de `4cd32f4`,
-tal como llegó al cierre. Después, sobre el código final, con las dos correcciones del apartado 4.
+### 3.1 En la puesta al día del 17 de septiembre de 2026, sobre `ae78dd9`
+
+Hora de Ecuador (UTC−05:00), con el motor 1.1.0, el paquete de robustez, la ERS v1.4, el rediseño y
+las funciones que faltaban ya integrados.
+
+| Qué | Resultado |
+|---|---|
+| `pytest -m "not validation and not integration"` | **3484 passed**, 641 deselected, 77.36 s |
+| `pytest -m integration`, contra MongoDB, Nginx y los vigilantes en contenedores efímeros | **518 passed**, 3607 deselected, 8 min 19 s |
+| `pytest -m validation` | **123 passed**, 4002 deselected, 16.12 s |
+| `ruff check .` | «All checks passed!» |
+| `ruff format --check .` | «238 files already formatted» |
+| `mypy` | «Success: no issues found in 207 source files» |
+| `pytest tests/unit --cov=core --cov-branch` | **2822 passed** in 36.71 s; núcleo 99,92 % de líneas y 99,41 % de ramas |
+| `pytest -m "not validation" --cov=app --cov=core --cov-branch` | **4002 passed** in 568.84 s; `app` al 96,20 % |
+
+**Pasan las 4125 pruebas del repositorio**: 3484 sin servicios, 518 de integración y 123 de
+validación. Eran 3446 en el cierre.
+
+**No se ha vuelto a ejecutar** el despliegue en contenedores ni la medida de rendimiento: los
+criterios 5 y 6 siguen sostenidos por la imagen 1.0.0 del 16 y 17 de septiembre, y conviene repetirlos
+con el código de hoy.
+
+### 3.2 En el cierre del 16 de septiembre de 2026
+
+Hora de Ecuador (UTC−05:00). Primero sobre el código de `4cd32f4`, tal como llegó al cierre. Después,
+sobre el código final de entonces, con las dos correcciones del apartado 4.
 
 **Sobre `4cd32f4`**
 
@@ -262,8 +321,8 @@ tal como llegó al cierre. Después, sobre el código final, con las dos correcc
 | 23:27 | `pytest -m validation` | 108 passed |
 | 23:28 | `pytest tests/unit --cov=core --cov-branch` | 2295 passed; núcleo 100,00 % de líneas y 99,80 % de ramas |
 
-**Pasan las 3446 pruebas del repositorio**: 2876 sin servicios, 462 de integración y 108 de
-validación.
+En el cierre pasaban las 3446 pruebas del repositorio: 2876 sin servicios, 462 de integración y 108 de
+validación. Hoy son **4125** (apartado 3.1).
 
 **Sobre la imagen `ce-uda:1.0.0`, construida sin caché** ([`despliegue-limpio.md`](despliegue-limpio.md))
 
@@ -279,6 +338,22 @@ validación.
 | 00:08 a 00:14 | `scripts/rendimiento.py`, peor caso | Resiste: 0 errores, 0 muertes, 0 intercambio |
 | 00:14 | `down` y `up -d` con los volúmenes | Sanos a los 21 s, sin regenerar claves; 7 y 11 correctas |
 | 00:16 | La pantalla en dos navegadores | Bloqueada por el antivirus de la máquina antes de llegar al despliegue |
+
+## 3.3 Lo que se integró entre el cierre y esta puesta al día
+
+Sobre `91b5114`, el commit del cierre del E-30, y en este orden. Cada bloque llegó con sus pruebas, y
+las baterías completas pasan con todo integrado (apartado 3.1).
+
+| Bloque | Qué trae | Qué requisitos cierra |
+|---|---|---|
+| Motor **1.1.0** | Asimetría y curtosis del Anexo A.7, con su validación de niveles 2 y 3; las advertencias que faltaban de RF-CAL-10; el registro de una medida nueva solo en el núcleo; el glosario completo; los textos del núcleo, del glosario y del recorrido a archivos de recursos | asimetría y curtosis (C), RF-CAL-10, RNF-MAN-06, RF-TUT-04; RNF-I18N-01 en parte |
+| Robustez (WP-R) | La cola de escrituras de la rejilla, los guiones de producción en la imagen, la validación de toda actualización parcial, el contraste de la documentación de la API y la tabla de datos de las líneas | RNF-FIA-05, RNF-POR-03, RNF-BDD-03, RNF-ACC-02, RNF-ACC-05 |
+| **ERS v1.4** | Las erratas E-1 a E-19 sobre la v1.3, entre ellas la E-8 (catálogo y fórmula), la E-18 (criterio de RF-CAL-10) y la E-19 (registro de una medida) | RF-EXP-06, sin tocar código |
+| Rediseño de la interfaz | Identidad propia, tema claro y oscuro con su botón y su cookie técnica, letra Atkinson Hyperlegible servida por la propia aplicación, barra de pasos Datos → Análisis → Resultados y cabecera común | — (no cambia ningún veredicto; sí las citas de los informes) |
+| Funciones que faltaban (WP-A, WP-B, WP-C) | Declarar una métrica discreta o continua desde la rejilla, ordenar las categorías arrastrando, los indicadores de progreso, los conjuntos de datos guardados con nombre propio, tomar con un clic la desviación típica y la paleta accesible | RF-TIP-06, RF-TIP-05, RF-SES-05, RF-MUE-10, RF-GRA-08; RF-IUS-05 casi entero |
+
+**Efecto sobre los criterios:** el **3** pierde su salvedad y pasa a cumplirse limpio; el **4** sigue
+cumpliéndose con cifras nuevas; los demás no cambian de veredicto.
 
 ## 4. Lo que se corrigió en el cierre
 
@@ -325,68 +400,79 @@ Además:
   `CE_CLAVE_SESION` al restaurar, lo que cierra todas las sesiones. Es un paso del procedimiento, no un
   cambio de código.
 
-## 5. Requisitos de prioridad B y C sin implementar
+## 5. Requisitos de prioridad B y C
 
-Se han revisado uno a uno contra el código para este cierre: los 54 requisitos B, el requisito C y
-las 7 medidas B y C de la Tabla 16. El detalle, con la evidencia de cada fila, está en
+Se revisaron uno a uno contra el código para este cierre —los 54 requisitos B, el requisito C y las 7
+medidas B y C de la Tabla 16— y se han **vuelto a revisar el 17 de septiembre** sobre `ae78dd9`, con
+todo lo integrado después. El detalle, con la evidencia y las citas de cada fila, está en
 [`requisitos-b-y-c.md`](requisitos-b-y-c.md); sustituye a la tabla de la revisión del E-28, que era
 anterior a la fase de corrección.
 
-| Estado | Requisitos (54 B y 1 C) | Medidas de la Tabla 16 (5 B y 2 C) | Total |
-|---|---:|---:|---:|
-| Implementado | 33 | 5 | 38 |
-| Parcial | 17 | 0 | 17 |
-| No implementado | 1 | 2 | 3 |
-| Sin verificar | 4 | 0 | 4 |
+| Estado | Requisitos (54 B y 1 C) | Medidas de la Tabla 16 (5 B y 2 C) | Total | En el cierre |
+|---|---:|---:|---:|---:|
+| Implementado | 47 | 7 | **54** | 38 |
+| Parcial | 4 | 0 | **4** | 17 |
+| No implementado | 0 | 0 | **0** | 3 |
+| Sin verificar | 4 | 0 | **4** | 4 |
 
-**Todo lo que queda sin implementar es de prioridad C.** De prioridad B no queda ningún requisito sin
-implementar, pero 17 lo están solo en parte y 4 no se pueden verificar desde el repositorio.
+**No queda nada sin implementar**, ni de prioridad B ni de prioridad C. Lo que el cierre daba por no
+implementado —la asimetría, la curtosis y RF-MUE-10— está hecho, y con ello desaparece la salvedad del
+criterio 3. De los 54 requisitos B quedan 4 implementados solo en parte y 4 que no se pueden verificar
+desde el repositorio.
 
-### Sin implementar (prioridad C)
+### Sin implementar
 
-| Requisito | Qué pide la ERS | Situación |
+**Ninguno.** Estos tres lo estaban en el cierre:
+
+| Requisito | Qué pedía la ERS | Cómo quedó |
 |---|---|---|
-| RF-MUE-10 | Tomar con un solo clic la desviación típica de una variable métrica ya cargada | El cálculo del tamaño de muestra solo tiene el campo para escribirla |
-| Asimetría (Tabla 16) | Coeficiente de asimetría g₁ (Anexo A.7) | Ni en el núcleo ni en la matriz de compatibilidad; la API rechaza pedirla. El Anexo B da −1.098989 |
-| Curtosis (Tabla 16) | Coeficiente de curtosis g₂ (Anexo A.7) | Igual. El Anexo B da 2.388923 |
+| RF-MUE-10 (C) | Tomar con un solo clic la desviación típica de una variable métrica ya cargada | Hecho en WP-C: bajo el campo de la desviación típica hay un botón por cada variable que la admite, con el convenio vigente y con la procedencia a la vista |
+| Asimetría (Tabla 16, C) | Coeficiente de asimetría g₁ (Anexo A.7) | Hecha en el motor 1.1.0, con su validación de niveles 2 y 3. Devuelve la −1.098989 de la Tabla 36 |
+| Curtosis (Tabla 16, C) | Coeficiente de curtosis g₂ (Anexo A.7) | Igual. Devuelve la 2.388923 de la Tabla 36 |
 
-### Implementados en parte (prioridad B)
+### Implementados en parte (prioridad B): 4
 
 | Requisito | Qué falta |
 |---|---|
-| RF-IUS-05 · indicador de progreso | Falta en la rejilla (pegar, ejemplos, vaciar, páginas y orden de categorías), en la cuenta (guardar, eliminar y borrar) y en las exportaciones |
-| RF-TIP-05 · categorías por arrastre | El orden se fija con los botones ↑ y ↓, no por arrastre |
-| RF-TIP-06 · métrica discreta o continua | Solo se declara por la API; la pantalla no tiene el control |
-| RF-CAL-10 · advertencias | No hay criterio de «media próxima a cero», y el aviso de atípicos solo sale en el diagrama de caja |
-| RF-GRA-08 · paleta accesible | El 3:1 se cumple contra el borde, no entre colores contiguos (de 1,12:1 a 2,92:1); no hay análisis de daltonismo |
-| RF-EXP-06 · explicaciones editables | Solo se editan el nombre, la definición y la referencia; la fórmula, el convenio y la sustitución siguen en el núcleo (decisión 8 del E-28, errata E-8 pendiente) |
-| RF-TUT-04 · glosario completo | 13 de las 71 entradas, del Anexo D y sin cálculo, no tienen ejemplo ni referencia |
-| RF-SES-05 · guardar conjuntos y análisis | Los conjuntos de datos solo se guardan como copia de un análisis guardado; no se guardan, listan ni eliminan por sí mismos |
-| RNF-BDD-03 · validar antes de escribir | Algunas actualizaciones de valores internos no validan el documento entero. El defecto de la administración se corrigió en este cierre (apartado 4) |
-| RNF-FIA-05 · la rejilla ante un fallo de red | Un bloque pegado durante el fallo se pierde, aunque el aviso diga que lo escrito sigue en su celda; el cambio de escala no se reintenta; tras un 502 o un 504 no se reintenta nada |
-| RNF-SEG-07 · vulnerabilidades en cada integración | El análisis y el flujo de integración continua existen, pero sin repositorio remoto nunca se han ejecutado en una integración |
-| RNF-MAN-03 · análisis estático en la integración continua | `ruff` y `mypy` pasan hoy, pero tampoco en una integración continua en marcha |
-| RNF-MAN-06 · añadir una medida | Además del catálogo y el núcleo, obliga a tocar la presentación (`MEASURE_GROUPS`) y el glosario |
-| RNF-POR-03 · imagen sin herramientas de desarrollo | La imagen final lleva `scripts/vulnerabilidades.py`, y `__pycache__` solo se excluye en la raíz del contexto |
-| RNF-ACC-02 · contraste | La documentación de la API (la hoja de Swagger UI) tiene textos por debajo de 4,5:1 |
-| RNF-ACC-05 · alternativa y tabla de cada gráfico | Las líneas ordenadas por filas o por otra variable no tienen tabla de datos |
-| RNF-I18N-01 · textos externalizados | Quedan textos en el núcleo, en el glosario y el recorrido (módulos `.py`), en la documentación de la API y en las páginas de error de Nginx |
+| RF-IUS-05 · indicador de progreso | La zona D: se vuelve a pintar entera —leyendo el conjunto— sin indicador cuando cambian los datos, el módulo o la selección, y tampoco lo tienen las demás peticiones que la repintan. Quedan sin indicador algunas operaciones cortas más, que no llegan al segundo. La rejilla, la importación, el cálculo, los gráficos, las exportaciones y la cuenta sí lo tienen |
+| RNF-SEG-07 · vulnerabilidades en cada integración | El análisis y el flujo de integración continua existen, pero el repositorio sigue sin remoto, así que nunca se han ejecutado en una integración. No depende del código |
+| RNF-MAN-03 · análisis estático en la integración continua | `ruff`, `ruff format` y `mypy` pasan hoy sin un solo aviso, pero tampoco en una integración continua en marcha. No depende del código |
+| RNF-I18N-01 · textos externalizados | El núcleo lee sus textos de `core/es.toml`, y el glosario y el recorrido de sus `.toml`. Quedan las descripciones y los ejemplos de la documentación de OpenAPI, que FastAPI publica desde el código, y las páginas de error de Nginx, que sirve el proxy cuando la aplicación no responde |
 
-### Sin verificar (prioridad B)
+**Las trece filas restantes se cerraron** después del cierre: RF-TIP-05, RF-TIP-06, RF-CAL-10,
+RF-GRA-08, RF-EXP-06, RF-TUT-04, RF-SES-05, RNF-BDD-03, RNF-FIA-05, RNF-MAN-06, RNF-POR-03,
+RNF-ACC-02 y RNF-ACC-05. RF-EXP-06 no necesitó código: la ERS v1.4 incorpora la errata E-8, que deja
+en el catálogo solo lo editable y pone la fórmula en el núcleo, que es lo que estaba implementado.
+
+### Sin verificar (prioridad B): 4
 
 | Requisito | Qué haría falta |
 |---|---|
-| RNF-USA-04 · terminología de la obra de referencia | Cotejar los términos con la edición de Lind que se usa en clase. Ya hay una incoherencia: el glosario dice «error estándar» y la medida se llama «Error típico de la media» |
-| RNF-USA-05 · todo con teclado | Un recorrido completo y documentado solo con teclado; la inspección no encuentra operaciones solo de ratón |
+| RNF-USA-04 · terminología de la obra de referencia | Cotejar los términos con la edición de Lind que se usa en clase. La incoherencia interna que señalaba el cierre —«error estándar» en el glosario frente a «Error típico de la media» en la medida— está resuelta desde el motor 1.1.0 |
+| RNF-USA-05 · todo con teclado | Un recorrido completo y documentado solo con teclado; la inspección no encuentra operaciones solo de ratón, y el arrastre de RF-TIP-05 conserva los botones ↑ y ↓ como alternativa |
 | RNF-FIA-01 · 99 % de disponibilidad | Una sonda externa en horario laboral, durante al menos un mes, en el despliegue real |
-| RNF-ACC-01 · WCAG 2.2 AA | Una auditoría criterio a criterio, con herramienta y con lector de pantalla |
+| RNF-ACC-01 · WCAG 2.2 AA | Una auditoría criterio a criterio, con herramienta y con lector de pantalla, ahora en los dos temas. Ya no arrastra requisitos incumplidos: RF-GRA-08, RNF-ACC-02 y RNF-ACC-05 están hechos |
+
+### Dos diferencias conocidas con la ERS v1.4
+
+Decididas por el responsable el 17 de septiembre de 2026, **a favor de la aplicación**, y que se
+corregirán en la v1.5. Hasta que se publique quedan anotadas aquí y en
+[`requisitos-b-y-c.md`](requisitos-b-y-c.md), no como incumplimiento:
+
+- **RNF-PRI-03** enumera lo que conserva una cuenta y no nombra los conjuntos de datos guardados, que
+  la aplicación conserva también. El aviso de privacidad de la pantalla sí los nombra.
+- **CU-11:** una copia de datos que además está guardada como conjunto no se borra al eliminar el
+  último análisis que la usa.
 
 ## 6. Lo que queda y quién lo hace
 
 | Qué | Para qué | Quién |
 |---|---|---|
 | Ver la pantalla en un navegador contra el despliegue con proxy (`https://localhost:18443/`, que sigue en marcha): aquí el antivirus bloquea el certificado propio | Completar la demostración del criterio 5 | El responsable, que decide cómo tratar el aviso del antivirus |
-| Repetir el despliegue y las medidas de rendimiento en el servidor de la Universidad | Confirmar los criterios 5 y 6 en el entorno real | Quien opera el servicio |
-| La prueba con cinco personas | Criterio 7 y RNF-USA-01 | El responsable del proyecto |
+| Reconstruir la imagen con el código de hoy y repetir el despliegue y las medidas de rendimiento, en el servidor de la Universidad | Confirmar los criterios 5 y 6 con lo que se entrega y en el entorno real | Quien opera el servicio |
+| La prueba con cinco personas, sobre la interfaz rediseñada | Criterio 7 y RNF-USA-01 | El responsable del proyecto |
 | V2.7.4 y V10.3.3 de ASVS | Criterio 8 y RNF-SEG-01 | Quienes operan el correo y el DNS de la Universidad |
-| Crear el repositorio remoto | Publicar el código | El responsable, con sus credenciales |
+| Crear el repositorio remoto y poner en marcha la integración continua | Publicar el código y cerrar RNF-SEG-07 y RNF-MAN-03 | El responsable, con sus credenciales |
+| Publicar la ERS v1.5 con las dos correcciones de RNF-PRI-03 y CU-11 | Que la especificación diga lo que la aplicación hace | El responsable |
+| Cubrir los tres puntos del núcleo que quedaron sin prueba, o dejar dicho por qué no | Volver al 100 % de líneas del criterio 4 | El equipo de desarrollo |
+| Levantar el acta de la demostración de RF-SES-05 en el navegador | Completar su verificación D | El equipo de desarrollo |

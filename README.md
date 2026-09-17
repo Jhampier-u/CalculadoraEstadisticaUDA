@@ -19,7 +19,7 @@ aplicado y de la sustitución numérica que conduce a él.
 | F2 | Interfaz de programación y datos | ✅ E-11 a E-16 completados: el Anexo B entero pasa por la interfaz de programación con los valores esperados, el criterio de salida de la fase |
 | F3 | Interfaz de usuario | ✅ E-17 a E-21 completados: pantalla de trabajo con sus siete zonas, rejilla de datos editable, selector de variables, panel de convenios, lienzo de resultados y servicio de gráficos |
 | F4 | Explicabilidad y salidas | ✅ E-22 a E-24 completados: el panel «¿Cómo se calculó?», la exportación a PDF, XLSX, PNG y SVG, y el tutorial con su glosario y su administración de contenidos |
-| F5 | Cuentas, despliegue y entrega | 🟡 E-25 a E-30 hechos: sesiones anónimas y cuentas institucionales; el despliegue en contenedores con proxy inverso, TLS y copias cifradas programadas; la auditoría de seguridad y privacidad; la revisión de conformidad con su fase de corrección; y la documentación de soporte. El despliegue con un único comando y el rendimiento están demostrados con la imagen 1.0.0 construida sin caché. Faltan la prueba con cinco usuarios y dos comprobaciones de ASVS del despliegue: ver [`informes/cierre-e30.md`](informes/cierre-e30.md) |
+| F5 | Cuentas, despliegue y entrega | 🟡 E-25 a E-30 hechos: sesiones anónimas y cuentas institucionales; el despliegue en contenedores con proxy inverso, TLS y copias cifradas programadas; la auditoría de seguridad y privacidad; la revisión de conformidad con su fase de corrección; y la documentación de soporte. El despliegue con un único comando y el rendimiento están demostrados con la imagen 1.0.0 construida sin caché. **Después del cierre** se integraron el motor **1.1.0** (asimetría y curtosis del Anexo A.7, las advertencias de RF-CAL-10, el glosario completo y los textos en archivos de recursos), el paquete de robustez, la **ERS v1.4**, el rediseño de la interfaz y las funciones B y C que faltaban: **no queda ningún requisito sin implementar**, de ninguna prioridad. Faltan la prueba con cinco usuarios y dos comprobaciones de ASVS del despliegue: ver [`informes/cierre-e30.md`](informes/cierre-e30.md) |
 
 ## Documentación de soporte
 
@@ -33,8 +33,12 @@ La que pide el apartado 4.8 de la ERS, que forma parte del producto:
 | Informe de la batería de validación numérica | [`informes/validacion-numerica.md`](informes/validacion-numerica.md) |
 | Procedimiento de copia de seguridad y restauración | [`docs/copia-de-seguridad-y-restauracion.md`](docs/copia-de-seguridad-y-restauracion.md), con la [prueba de restauración](informes/prueba-restauracion.md) |
 
-El recorrido por los criterios de aceptación del apartado 7.4, con su evidencia, y los requisitos B y C
-que quedan sin implementar están en [`informes/cierre-e30.md`](informes/cierre-e30.md).
+El recorrido por los criterios de aceptación del apartado 7.4, con su evidencia, está en
+[`informes/cierre-e30.md`](informes/cierre-e30.md), y el estado de los requisitos B y C, uno a uno y
+con sus citas al código, en [`informes/requisitos-b-y-c.md`](informes/requisitos-b-y-c.md).
+
+Además, dos documentos de producto en la raíz describen la identidad y el diseño de la interfaz:
+[`PRODUCT.md`](PRODUCT.md) y [`DESIGN.md`](DESIGN.md).
 
 ## Puesta en marcha
 
@@ -1030,7 +1034,7 @@ instalación por defecto. Sin R, el nivel 2 falla en lugar de omitirse.
 
 [`informes/rendimiento.md`](informes/rendimiento.md) recoge la medida del criterio de aceptación 6:
 cómo se mide, en qué entorno, los resultados, lo que se cambió para cumplir y los riesgos que quedan.
-Medida sobre la versión entregada, la imagen 1.0.0 construida sin caché: con 20 usuarios en sesión
+Medida sobre la imagen 1.0.0 construida sin caché, **anterior al motor 1.1.0 y al rediseño**: con 20 usuarios en sesión
 sobre los límites de la Tabla 25, las ocho operaciones de la Tabla 21 cumplen su objetivo. En el peor
 caso, con los 20 a la vez en la misma operación, nada se cae ni se queda sin memoria.
 [`informes/despliegue-limpio.md`](informes/despliegue-limpio.md) recoge la construcción sin caché y el
@@ -1051,26 +1055,38 @@ El criterio de aceptación 7 exige que cinco personas de las tres clases de usua
 básico —cargar 20 valores, obtener media, mediana y desviación típica y generar un histograma— en
 menos de tres minutos y sin ayuda (RNF-USA-01). La prueba la hacen personas reales, con el
 [guion del facilitador](informes/prueba-usuarios/guion.md), la [tarjeta de la tarea](informes/prueba-usuarios/tarjeta.md)
-y la [hoja de registro](informes/prueba-usuarios/hoja-de-registro.md).
+y la [hoja de registro](informes/prueba-usuarios/hoja-de-registro.md). Hágase sobre la interfaz
+rediseñada, y revísese antes el material por si alguna instrucción nombra algo que ya no está donde
+estaba.
 
 ## Conformidad con la especificación
 
 [`informes/conformidad.md`](informes/conformidad.md) recoge la revisión E-28: los 113 requisitos de
 prioridad A del apartado 4, uno por uno, con su veredicto, la prueba o la inspección que lo sostiene
-y lo que falta. También lista las decisiones que la ERS deja abiertas, lo implementado de más y el
-estado de los requisitos B y C.
+y lo que falta. También lista las decisiones que la ERS deja abiertas y lo implementado de más.
 
 Tras la fase de corrección del E-28 y el despliegue sin caché del E-30 quedan **111 cumplidos, 2
 parciales y ningún incumplido**. Los dos parciales esperan verificaciones que el repositorio no puede
 hacer por sí solo: la prueba con cinco usuarios y dos comprobaciones de ASVS con quien opera el correo y
-el DNS de la Universidad. Lo acompañan:
+el DNS de la Universidad.
+
+Los requisitos B y C van aparte, en
+[`informes/requisitos-b-y-c.md`](informes/requisitos-b-y-c.md), puesto al día el 17 de septiembre de
+2026: **54 implementados, 4 parciales, ninguno sin implementar y 4 sin verificar**, de 62. Los cuatro
+parciales son RF-IUS-05 (solo la zona D), RNF-SEG-07 y RNF-MAN-03 (el repositorio no tiene remoto ni
+integración continua en marcha) y RNF-I18N-01 (quedan la documentación de OpenAPI y las páginas de
+error de Nginx).
+
+Lo acompañan:
 
 - [`informes/decisiones-e28.md`](informes/decisiones-e28.md): las 16 decisiones sobre lo que la ERS
-  deja abierto, las salvedades de ASVS y las erratas propuestas;
+  deja abierto, las salvedades de ASVS y las erratas propuestas, hoy incorporadas a la ERS v1.4;
 - [`informes/asvs-nivel-1.md`](informes/asvs-nivel-1.md): la matriz de OWASP ASVS 4.0.3 de nivel 1,
   control a control;
 - [`informes/demostraciones-e28.md`](informes/demostraciones-e28.md): las demostraciones en el
-  navegador de la fase de corrección.
+  navegador de la fase de corrección y de RNF-FIA-05;
+- [`informes/paleta-graficos.md`](informes/paleta-graficos.md): el análisis de la paleta de gráficos,
+  con el contraste entre colores contiguos y la simulación de daltonismo (RF-GRA-08).
 
 ## Estructura
 
@@ -1112,6 +1128,10 @@ convenio, como manda el Anexo A.3. Hasta la versión 0.1.0 del motor lo hacía s
 el cambio altera resultados con el tipo 6, así que el motor pasó a la **1.0.0** (RNF-MAN-05), y un
 análisis guardado con la 0.1.0 avisa y ofrece recalcularse (RF-SES-07). Cuando las clases de la regla
 no llegan al máximo, se añaden hasta cubrirlo, y la explicación dice cuántas quedan y por qué.
+
+La versión vigente del motor es la **1.1.0**: añade la asimetría y la curtosis del Anexo A.7 y las
+advertencias que faltaban de RF-CAL-10. Es un incremento menor porque no altera el valor de ninguna
+medida que ya existía; lo que cambia es lo que se ofrece, no lo que se calcula.
 
 ## Licencia
 
