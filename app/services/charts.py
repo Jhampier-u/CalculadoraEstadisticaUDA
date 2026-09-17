@@ -73,7 +73,7 @@ from core.models import (
 from core.scales import TypedVariable
 from core.version import ENGINE_VERSION
 
-__all__ = ["OUTLINE", "PALETTE", "chart_response", "sector_colors"]
+__all__ = ["OUTLINE", "PALETTE", "chart_response", "frequency_listing", "sector_colors"]
 
 PALETTE: Final = (
     "#0072B2",  # azul
@@ -185,7 +185,7 @@ def _axis_label(variable: Variable) -> str:
     return variable.name
 
 
-def _listing(labels: Sequence[str], counts: Sequence[int]) -> str:
+def frequency_listing(labels: Sequence[str], counts: Sequence[int]) -> str:
     """«[30, 45): 1; [45, 60): 1; …», abreviado a partir de 20, como las explicaciones (RF-EXP-03)."""
     items = [
         text("graficos", "frecuencia", etiqueta=label, frecuencia=count)
@@ -276,7 +276,7 @@ def _histogram(context: _Context) -> _Drawing:
             casos=table.valid_n,
             clases=len(counts),
             amplitud=format_number(result.class_width),
-            frecuencias=_listing(labels, counts),
+            frecuencias=frequency_listing(labels, counts),
         )
     else:
         trace = {
@@ -293,7 +293,7 @@ def _histogram(context: _Context) -> _Drawing:
             "alt_histograma_valores",
             variable=variable.name,
             casos=table.valid_n,
-            frecuencias=_listing(labels, counts),
+            frecuencias=frequency_listing(labels, counts),
         )
     return _Drawing(
         traces=[trace],
@@ -329,7 +329,7 @@ def _bars(context: _Context) -> _Drawing:
             "alt_barras",
             variable=context.variable.name,
             casos=table.valid_n,
-            frecuencias=_listing(labels, counts),
+            frecuencias=frequency_listing(labels, counts),
         ),
         data=result,
         warnings=table.warnings,
@@ -365,7 +365,7 @@ def _pie(context: _Context) -> _Drawing:
             "alt_pastel",
             variable=context.variable.name,
             casos=table.valid_n,
-            frecuencias=_listing(labels, counts),
+            frecuencias=frequency_listing(labels, counts),
         ),
         data=result,
         warnings=(*table.warnings, *(() if warning is None else (warning,))),
@@ -582,7 +582,7 @@ def _lines(context: _Context) -> _Drawing:
                 "graficos",
                 "alt_lineas_categorias",
                 variable=variable.name,
-                frecuencias=_listing(labels, counts),
+                frecuencias=frequency_listing(labels, counts),
             ),
             data=result,
             warnings=table.warnings,

@@ -1,10 +1,10 @@
-{# Una tabla de frecuencias (RF-FRE-01): la de una tarjeta de frecuencias (E-20) o la que dibuja un gráfico (E-21), con los mismos valores presentados. Se puede copiar al portapapeles tal como se ve (E-23, RF-OUT-06). #}
+{# Una tabla de frecuencias (RF-FRE-01): la de una tarjeta de frecuencias (E-20) o la que dibuja un gráfico (E-21), con los mismos valores presentados. La primera columna dice si sus filas son intervalos, valores o categorías, y una tabla por intervalos lleva junto a ella cómo se cierran (RF-FRE-05, decisión 14 del E-28). Se puede copiar al portapapeles tal como se ve (E-23, RF-OUT-06). #}
 <div class="tabla-marco">
-  <table class="frecuencias" id="{{ tabla_id }}">
+  <table class="frecuencias" id="{{ tabla_id }}"{% if tabla.closure_note %} aria-describedby="{{ tabla_id }}-cierre"{% endif %}>
     <caption class="frecuencias__titulo">{{ tabla.label }}</caption>
     <thead>
       <tr>
-        <th scope="col">{{ t('frecuencias_clase') if tabla.by_interval else t('frecuencias_categoria') }}</th>
+        <th scope="col">{{ tabla.heading }}</th>
         {% if tabla.by_interval %}
         <th scope="col">{{ t('frecuencias_marca') }}</th>
         {% endif %}
@@ -41,4 +41,7 @@
     </tfoot>
   </table>
 </div>
+{% if tabla.closure_note %}
+<p class="frecuencias__nota frecuencias__cierre" id="{{ tabla_id }}-cierre">{{ tabla.closure_note }}</p>
+{% endif %}
 {% include "fragmentos/copiar_tabla.html" %}

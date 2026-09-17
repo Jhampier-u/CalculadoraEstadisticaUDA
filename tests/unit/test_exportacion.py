@@ -76,7 +76,14 @@ from core.catalog import measure_info
 from core.models import CalcOptions
 from core.scales import TypedVariable, type_variable
 from core.version import ENGINE_VERSION
-from pdf_texto import caracteres_sin_glifo, fuentes, imagenes, imagenes_incrustadas, texto
+from pdf_texto import (
+    caracteres_sin_glifo,
+    fuentes,
+    imagenes,
+    imagenes_incrustadas,
+    texto,
+    textos,
+)
 
 B1_PUNTAJE = (62, 71, 68, 85, 74, 79, 91, 68, 32, 77, 83, 68, 90, 72, 64, 88, 76, 81, 70, 95, 59, 73, 86, 67)  # fmt: skip
 B1_FACULTAD = (
@@ -302,6 +309,20 @@ def test_el_pdf_lleva_las_tablas_de_resultados_con_las_cifras_de_la_pantalla(
     assert [valor for valor in _mostrado(tarjeta.view) if valor not in escrito] == []
 
 
+def test_el_pdf_titula_la_primera_columna_y_dice_como_se_cierran_los_intervalos(
+    pdf: bytes,
+) -> None:
+    """RF-FRE-01, RF-FRE-05 y decisión 14: en el PDF, como en la tarjeta, junto a la tabla."""
+    nota = text("pantalla", "frecuencias_cierre")
+    assert text("pantalla", "frecuencias_intervalo") in textos(pdf)
+    total = f"{text('pantalla', 'frecuencias_total')} 24 1.0000"
+    assert f"{total} {nota}" in _llano(texto(pdf))
+    facultad = _tarjeta(_analisis(("Facultad",), ("tabla_frecuencias",)))
+    otro = build_pdf(_documento((facultad,)))
+    assert text("pantalla", "frecuencias_categoria") in textos(otro)
+    assert nota not in _llano(texto(otro))
+
+
 def test_las_explicaciones_solo_van_en_el_pdf_si_se_piden(puntaje: Analysis) -> None:
     """RF-EXP-07."""
     primero = puntaje.variables[0].results[0]
@@ -456,18 +477,33 @@ def test_la_hoja_de_estadisticos_lleva_el_valor_presentado_y_el_exacto(
     assert media[3] == pytest.approx(74.125)
 
 
+def _hoja_de_frecuencias(libro: Any, variable: str) -> list[tuple[Any, ...]]:
+    nombre = text(
+        "exportacion",
+        "hoja_frecuencias_de",
+        prefijo=text("exportacion", "hoja_frecuencias"),
+        variable=variable,
+    )
+    return list(libro[nombre].iter_rows(values_only=True))
+
+
 def test_la_hoja_de_frecuencias_reproduce_la_tabla_de_la_pantalla(
     libro: Any, documento: ExportDocument
 ) -> None:
-    """RF-OUT-05: las mismas clases, las mismas frecuencias y los mismos textos."""
+    """RF-OUT-05: las mismas clases, las mismas frecuencias y los mismos textos.
+
+    La tabla empieza en la primera fila y termina en la del total. Debajo, desde la revisión E-28,
+    van la nota del criterio de cierre, los recuentos y el convenio (ver las pruebas siguientes).
+    """
     (tarjeta,) = documento.cards
     (tabla,) = tarjeta.view.blocks[0].tables
-    hoja = next(
-        h for h in libro.sheetnames if h.startswith(text("exportacion", "hoja_frecuencias"))
+    filas = _hoja_de_frecuencias(libro, "Puntaje")
+    assert filas[0] == (
+        text("pantalla", "frecuencias_intervalo"),
+        text("pantalla", "frecuencias_marca"),
+        *(text("pantalla", f"frecuencias_{columna}") for columna in ("fi", "hi", "fa", "ha")),
     )
-    filas = list(libro[hoja].iter_rows(values_only=True))
-    assert len(filas) == len(tabla.rows) + 2  # cabecera y total
-    for escrita, mostrada in zip(filas[1:-1], tabla.rows, strict=True):
+    for escrita, mostrada in zip(filas[1 : len(tabla.rows) + 1], tabla.rows, strict=True):
         assert escrita == (
             mostrada.label,
             mostrada.midpoint,
@@ -476,8 +512,73 @@ def test_la_hoja_de_frecuencias_reproduce_la_tabla_de_la_pantalla(
             mostrada.cumulative_absolute,
             mostrada.cumulative_relative,
         )
-    assert filas[-1][2] == tabla.total_absolute
-    assert filas[-1][3] == tabla.total_relative
+    total = filas[len(tabla.rows) + 1]
+    assert total == (
+        text("pantalla", "frecuencias_total"),
+        None,
+        tabla.total_absolute,
+        tabla.total_relative,
+        None,
+        None,
+    )
+
+
+def test_una_tabla_por_valores_no_lleva_marca_de_clase_en_el_libro() -> None:
+    """RF-FRE-01: «marca de clase (solo en intervalos)». La hoja la escribía, vacía, en todas."""
+    tarjeta = _tarjeta(_analisis(("Facultad",), ("tabla_frecuencias",)))
+    (tabla,) = tarjeta.view.blocks[0].tables
+    libro = load_workbook(io.BytesIO(build_xlsx(_documento((tarjeta,)))))
+    filas = _hoja_de_frecuencias(libro, "Facultad")
+    assert filas[0][:5] == (
+        text("pantalla", "frecuencias_categoria"),
+        *(text("pantalla", f"frecuencias_{columna}") for columna in ("fi", "hi", "fa", "ha")),
+    )
+    assert text("pantalla", "frecuencias_marca") not in filas[0]
+    for escrita, mostrada in zip(filas[1 : len(tabla.rows) + 1], tabla.rows, strict=True):
+        assert escrita[:5] == (
+            mostrada.label,
+            mostrada.absolute,
+            mostrada.relative,
+            mostrada.cumulative_absolute,
+            mostrada.cumulative_relative,
+        )
+
+
+def _notas(filas: list[tuple[Any, ...]], desde: int) -> list[tuple[Any, ...]]:
+    """Lo que hay debajo de la tabla: las filas con algo escrito, sin las celdas vacías del final."""
+    notas = []
+    for fila in filas[desde:]:
+        escritas = tuple(celda for celda in fila if celda is not None)
+        if escritas:
+            notas.append(escritas)
+    return notas
+
+
+def test_la_hoja_de_una_tabla_por_intervalos_dice_como_se_cierran(libro: Any) -> None:
+    """RF-FRE-05 y decisión 14: la nota del criterio de cierre, junto a la tabla, también en el libro."""
+    filas = _hoja_de_frecuencias(libro, "Puntaje")
+    notas = _notas(filas, 7)  # cabecera, cinco clases y total
+    assert notas[0] == (text("pantalla", "frecuencias_cierre"),)
+    facultad = _tarjeta(_analisis(("Facultad",), ("tabla_frecuencias",)))
+    otro = load_workbook(io.BytesIO(build_xlsx(_documento((facultad,)))))
+    escritas = [celda for fila in _hoja_de_frecuencias(otro, "Facultad") for celda in fila]
+    assert text("pantalla", "frecuencias_cierre") not in escritas
+
+
+def test_la_hoja_de_frecuencias_lleva_los_casos_validos_y_omitidos(libro: Any) -> None:
+    """Tabla 16: n y n omitido «se muestran siempre junto a cualquier otro resultado»."""
+    notas = _notas(_hoja_de_frecuencias(libro, "Puntaje"), 7)
+    assert (text("exportacion", "columna_validos"), 24) in notas
+    assert (text("exportacion", "columna_omitidos"), 0) in notas
+
+
+def test_una_tabla_de_facultad_lleva_su_nota_de_redondeo_en_el_libro() -> None:
+    """RF-FRE-07: el total se presenta como 1.0000 y la hoja dice por qué, como la tarjeta."""
+    tarjeta = _tarjeta(_analisis(("Facultad",), ("tabla_frecuencias",)))
+    (tabla,) = tarjeta.view.blocks[0].tables
+    assert tabla.rounding_note is not None
+    libro = load_workbook(io.BytesIO(build_xlsx(_documento((tarjeta,)))))
+    assert (tabla.rounding_note,) in _notas(_hoja_de_frecuencias(libro, "Facultad"), 7)
 
 
 def test_la_hoja_de_metadatos_dice_de_donde_sale_el_libro(

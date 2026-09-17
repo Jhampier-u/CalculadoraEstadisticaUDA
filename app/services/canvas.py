@@ -77,7 +77,7 @@ from app.schemas.common import (
 )
 from app.schemas.sampling import MarginOfErrorResult, SampleSizeRequest, SampleSizeResult
 from app.services.catalog import Editorial
-from app.services.charts import chart_response
+from app.services.charts import chart_response, frequency_listing
 from app.services.conventions import Conventions
 from app.services.formulas import formula_mathml
 from app.services.presentation import present_number
@@ -86,6 +86,7 @@ from app.services.selection import MEASURE_GROUPS
 from core.catalog import measure_info
 from core.compatibility import PIE_CATEGORY_LIMIT
 from core.explain import format_number
+from core.models import Scale
 from core.sampling import DEFAULT_PROPORTION
 from core.scales import TypedVariable, category_text
 from core.version import ENGINE_VERSION
@@ -473,10 +474,22 @@ class FrequencyTableView:
 
     label: str
     by_interval: bool
+    heading: str
+    """El título de la primera columna, que dice qué son las filas (RF-FRE-01): «Intervalo» en una
+    tabla por intervalos, «Valor» en una métrica discreta tabulada por valores y «Categoría» en una
+    variable categórica."""
+
     rows: tuple[FrequencyRowView, ...]
     total_absolute: int
     total_relative: str
+    missing: int
+    """Los valores omitidos de la variable: con el total, los recuentos de la Tabla 16."""
+
     rounding_note: str | None
+    closure_note: str | None
+    """Cómo se cierran los intervalos, dicho junto a la tabla (RF-FRE-05, decisión 14 del E-28);
+    ``None`` en una tabla por valores, que no tiene intervalos."""
+
     warnings: tuple[str, ...]
     result_index: int
     explained: bool = True
@@ -595,11 +608,23 @@ def _measure_row(item: object, index: int, labels: Mapping[str, str]) -> Measure
 
 
 def _frequency_table(
-    table: FrequencyTableResult, index: int, decimals: int, labels: Mapping[str, str]
+    table: FrequencyTableResult,
+    index: int,
+    decimals: int,
+    labels: Mapping[str, str],
+    *,
+    metric: bool,
 ) -> FrequencyTableView:
+    """La vista de una tabla; ``metric``, si su variable es métrica, decide el título de sus filas."""
+    by_interval = table.mode is FrequencyMode.BY_INTERVAL
+    if by_interval:
+        heading = "frecuencias_intervalo"
+    else:
+        heading = "frecuencias_valor" if metric else "frecuencias_categoria"
     return FrequencyTableView(
         label=_label(table.key, None, labels),
-        by_interval=table.mode is FrequencyMode.BY_INTERVAL,
+        by_interval=by_interval,
+        heading=text("pantalla", heading),
         rows=tuple(
             FrequencyRowView(
                 label=row.label,
@@ -613,11 +638,57 @@ def _frequency_table(
         ),
         total_absolute=table.valid_n,
         total_relative=table.total_relative_presented,
+        missing=table.missing_n,
         rounding_note=table.rounding_note,
+        closure_note=text("pantalla", "frecuencias_cierre") if by_interval else None,
         # La nota de redondeo también llega como advertencia: se dice una vez, bajo la tabla.
         warnings=tuple(warning for warning in table.warnings if warning != table.rounding_note),
         result_index=index,
     )
+
+
+def _counted(many: str, one: str, count: int) -> str:
+    """«5 clases», «1 clase»: un recuento con su nombre en singular o en plural."""
+    return text("pantalla", one) if count == 1 else text("pantalla", many, n=count)
+
+
+def _table_result(table: FrequencyTableResult) -> str:
+    """Lo que resulta de una tabla de frecuencias, para el «Resultado» de su explicación (RF-EXP-02).
+
+    Por intervalos, el número de clases, su amplitud, dónde empiezan y los casos, con la frecuencia
+    de cada clase; por valores, las clases y los casos con sus frecuencias. Con más de 20 clases se
+    enumeran las 20 primeras y se dice cuántas más hay (RF-EXP-03).
+    """
+    classes = _counted("explicacion_clases", "explicacion_una_clase", len(table.classes))
+    cases = _counted("explicacion_casos", "explicacion_un_caso", table.valid_n)
+    frequencies = frequency_listing(
+        [row.label for row in table.classes], [row.absolute for row in table.classes]
+    )
+    if table.class_width is not None and table.lower_bound is not None:
+        return text(
+            "pantalla",
+            "explicacion_resultado_intervalos",
+            clases=classes,
+            amplitud=format_number(table.class_width),
+            desde=format_number(table.lower_bound),
+            casos=cases,
+            frecuencias=frequencies,
+        )
+    return text(
+        "pantalla",
+        "explicacion_resultado_valores",
+        clases=classes,
+        casos=cases,
+        frecuencias=frequencies,
+    )
+
+
+def _box_result(rows: Sequence[tuple[str, str]]) -> str:
+    """Lo que resulta de un diagrama de caja: lo que dibuja, con sus valores presentados."""
+    elements = "; ".join(
+        text("pantalla", "explicacion_elemento", nombre=name, valor=value) for name, value in rows
+    )
+    return text("pantalla", "explicacion_resultado_caja", elementos=elements)
 
 
 def _block(
@@ -625,9 +696,10 @@ def _block(
 ) -> VariableBlock:
     measures: list[MeasureRow] = []
     tables: list[FrequencyTableView] = []
+    metric = variable.scale is MeasurementScale.METRIC
     for index, item in enumerate(variable.results):
         if isinstance(item, FrequencyTableResult):
-            tables.append(_frequency_table(item, index, decimals, labels))
+            tables.append(_frequency_table(item, index, decimals, labels, metric=metric))
         elif (row := _measure_row(item, index, labels)) is not None:
             measures.append(row)
     return VariableBlock(
@@ -812,7 +884,7 @@ def explanation_view(
     elif isinstance(item, MeasureNotComputable):
         shown, order = item.reason, item.order
     elif isinstance(item, FrequencyTableResult):
-        shown, order = None, None
+        shown, order = _table_result(item), None
     else:
         return None
     return _explanation(item.explanation, shown, key=item.key, order=order, editorial=editorial)
@@ -1045,14 +1117,19 @@ def _figure(
     decimals: int,
     labels: Mapping[str, str],
     editorial: Mapping[str, Editorial],
+    *,
+    metric: bool,
 ) -> FigureView:
     data = chart.data
     table = None
     box: tuple[tuple[str, str], ...] = ()
+    result: str | None = None
     if isinstance(data, FrequencyTableResult):
-        table = _frequency_table(data, 0, decimals, labels)
+        table = _frequency_table(data, 0, decimals, labels, metric=metric)
+        result = _table_result(data)
     elif data is not None:
         box = _box_rows(data, labels)
+        result = _box_result(box)
     pie = settings.chart == ChartKind.PIE
     return FigureView(
         settings=settings,
@@ -1070,7 +1147,7 @@ def _figure(
         data_label=None if data is None else _label(data.key, None, labels),
         explanation=None
         if data is None
-        else _explanation(data.explanation, None, key=data.key, order=None, editorial=editorial),
+        else _explanation(data.explanation, result, key=data.key, order=None, editorial=editorial),
         offers_others=(
             pie
             and not settings.group_others
@@ -1149,7 +1226,8 @@ def build_chart_card(
                 (first, *_) = error.errors(include_url=False)
                 figure = _not_drawn(settings, validation_message(first))
             else:
-                figure = _figure(settings, chart, decimals, labels, editorial)
+                metric = variables[name].variable.scale is Scale.METRIC
+                figure = _figure(settings, chart, decimals, labels, editorial, metric=metric)
             figures.append(figure)
             drawn.append(
                 {

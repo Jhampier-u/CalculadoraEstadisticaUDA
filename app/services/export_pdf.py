@@ -209,11 +209,9 @@ def _cover(document: ExportDocument) -> list[Any]:
 
 
 def _frequency_table(table: FrequencyTableView) -> list[Any]:
-    header = [
-        text("pantalla", "frecuencias_clase")
-        if table.by_interval
-        else text("pantalla", "frecuencias_categoria")
-    ]
+    """La tabla de frecuencias con su título de filas, y debajo sus notas: el criterio de cierre de
+    los intervalos (RF-FRE-05), el ajuste por redondeo (RF-FRE-07) y las advertencias."""
+    header = [table.heading]
     if table.by_interval:
         header.append(text("pantalla", "frecuencias_marca"))
     header += [text("pantalla", f"frecuencias_{column}") for column in ("fi", "hi", "fa", "ha")]
@@ -244,6 +242,8 @@ def _frequency_table(table: FrequencyTableView) -> list[Any]:
         _p(table.label, _ITEM),
         _table(header, rows, [first * _PAGE_WIDTH] + [rest * _PAGE_WIDTH] * (len(header) - 1)),
     ]
+    if table.closure_note:
+        parts.append(_p(table.closure_note, _NOTE))
     if table.rounding_note:
         parts.append(_p(table.rounding_note, _NOTE))
     parts += [_p(warning, _NOTE) for warning in table.warnings]

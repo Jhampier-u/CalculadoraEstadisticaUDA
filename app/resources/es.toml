@@ -568,7 +568,6 @@ resultado_no_admitida = "No admitida."
 resultado_fallida = "No se ha podido calcular."
 como_se_calculo = "Cómo se calculó"
 como_se_calculo_nombre = "Cómo se calculó: {medida} de «{variable}»"
-frecuencias_clase = "Clase"
 frecuencias_categoria = "Categoría"
 frecuencias_marca = "Marca de clase"
 frecuencias_fi = "fᵢ"
@@ -695,6 +694,21 @@ importacion_separador_de = "Separador decimal de «{columna}»"
 importacion_separador_segun_columnas = "Según los valores de cada columna"
 importacion_separador_detectado = "{separador}, según sus valores"
 importacion_separador_pendiente = "Elija el separador decimal de cada columna señalada, o uno para todo el archivo."
+# WP4 · Tablas de frecuencias y su explicación (E-28). La primera columna dice qué son sus filas
+# (RF-FRE-01): intervalos, valores de una métrica discreta o categorías. El criterio de cierre de los
+# intervalos va junto a la tabla (RF-FRE-05, decisión 14). Y el «Resultado» del panel de una tabla o
+# de los datos de un gráfico (RF-EXP-02): las cifras llegan ya presentadas, como en la tabla.
+frecuencias_intervalo = "Intervalo"
+frecuencias_valor = "Valor"
+frecuencias_cierre = "Cada clase incluye su límite inferior y excluye el superior, salvo la última, que incluye ambos."
+explicacion_resultado_intervalos = "{clases} de amplitud {amplitud} desde {desde}, con {casos}: {frecuencias}."
+explicacion_resultado_valores = "{clases} con {casos}: {frecuencias}."
+explicacion_resultado_caja = "{elementos}."
+explicacion_elemento = "{nombre}: {valor}"
+explicacion_clases = "{n} clases"
+explicacion_una_clase = "1 clase"
+explicacion_casos = "{n} casos"
+explicacion_un_caso = "1 caso"
 
 [graficos]
 titulo_histograma = "Histograma de {variable}"
@@ -789,6 +803,10 @@ muestra_n_sin_redondear = "Tamaño sin redondear"
 muestra_n = "Tamaño exigido"
 muestra_tamano = "Tamaño de la muestra"
 muestra_fcp = "Factor de corrección por población finita"
+# WP4 · Exportación (E-28). Los casos válidos y omitidos, que la Tabla 16 manda mostrar junto a
+# cualquier resultado, también en el libro.
+columna_validos = "Válidos"
+columna_omitidos = "Omitidos"
 
 # ─────────────────────────── tutorial y glosario (E-24) ───────────────────────────
 # El contenido del recorrido y del glosario vive en la base de datos (RF-TUT-05); aquí

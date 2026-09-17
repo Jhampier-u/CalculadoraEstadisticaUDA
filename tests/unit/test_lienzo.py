@@ -123,6 +123,10 @@ def _conjunto() -> dict[str, TypedVariable]:
         ),
         # Tantas filas como Puntaje, en orden inverso: ordena el eje de un gráfico de líneas.
         type_variable("Semana", list(range(len(anexo_b.B1_PUNTAJE), 0, -1))),
+        # Métrica declarada discreta: su tabla de frecuencias va por valores (RF-FRE-02).
+        type_variable("Hijos", [0, 1, 2, 1, 0, 3], Typing(scale=Scale.METRIC, discrete=True)),
+        # Veinticinco valores distintos: más clases de las que se enumeran (RF-EXP-03).
+        type_variable("Días", list(range(25)), Typing(scale=Scale.METRIC, discrete=True)),
     ]
     return {variable.variable.name: variable for variable in variables}
 
@@ -380,6 +384,59 @@ def test_la_tabla_de_facultad_es_la_de_la_tabla_39_con_su_nota_de_redondeo() -> 
     assert tabla.rounding_note not in tabla.warnings
 
 
+@pytest.mark.parametrize(
+    ("variable", "titulo"),
+    [
+        ("Puntaje", "frecuencias_intervalo"),
+        ("Hijos", "frecuencias_valor"),
+        ("Facultad", "frecuencias_categoria"),
+        ("Satisfacción", "frecuencias_categoria"),
+    ],
+    ids=["intervalos", "metrica_discreta_por_valores", "nominal", "ordinal"],
+)
+def test_la_primera_columna_dice_si_son_intervalos_valores_o_categorias(
+    variable: str, titulo: str
+) -> None:
+    """RF-FRE-01: «valor o intervalo». Se titulaba «Categoría» también en una métrica discreta."""
+    analisis = _analisis([variable], ["tabla_frecuencias"])
+    (tabla,) = _tarjeta(_receta([variable], ["tabla_frecuencias"]), analisis).blocks[0].tables
+    assert tabla.heading == _t(titulo)
+
+
+def test_la_primera_columna_de_los_datos_de_un_grafico_tambien() -> None:
+    """Las tablas que dibujan los gráficos se titulan igual que las de la tarjeta de frecuencias."""
+    receta = _receta_grafica(["Hijos", "Puntaje", "Facultad"], ["barras"], agrupar=True)
+    hijos, puntaje, facultad = _tarjeta_grafica(receta).figures
+    assert hijos.table is not None and puntaje.table is not None and facultad.table is not None
+    # Agrupadas en intervalos, las métricas; por valores, la nominal (CU-06 2a).
+    assert (hijos.table.heading, puntaje.table.heading, facultad.table.heading) == (
+        _t("frecuencias_intervalo"),
+        _t("frecuencias_intervalo"),
+        _t("frecuencias_categoria"),
+    )
+    (histograma,) = _tarjeta_grafica(_receta_grafica(["Hijos"], ["histograma"])).figures
+    assert histograma.table is not None and histograma.table.heading == _t("frecuencias_valor")
+
+
+def test_una_tabla_por_intervalos_dice_junto_a_ella_como_se_cierran() -> None:
+    """RF-FRE-05 y decisión 14: «el criterio deberá indicarse junto a la tabla»."""
+    analisis = _analisis(["Puntaje", "Facultad"], ["tabla_frecuencias"])
+    tarjeta = _tarjeta(_receta(["Puntaje", "Facultad"], ["tabla_frecuencias"]), analisis)
+    (puntaje,) = tarjeta.blocks[0].tables
+    (facultad,) = tarjeta.blocks[1].tables
+    assert puntaje.closure_note == _t("frecuencias_cierre")
+    assert facultad.closure_note is None
+    (figura,) = _tarjeta_grafica(_receta_grafica()).figures
+    assert figura.table is not None and figura.table.closure_note == _t("frecuencias_cierre")
+
+
+def test_la_tabla_lleva_los_omitidos_de_su_variable() -> None:
+    """Tabla 16: n y n omitido «se muestran siempre junto a cualquier otro resultado»."""
+    analisis = _analisis(["Satisfacción"], ["tabla_frecuencias"])
+    (tabla,) = _tarjeta(_receta(["Satisfacción"], ["tabla_frecuencias"]), analisis).blocks[0].tables
+    assert (tabla.total_absolute, tabla.missing) == (12, 1)
+
+
 # ─────────────────────────────── recalcular ───────────────────────────────
 
 
@@ -514,7 +571,15 @@ def test_la_explicacion_es_la_del_resultado_tal_como_se_calculo() -> None:
         q3.explanation.reference,
     )
     de_la_tabla = explanation_view(analisis, 0, 1)
-    assert de_la_tabla is not None and de_la_tabla.result is None
+    # RF-EXP-02: también la tabla tiene su resultado; antes el panel no lo traía (revisión E-28).
+    assert de_la_tabla is not None and de_la_tabla.result == _t(
+        "explicacion_resultado_intervalos",
+        clases=_t("explicacion_clases", n=5),
+        amplitud="15",
+        desde="30",
+        casos=_t("explicacion_casos", n=24),
+        frecuencias="[30, 45): 1; [45, 60): 1; [60, 75): 11; [75, 90): 8; [90, 105]: 3",
+    )
     # Lo no calculable explica por qué no lo es.
     vacia, _ = analisis.variables[1].results
     assert isinstance(vacia, MeasureNotComputable)
@@ -646,6 +711,51 @@ def test_un_cuartil_ordinal_muestra_la_frecuencia_acumulada_y_su_limite() -> Non
     sin_limite = explanation_view(_analisis(["Satisfacción"], ["q3"]), 0, 0)
     assert sin_limite is not None
     assert _t("explicacion_limite") not in _filas(sin_limite)
+
+
+def test_el_resultado_de_una_tabla_por_valores_son_sus_frecuencias() -> None:
+    """RF-EXP-02, en la Tabla 39: la tabla que resulta del cálculo, clase a clase."""
+    analisis = _analisis(["Facultad"], ["tabla_frecuencias"])
+    vista = explanation_view(analisis, 0, 0)
+    assert vista is not None
+    assert vista.result == _t(
+        "explicacion_resultado_valores",
+        clases=_t("explicacion_clases", n=5),
+        casos=_t("explicacion_casos", n=24),
+        frecuencias=(
+            "Administración: 8; Filosofía: 6; Ciencia y Tecnología: 5; Medicina: 3; Diseño: 2"
+        ),
+    )
+
+
+def test_con_muchas_clases_el_resultado_se_abrevia_y_lo_dice() -> None:
+    """RF-EXP-03: veinticinco valores, los veinte primeros y cuántos más."""
+    vista = explanation_view(_analisis(["Días"], ["tabla_frecuencias"]), 0, 0)
+    assert vista is not None and vista.result is not None
+    assert "19: 1" in vista.result and "20: 1" not in vista.result
+    assert text("graficos", "enumeracion_abreviada", lista="", resto=5).strip() in vista.result
+
+
+def test_el_panel_de_los_datos_de_un_grafico_tiene_su_resultado() -> None:
+    """RF-EXP-02: el histograma, sus clases; la caja, sus cuartiles, vallados, bigotes y atípicos."""
+    histograma, caja = _tarjeta_grafica(_receta_grafica(graficos=["histograma", "caja"])).figures
+    assert histograma.explanation is not None
+    assert histograma.explanation.result == _t(
+        "explicacion_resultado_intervalos",
+        clases=_t("explicacion_clases", n=5),
+        amplitud="15",
+        desde="30",
+        casos=_t("explicacion_casos", n=24),
+        frecuencias="[30, 45): 1; [45, 60): 1; [60, 75): 11; [75, 90): 8; [90, 105]: 3",
+    )
+    assert caja.explanation is not None
+    assert caja.explanation.result == _t(
+        "explicacion_resultado_caja",
+        elementos="; ".join(
+            _t("explicacion_elemento", nombre=nombre, valor=valor) for nombre, valor in caja.box
+        ),
+    )
+    assert "Tercer cuartil: 83.500" in caja.explanation.result
 
 
 def test_las_medidas_que_no_ordenan_no_muestran_posicion() -> None:
@@ -908,7 +1018,13 @@ def test_la_caja_ordinal_de_la_tarjeta_no_tiene_vallados_ni_atipicos() -> None:
     ]
     assert figura.explanation is not None
     assert figura.explanation.definition == esperado.explanation.definition
-    assert figura.explanation.result is None
+    # RF-EXP-02: el resultado es lo que dibuja la caja (antes no lo traía, revisión E-28).
+    assert figura.explanation.result == _t(
+        "explicacion_resultado_caja",
+        elementos="; ".join(
+            _t("explicacion_elemento", nombre=nombre, valor=valor) for nombre, valor in figura.box
+        ),
+    )
 
 
 def test_sin_deteccion_de_atipicos_la_caja_no_presenta_vallados() -> None:

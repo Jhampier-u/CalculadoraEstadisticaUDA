@@ -751,6 +751,80 @@ def test_las_frecuencias_de_puntaje_y_facultad_son_las_de_las_tablas_38_y_39(
     assert nota.texto() and _bloque(tarjeta, "Facultad").texto().count(nota.texto()) == 1
 
 
+def test_la_tabla_por_intervalos_dice_junto_a_ella_como_se_cierran_y_que_son_sus_filas(
+    pantalla: Pantalla,
+) -> None:
+    """RF-FRE-01, RF-FRE-05 y decisión 14: «Intervalo» o «Categoría», y el criterio de cierre."""
+    pantalla.calcular("frecuencias", ["Puntaje", "Facultad"])
+    (tarjeta,) = pantalla.tarjetas
+
+    def cabecera(bloque: Nodo) -> str:
+        (thead,) = bloque.buscar(lambda n: n.etiqueta == "thead")
+        return thead.buscar(lambda n: n.etiqueta == "th")[0].texto()
+
+    puntaje = _bloque(tarjeta, "Puntaje")
+    (tabla,) = puntaje.buscar(lambda n: n.etiqueta == "table")
+    (cierre,) = puntaje.buscar(lambda n: "frecuencias__cierre" in _clases(n))
+    assert cierre.texto() == _t("frecuencias_cierre")
+    assert tabla.get("aria-describedby") == cierre.get("id")
+    assert cabecera(puntaje) == _t("frecuencias_intervalo")
+    facultad = _bloque(tarjeta, "Facultad")
+    assert facultad.buscar(lambda n: "frecuencias__cierre" in _clases(n)) == []
+    assert cabecera(facultad) == _t("frecuencias_categoria")
+
+
+def test_el_acceso_que_sigue_a_una_tabla_de_frecuencias_abre_su_explicacion_con_su_resultado(
+    pantalla: Pantalla,
+) -> None:
+    """RF-EXP-01 y RF-EXP-02: junto a cada tabla, su acceso; el panel, con lo que resulta de ella."""
+    pantalla.calcular("frecuencias", ["Puntaje", "Facultad"])
+    (tarjeta,) = pantalla.tarjetas
+    raiz = Nodo("#documento", {}, None)
+    raiz.hijos.append(tarjeta)
+    receta = json.loads(pantalla.recetas()[0])
+    guardado = pantalla.cliente.get(f"/api/v1/analyses/{receta['analisis']}")
+    assert guardado.status_code == 200, guardado.text
+    esperados = {
+        "Puntaje": _t(
+            "explicacion_resultado_intervalos",
+            clases=_t("explicacion_clases", n=5),
+            amplitud="15",
+            desde="30",
+            casos=_t("explicacion_casos", n=24),
+            frecuencias="; ".join(f"{clase}: {fi}" for clase, _, fi, *_ in TABLA_38),
+        ),
+        "Facultad": _t(
+            "explicacion_resultado_valores",
+            clases=_t("explicacion_clases", n=5),
+            casos=_t("explicacion_casos", n=24),
+            frecuencias="; ".join(f"{categoria}: {fi}" for categoria, fi, *_ in TABLA_39),
+        ),
+    }
+    for posicion, (variable, resultado) in enumerate(esperados.items()):
+        elementos = list(_bloque(tarjeta, variable).elementos())
+        (tabla,) = [n for n in elementos if n.etiqueta == "table"]
+        (boton,) = [n for n in elementos if n.get("popovertarget") is not None]
+        assert elementos.index(tabla) < elementos.index(boton)
+        assert nombre_accesible(raiz, boton) == _t(
+            "como_se_calculo_nombre", medida=_t_medida("tabla_frecuencias"), variable=variable
+        )
+        panel = por_id(tarjeta, str(boton.get("popovertarget")))
+        assert (panel.get("hx-trigger"), panel.get("hx-get")) == (
+            "toggle once",
+            "/fragmentos/tarjetas/explicacion",
+        )
+        respuesta = pantalla.cliente.get(
+            str(panel.get("hx-get")), params=json.loads(str(panel.get("hx-vals"))), headers=HX
+        )
+        assert respuesta.status_code == 200, respuesta.text
+        apartados = _definiciones(analizar(respuesta.text))
+        (de_la_api,) = guardado.json()["variables"][posicion]["resultados"]
+        assert apartados[_t("explicacion_sustitucion")] == _espacios(
+            de_la_api["explicacion"]["sustitucion"]
+        )
+        assert apartados[_t("explicacion_resultado")] == resultado
+
+
 # ─────────────────────────────── recalcular (CU-04 6a) ───────────────────────────────
 
 

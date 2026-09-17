@@ -137,7 +137,13 @@ def _statistics_sheet(book: Workbook, document: ExportDocument) -> None:
 
 
 def _frequency_sheets(book: Workbook, document: ExportDocument) -> None:
-    """Una hoja por cada tabla de frecuencias, con las columnas de la pantalla (RF-OUT-02)."""
+    """Una hoja por cada tabla de frecuencias, con las columnas de la pantalla (RF-OUT-02).
+
+    La tabla empieza en la primera fila, con la marca de clase solo si es por intervalos
+    (RF-FRE-01), y acaba en la del total. Debajo, tras una fila en blanco, lo que la tarjeta dice
+    junto a ella: el criterio de cierre de los intervalos (RF-FRE-05), el ajuste por redondeo
+    (RF-FRE-07) y las advertencias; y los casos válidos y omitidos (Tabla 16).
+    """
     for card in document.cards:
         for variable, table in _frequency_tables(card.view):
             prefix = text("exportacion", "hoja_frecuencias")
@@ -146,13 +152,12 @@ def _frequency_sheets(book: Workbook, document: ExportDocument) -> None:
                 text("exportacion", "hoja_frecuencias_de", prefijo=prefix, variable=variable),
                 [_WIDE, _NARROW, _NARROW, _NARROW, _NARROW, _NARROW],
             )
+            by_interval = table.by_interval
             _row(
                 sheet,
                 (
-                    text("pantalla", "frecuencias_clase")
-                    if table.by_interval
-                    else text("pantalla", "frecuencias_categoria"),
-                    text("pantalla", "frecuencias_marca"),
+                    table.heading,
+                    *((text("pantalla", "frecuencias_marca"),) if by_interval else ()),
                     text("pantalla", "frecuencias_fi"),
                     text("pantalla", "frecuencias_hi"),
                     text("pantalla", "frecuencias_fa"),
@@ -165,7 +170,7 @@ def _frequency_sheets(book: Workbook, document: ExportDocument) -> None:
                     sheet,
                     (
                         row.label,
-                        row.midpoint,
+                        *((row.midpoint,) if by_interval else ()),
                         row.absolute,
                         row.relative,
                         row.cumulative_absolute,
@@ -176,13 +181,19 @@ def _frequency_sheets(book: Workbook, document: ExportDocument) -> None:
                 sheet,
                 (
                     text("pantalla", "frecuencias_total"),
-                    None,
+                    *((None,) if by_interval else ()),
                     table.total_absolute,
                     table.total_relative,
                     None,
                     None,
                 ),
             )
+            _row(sheet, ())
+            for note in (table.closure_note, table.rounding_note, *table.warnings):
+                if note:
+                    _row(sheet, (note,))
+            _row(sheet, (text("exportacion", "columna_validos"), table.total_absolute))
+            _row(sheet, (text("exportacion", "columna_omitidos"), table.missing))
 
 
 def _frequency_tables(card: CardView) -> Iterator[tuple[str, FrequencyTableView]]:
