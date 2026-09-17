@@ -51,7 +51,8 @@ _logger = get_logger(__name__)
 ErrorPage = Callable[[Request], Response]
 """La página que recibe quien abre en el navegador una dirección que no existe."""
 
-_API: Final = f"{API_PREFIX}/"
+_API_ROOT: Final = "/" + API_PREFIX.strip("/").split("/")[0]
+"""``/api``: la raíz de la interfaz de programación, de cualquier versión."""
 
 _FIELD_SIZE: Final = re.compile(r"exceeded maximum size of (\d+)KB")
 """El límite de un campo en el mensaje de Starlette: «Part exceeded maximum size of 1024KB.»."""
@@ -240,8 +241,12 @@ def _request_id(request: Request) -> str:
 
 
 def _from_screen(request: Request) -> bool:
-    """Si la petición no es de la interfaz de programación: la pantalla muestra el mensaje tal cual."""
-    return not request.url.path.startswith(_API)
+    """Si la petición no es de la interfaz de programación: la pantalla muestra el mensaje tal cual.
+
+    Todo lo que cuelga de ``/api`` es de la interfaz, también una versión que no existe.
+    """
+    path = request.url.path
+    return not (path == _API_ROOT or path.startswith(f"{_API_ROOT}/"))
 
 
 def _for(request: Request, key: str) -> str:

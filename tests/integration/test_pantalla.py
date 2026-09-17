@@ -868,10 +868,19 @@ def test_una_direccion_que_no_existe_abre_una_pagina_en_espanol_con_el_camino_de
     [
         ("GET", "/api/v1/no-existe", NAVEGADOR),
         ("GET", "/api/v1/datasets/6650a1b2c3d4e5f6a7b8c9d0/otra", NAVEGADOR),
+        ("GET", "/api", NAVEGADOR),
+        ("GET", "/api/v2/datasets", NAVEGADOR),
         ("GET", "/fragmentos/no-existe", {**NAVEGADOR, "HX-Request": "true"}),
         ("POST", "/no-existe", NAVEGADOR),
     ],
-    ids=["interfaz", "interfaz_anidada", "fragmento", "envio"],
+    ids=[
+        "interfaz",
+        "interfaz_anidada",
+        "raiz_de_la_interfaz",
+        "otra_version",
+        "fragmento",
+        "envio",
+    ],
 )
 def test_la_interfaz_los_fragmentos_y_los_envios_siguen_respondiendo_en_json(
     cliente: TestClient, metodo: str, ruta: str, cabeceras: dict[str, str]
