@@ -470,6 +470,21 @@ def test_la_importacion_se_publica_como_formulario_multipart_con_el_archivo_bina
     assert formulario["properties"]["archivo"]["contentMediaType"] == "application/octet-stream"
 
 
+def test_el_415_documentado_de_la_importacion_es_el_rechazo_real(
+    especificacion: Json, cliente: TestClient
+) -> None:
+    """RF-API-03 y RF-IUS-07: lo que enseña la documentación es lo que devuelve la ruta, con el
+    archivo localizado y un mensaje que dice qué hacer."""
+    operacion = _operacion(especificacion, "post", "/api/v1/datasets/import")
+    (ejemplo,) = _ejemplos_de_respuesta(operacion, "415").values()
+    respuesta = cliente.post(
+        "/api/v1/datasets/import",
+        files={"archivo": ("anexo_b1.txt", _csv_anexo_b1(), "text/plain")},
+    )
+    assert respuesta.status_code == 415
+    assert ejemplo == respuesta.json()
+
+
 def test_el_formulario_de_importacion_no_acepta_campos_no_declarados(cliente: TestClient) -> None:
     respuesta = cliente.post(
         "/api/v1/datasets/import",

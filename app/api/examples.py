@@ -51,6 +51,7 @@ from app.services.importing import (
     ImportLimits,
     ImportOptions,
     check_confirmable,
+    file_format,
     import_file,
     megabytes,
 )
@@ -547,7 +548,7 @@ def _detail(
 
 
 def _service_rejection(action: Callable[[], object]) -> Any:
-    """El 422 que devuelve un servicio al rechazar una petición."""
+    """El error que devuelve un servicio al rechazar una petición."""
     try:
         action()
     except ApiError as error:
@@ -630,7 +631,7 @@ _ERRORS: dict[int, dict[str, Example]] = {
     415: {
         "formato": _example(
             "Un archivo que no es CSV, TSV ni XLSX",
-            _error("formato_no_admitido", text("errores", "formato_no_admitido")),
+            _service_rejection(lambda: file_format("respuestas.txt")),
         ),
     },
     429: {

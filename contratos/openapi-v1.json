@@ -1307,8 +1307,19 @@
                     "summary": "Un archivo que no es CSV, TSV ni XLSX",
                     "value": {
                       "codigo": "formato_no_admitido",
-                      "mensaje": "Solo se pueden importar archivos CSV, TSV y XLSX.",
-                      "detalles": []
+                      "mensaje": "Este archivo no se puede importar: solo se admiten archivos CSV (.csv), TSV (.tsv) y XLSX (.xlsx). Guárdelo en uno de esos formatos desde su hoja de cálculo y vuelva a importarlo.",
+                      "detalles": [
+                        {
+                          "ubicacion": [
+                            "body",
+                            "archivo"
+                          ],
+                          "fila": null,
+                          "columna": null,
+                          "tipo": "formato_no_admitido",
+                          "mensaje": "Este archivo no se puede importar: solo se admiten archivos CSV (.csv), TSV (.tsv) y XLSX (.xlsx). Guárdelo en uno de esos formatos desde su hoja de cálculo y vuelva a importarlo."
+                        }
+                      ]
                     }
                   }
                 }

@@ -596,6 +596,19 @@ def test_un_xlsx_danado_se_rechaza(cliente: TestClient) -> None:
 def test_un_formato_no_admitido_se_rechaza_con_415(cliente: TestClient) -> None:
     respuesta = _importar(cliente, "anexo_b1.txt", _archivo("anexo_b1_utf8_coma.csv"))
     assert (respuesta.status_code, respuesta.json()["codigo"]) == (415, "formato_no_admitido")
+    # RF-IUS-07 y RF-API-03: la causa, qué hacer, con las extensiones que se admiten, y dónde.
+    mensaje = text("errores", "formato_no_admitido")
+    assert all(extension in mensaje for extension in (".csv", ".tsv", ".xlsx"))
+    assert respuesta.json()["mensaje"] == mensaje
+    assert respuesta.json()["detalles"] == [
+        {
+            "ubicacion": ["body", "archivo"],
+            "fila": None,
+            "columna": None,
+            "tipo": "formato_no_admitido",
+            "mensaje": mensaje,
+        }
+    ]
 
 
 def test_un_archivo_sin_datos_no_crea_ningun_conjunto(cliente: TestClient) -> None:

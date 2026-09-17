@@ -294,10 +294,17 @@ _UTF8_MULTIBYTE: Final = re.compile(
 
 
 def file_format(filename: str | None) -> ImportFormat:
-    """Formato por la extensión (RF-IMP-01). Cualquier otro se rechaza con 415."""
+    """Formato por la extensión (RF-IMP-01). Cualquier otro se rechaza con 415.
+
+    El rechazo se señala en el archivo, y dice qué formatos se admiten y qué hacer (RF-IUS-07).
+    """
     origin = _EXTENSIONS.get(Path(filename).suffix.lower()) if filename else None
     if origin is None:
-        raise ApiError(415, "formato_no_admitido", text("errores", "formato_no_admitido"))
+        message = text("errores", "formato_no_admitido")
+        detail = ErrorDetail(
+            location=["body", "archivo"], type="formato_no_admitido", message=message
+        )
+        raise ApiError(415, "formato_no_admitido", message, [detail])
     return origin
 
 
