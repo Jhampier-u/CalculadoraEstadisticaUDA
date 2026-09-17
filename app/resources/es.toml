@@ -362,7 +362,6 @@ rejilla_vaciada = "La rejilla está vacía."
 rejilla_desactualizada = "Los datos han cambiado desde otra pestaña o ventana: esta es su versión actual. Repita el último cambio si todavía hace falta."
 rejilla_sin_base_de_datos = "No se pueden mostrar sus datos porque la base de datos no responde. Siguen guardados: vuelva a cargar la página en unos segundos."
 rejilla_sin_conexion = "No se ha podido guardar el último cambio porque no hay conexión con el servidor. Lo escrito sigue en su celda y se guardará en cuanto vuelva la conexión."
-rejilla_error = "No se ha podido completar la operación (código {estado})."
 rejilla_confirmar_titulo = "Confirme la acción"
 rejilla_confirmar_fila = "¿Eliminar la fila {fila}? Se pierden sus valores: {valores}."
 rejilla_confirmar_columna = "¿Eliminar la columna «{columna}»? Se pierden sus valores (celdas con datos: {valores})."
@@ -592,6 +591,23 @@ privacidad_responsable = "Responsable del tratamiento: Universidad del Azuay, Cu
 no_encontrada_titulo = "Esta página no existe"
 no_encontrada_causa = "La dirección que ha abierto no corresponde a ninguna página de la calculadora: puede estar mal escrita o venir de un enlace antiguo. Vuelva a la calculadora para seguir trabajando."
 no_encontrada_volver = "Ir a la calculadora"
+# WP5 · Lo que dice la rejilla de una respuesta de error que no trae el mensaje de la aplicación, como
+# la del proxy: uno por estado, con su causa y qué hacer, y otro para un estado inesperado
+# (RF-IUS-07, RNF-USA-07).
+rejilla_error_400 = "El servidor no ha podido leer lo que ha enviado la pantalla, probablemente porque es demasiado grande. Si ha pegado un bloque, péguelo en partes más pequeñas; si no, recargue la página y repita la operación."
+rejilla_error_403 = "El servidor ha rechazado la operación porque no la reconoce como enviada desde esta página. Recargue la página y repítala."
+rejilla_error_404 = "La operación ya no existe en el servidor, probablemente porque la aplicación se ha actualizado. Recargue la página y repítala."
+rejilla_error_405 = "El servidor no admite la operación tal como la ha pedido la pantalla, probablemente porque la aplicación se ha actualizado. Recargue la página y repítala."
+rejilla_error_409 = "Los datos han cambiado desde otra pestaña o ventana y el cambio no se ha aplicado. Recargue la página para ver su versión actual y repita el cambio si todavía hace falta."
+rejilla_error_413 = "Lo enviado supera el tamaño máximo que admite el servidor. Pegue los datos en partes más pequeñas o impórtelos como archivo CSV, TSV o XLSX."
+rejilla_error_415 = "El servidor no admite el formato de lo enviado. Si está importando, elija un archivo CSV, TSV o XLSX; si no, recargue la página y repita la operación."
+rejilla_error_422 = "El servidor no ha aceptado los datos de la operación. Revise lo que ha escrito o elegido y vuelva a intentarlo; si no encuentra el problema, recargue la página."
+rejilla_error_429 = "Ha hecho muchas operaciones seguidas y el servidor le pide una pausa. Espere un minuto y vuelva a intentarlo."
+rejilla_error_500 = "Se ha producido un error interno en el servidor y la operación no se ha completado. Vuelva a intentarlo; si persiste, recargue la página y comuníquelo."
+rejilla_error_502 = "El servidor de la aplicación no responde, probablemente porque se está reiniciando. Espere unos segundos y repita la operación."
+rejilla_error_503 = "El servidor no puede atender la operación en este momento, porque está ocupado o no responde la base de datos. Espere unos segundos y repítala."
+rejilla_error_504 = "El servidor ha tardado demasiado en responder y la operación no se ha completado. Espere unos segundos y repítala; si trabaja con muchos datos, pruebe con menos."
+rejilla_error_desconocido = "El servidor ha respondido con un error inesperado (código {estado}) y la operación no se ha completado. Recargue la página y repítala; si persiste, comuníquelo indicando ese código."
 
 [graficos]
 titulo_histograma = "Histograma de {variable}"

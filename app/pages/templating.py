@@ -17,7 +17,15 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoes
 
 from app.resources import text
 
-__all__ = ["HTMX_CONFIG", "STATIC_DIR", "TEMPLATES_DIR", "htmx_config", "t", "templates"]
+__all__ = [
+    "HTMX_CONFIG",
+    "SCREEN_ERROR_STATUSES",
+    "STATIC_DIR",
+    "TEMPLATES_DIR",
+    "htmx_config",
+    "t",
+    "templates",
+]
 
 _APP_DIR: Final = Path(__file__).resolve().parents[1]
 TEMPLATES_DIR: Final = _APP_DIR / "templates"
@@ -37,6 +45,14 @@ HTMX_CONFIG: Final = {
     "selfRequestsOnly": True,
 }
 """Configuración de HTMX: sin evaluar código ni inyectar estilos, y sin historial en el navegador."""
+
+SCREEN_ERROR_STATUSES: Final = (400, 403, 404, 405, 409, 413, 415, 422, 429, 500, 502, 503, 504)
+"""Los estados de error que puede recibir la rejilla, cada uno con su mensaje en la zona B.
+
+Los de la aplicación, del límite de peticiones y del proxy, que responde sin el cuerpo de error
+de la aplicación. El script de la rejilla usa el de su estado cuando la respuesta no trae un
+mensaje, y el de un estado inesperado para los demás (RF-IUS-07, RNF-USA-07): nunca el código solo.
+"""
 
 
 def htmx_config() -> str:
@@ -59,3 +75,4 @@ templates = Jinja2Templates(
     )
 )
 templates.env.globals["t"] = t
+templates.env.globals["estados_de_error"] = SCREEN_ERROR_STATUSES

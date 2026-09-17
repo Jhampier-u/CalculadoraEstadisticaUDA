@@ -608,6 +608,41 @@ def test_los_scripts_propios_no_evaluan_codigo_ni_incrustan_textos(script: str) 
     assert frases == []
 
 
+ESTADOS_DE_ERROR = (400, 403, 404, 405, 409, 413, 415, 422, 429, 500, 502, 503, 504)
+"""Los estados de error que puede recibir la rejilla: de la aplicación, del límite de peticiones,
+de la protección de los envíos y del proxy, que responde sin el cuerpo de error de la aplicación."""
+
+
+def test_la_zona_de_datos_declara_un_mensaje_con_causa_y_accion_para_cada_estado(
+    pagina: tuple[Any, Nodo],
+) -> None:
+    """RF-IUS-07 y RNF-USA-07: la rejilla ya no enseña «No se ha podido completar la operación
+    (código N)». Si una respuesta de error no trae el mensaje de la aplicación, el script usa el
+    que la pantalla declara para su estado; y para uno que no declara, uno que también dice qué
+    ha pasado y qué hacer, además del código."""
+    _, raiz = pagina
+    zona = por_id(raiz, "zona-datos")
+    declarados = {estado: zona.get(f"data-mensaje-{estado}") for estado in ESTADOS_DE_ERROR}
+    assert declarados == {estado: _t(f"rejilla_error_{estado}") for estado in ESTADOS_DE_ERROR}
+    assert len(set(declarados.values())) == len(ESTADOS_DE_ERROR)
+    desconocido = str(zona.get("data-mensaje-error"))
+    assert desconocido == _t("rejilla_error_desconocido", estado="{estado}")
+    for mensaje in (*map(str, declarados.values()), desconocido):
+        # La causa y, detrás, la acción: nunca un código solo.
+        assert re.search(r"[.:;] \S", mensaje), mensaje
+        assert len(mensaje.replace("{estado}", "").split()) >= 10, mensaje
+
+
+def test_el_script_de_la_rejilla_usa_el_mensaje_de_la_respuesta_o_el_de_su_estado() -> None:
+    """Primero el mensaje de la aplicación, que lleva la ubicación; si no lo hay, el de su estado; y
+    si el estado no tiene uno propio, el de un estado desconocido."""
+    codigo = _sin_comentarios("rejilla.js")
+    orden = ["cuerpo?.mensaje", "data-mensaje-${", "dataset.mensajeError"]
+    posiciones = [codigo.find(parte) for parte in orden]
+    assert -1 not in posiciones, dict(zip(orden, posiciones, strict=True))
+    assert posiciones == sorted(posiciones)
+
+
 def test_el_script_de_graficos_dibuja_la_especificacion_del_servidor_tal_cual() -> None:
     """RF-GRA-06 (E-21): la figura llega del servidor y se entrega a Plotly sin tocarla, y sin la
     barra de Plotly, cuyo botón de descarga dibujaría imágenes por una segunda ruta."""
