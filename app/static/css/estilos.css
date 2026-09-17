@@ -200,6 +200,14 @@ select {
   font-size: var(--texto-xs);
 }
 
+/* Las páginas que no son la de trabajo: el tutorial y la vuelta a la calculadora (RF-TUT-06). */
+.cabecera__enlaces {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-1) var(--espacio-4);
+}
+
 /* ─────────────────────────────── disposición ─────────────────────────────── */
 
 .trabajo {

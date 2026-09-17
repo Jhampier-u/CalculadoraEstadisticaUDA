@@ -1,4 +1,4 @@
-{# El glosario (E-24, RF-TUT-03): página propia, consultable y buscable, que se abre sin perder el trabajo en curso porque la cabecera la abre en otra pestaña (RF-TUT-06). #}
+{# El glosario (E-24, RF-TUT-03): página propia, consultable y buscable, que se abre sin perder el trabajo en curso porque la cabecera la abre en otra pestaña (RF-TUT-06). Desde aquí, el tutorial abre la pantalla de trabajo con el recorrido empezado (E-28). #}
 {% extends "base.html" %}
 {% block cuerpo %}
 <a class="salto" href="#glosario-lista">{{ t('glosario_saltar') }}</a>
@@ -10,7 +10,10 @@
       <p class="cabecera__institucion">{{ t('institucion') }}</p>
     </div>
   </div>
-  <p class="cabecera__sesion"><a class="enlace-boton" href="/">{{ t('glosario_volver') }}</a></p>
+  <div class="cabecera__enlaces">
+    <a class="enlace-boton" href="/?recorrido=empezar">{{ t('tutorial') }}</a>
+    <a class="enlace-boton" href="/">{{ t('glosario_volver') }}</a>
+  </div>
 </header>
 <main class="glosario">
   <form class="glosario__busqueda" role="search" hx-get="/glosario" hx-target="#glosario-lista" hx-swap="innerHTML" hx-trigger="input changed delay:300ms from:find input, submit">

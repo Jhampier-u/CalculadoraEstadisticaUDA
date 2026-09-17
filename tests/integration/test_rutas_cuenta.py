@@ -33,6 +33,7 @@ from fastapi.testclient import TestClient
 from pymongo import MongoClient
 from test_rutas_lienzo import AJUSTES, HX, Pantalla
 from test_rutas_lienzo import navegador as navegador
+from test_rutas_tutorial import seguir_al_recorrido
 
 from app.api.dependencies import now as reloj_real
 from app.config import Settings
@@ -204,6 +205,22 @@ def test_un_enlace_inventado_no_abre_nada(pantalla: Pantalla) -> None:
     respuesta = pantalla.cliente.get("/cuenta/verificar", params={"testigo": "a" * 43})
     assert _t("cuenta_enlace_no_valido") in respuesta.text
     assert not pantalla.cliente.cookies.get(ACCOUNT_COOKIE)
+
+
+def test_mi_cuenta_se_abre_en_otra_pestana_y_da_acceso_al_tutorial(
+    pantalla: Pantalla, buzon: Correo
+) -> None:
+    """RF-TUT-06 (E-28): ir a «Mi cuenta» no se lleva las tarjetas del lienzo, y desde allí el
+    tutorial abre la pantalla de trabajo con el recorrido empezado."""
+    _entrar(pantalla, buzon)
+    (enlace,) = _cuenta(pantalla).buscar(lambda n: n.etiqueta == "a" and n.get("href") == "/cuenta")
+    assert (enlace.get("target"), enlace.get("rel")) == ("_blank", "noopener")
+
+    pagina = analizar(pantalla.cliente.get("/cuenta").text)
+    (tutorial,) = por_id(pagina, "zona-cabecera").buscar(
+        lambda n: n.etiqueta == "a" and n.texto() == _t("tutorial")
+    )
+    seguir_al_recorrido(pantalla, tutorial)
 
 
 def test_salir_de_la_cuenta_devuelve_a_la_sesion_anonima(pantalla: Pantalla, buzon: Correo) -> None:

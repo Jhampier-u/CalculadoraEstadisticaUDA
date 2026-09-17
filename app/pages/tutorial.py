@@ -10,6 +10,10 @@
 - **El glosario** (``/glosario``) es una página aparte, consultable y buscable, que se abre en
   otra pestaña para no perder el trabajo en curso (RF-TUT-06). Su contenido sale de la base de
   datos, que es donde lo edita el administrador (RF-TUT-05).
+- **Desde cualquier punto** (RF-TUT-06, E-28). En la pantalla de trabajo, la cabecera abre el
+  recorrido sin navegar. Las demás páginas —el glosario, la privacidad y la cuenta, que la
+  pantalla abre en otra pestaña— llevan a la pantalla con el recorrido empezado
+  (:data:`TOUR_START_QUERY`), y el ejemplo se carga igual: solo si no hay datos que pisar.
 
 La tercera pieza de la Tabla 20, la ayuda contextual, es el panel «¿Cómo se calculó?» del E-22 y
 no se duplica aquí.
@@ -45,7 +49,15 @@ from app.services.tutorial import (
     tour_view,
 )
 
-__all__ = ["glossary_context", "router", "tour_context", "tour_state"]
+__all__ = [
+    "TOUR_START",
+    "TOUR_START_QUERY",
+    "glossary_context",
+    "remember_started_tour",
+    "router",
+    "tour_context",
+    "tour_state",
+]
 
 _logger = get_logger(__name__)
 
@@ -56,6 +68,15 @@ Database = AsyncDatabase[dict[str, Any]]
 _COOKIE_SECONDS: Final = RECORRIDO_DIAS * 24 * 3600
 _EXAMPLE: Final = "anexo_b1"
 """El conjunto con el que se recorre la aplicación: el Anexo B.1 (Tabla 20)."""
+
+TOUR_START_QUERY: Final = "recorrido"
+"""El parámetro con el que otra página abre la pantalla de trabajo con el recorrido (RF-TUT-06)."""
+
+TOUR_START: Final = "empezar"
+"""Su valor: el recorrido empieza por su primer paso, como con el botón de la cabecera."""
+
+_STARTED: Final = "recorrido_empezado"
+"""Dónde deja el contexto el recorrido que acaba de empezar, para que se recuerde (RF-TUT-02)."""
 
 
 class StepForm(BaseModel):
@@ -88,12 +109,21 @@ def tour_state(request: Request, total: int) -> TourState:
     return parse_tour(request.cookies.get(RECORRIDO_COOKIE), total=total)
 
 
-async def tour_context(request: Request) -> dict[str, Any]:
+async def tour_context(request: Request, *, start: bool = False) -> dict[str, Any]:
     """Lo que pinta el panel del recorrido en la pantalla de trabajo.
 
-    Sin nada recordado, la aplicación lo ofrece: es la primera visita (Tabla 20).
+    Sin nada recordado, la aplicación lo ofrece: es la primera visita (Tabla 20). Con ``start``,
+    la pantalla se abre desde otra página con el recorrido empezado (RF-TUT-06): en su primer
+    paso y con el ejemplo cargado solo si no hay datos, lo mismo que hace el botón de la
+    cabecera. :func:`remember_started_tour` deja recordado ese paso en la respuesta.
     """
     steps = await _steps(request)
+    if start and steps:
+        started = tour_position(TourState(step=None, done=False), len(steps), 1)
+        context = _context(
+            tour_view(started, steps), len(steps), load_example=await _without_data(request)
+        )
+        return {**context, _STARTED: started}
     state = tour_state(request, len(steps))
     view = tour_view(state, steps)
     # Sin nada recordado y sin recorrido en marcha, es la primera visita: se ofrece.
@@ -101,8 +131,8 @@ async def tour_context(request: Request) -> dict[str, Any]:
     return {**_context(view, len(steps)), "recorrido_invitacion": view is None and first_visit}
 
 
-def _panel(request: Request, context: dict[str, Any], state: TourState) -> HTMLResponse:
-    response = templates.TemplateResponse(request, "fragmentos/recorrido.html", context)
+def _remember(response: Response, state: TourState) -> None:
+    """Dónde va el recorrido, en el navegador (RF-TUT-02)."""
     response.set_cookie(
         RECORRIDO_COOKIE,
         tour_cookie(state),
@@ -113,6 +143,18 @@ def _panel(request: Request, context: dict[str, Any], state: TourState) -> HTMLR
         secure=True,
         path="/",
     )
+
+
+def remember_started_tour(response: Response, context: dict[str, Any]) -> None:
+    """Si la pantalla se ha abierto con el recorrido empezado, lo recuerda en el navegador."""
+    started = context.get(_STARTED)
+    if isinstance(started, TourState):
+        _remember(response, started)
+
+
+def _panel(request: Request, context: dict[str, Any], state: TourState) -> HTMLResponse:
+    response = templates.TemplateResponse(request, "fragmentos/recorrido.html", context)
+    _remember(response, state)
     return response
 
 

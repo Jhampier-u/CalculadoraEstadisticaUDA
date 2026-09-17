@@ -9,7 +9,10 @@
       <p class="cabecera__institucion">{{ t('institucion') }}</p>
     </div>
   </div>
-  <p class="cabecera__sesion"><a class="enlace-boton" href="/">{{ t('privacidad_volver') }}</a></p>
+  <div class="cabecera__enlaces">
+    <a class="enlace-boton" href="/?recorrido=empezar">{{ t('tutorial') }}</a>
+    <a class="enlace-boton" href="/">{{ t('privacidad_volver') }}</a>
+  </div>
 </header>
 <main class="pagina-texto">
   <p class="pagina-texto__entrada">{{ t('privacidad_entrada') }}</p>

@@ -306,6 +306,13 @@ Las tres piezas de la Tabla 20, sin convertirlas en un documento largo:
 | Ayuda contextual | Es el panel «¿Cómo se calculó?» del E-22. No se duplica |
 | Glosario | Página propia en `/glosario`, buscable sin tildes ni mayúsculas, que la cabecera abre en otra pestaña para no perder el trabajo (RF-TUT-06) |
 
+El tutorial se abre desde cualquier punto (RF-TUT-06). En la pantalla de trabajo, el botón de la
+cabecera abre el recorrido sin navegar: su respuesta solo va al panel del recorrido, así que las
+tarjetas del lienzo, que viven en la página y no se guardan en el servidor, siguen donde estaban.
+Por eso la cabecera abre también la privacidad y «Mi cuenta» en otra pestaña, como el glosario. Y
+esas tres páginas llevan su propio acceso al tutorial, que abre la pantalla de trabajo con el
+recorrido empezado (`/?recorrido=empezar`) y el ejemplo cargado solo si la rejilla está vacía.
+
 Dónde va el recorrido lo recuerda el navegador, en una cookie con el paso actual: se interrumpe
 recargando, se reanuda donde estaba y, una vez terminado o descartado, no vuelve a ofrecerse solo
 (RF-TUT-02). No es un dato del usuario ni se guarda en la base.

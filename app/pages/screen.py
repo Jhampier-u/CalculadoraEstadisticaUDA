@@ -32,7 +32,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from app.pages.grid import work_screen_grid
 from app.pages.identity import account_context
 from app.pages.templating import htmx_config, t, templates
-from app.pages.tutorial import tour_context
+from app.pages.tutorial import TOUR_START, TOUR_START_QUERY, remember_started_tour, tour_context
 from app.pages.variables import screen_selection_data, selection_context
 from app.schemas.common import CalculationOptions, IntervalRule, OutlierRule, VarianceBase
 from app.services.conventions import ConventionError, Conventions, manual_intervals
@@ -173,12 +173,24 @@ def _decimal_choices(options: CalculationOptions) -> tuple[Choice, ...]:
 # ─────────────────────────────── rutas ───────────────────────────────
 
 
+class ScreenQuery(BaseModel):
+    """Lo que puede pedir quien abre la pantalla: por ahora, empezar el recorrido (RF-TUT-06)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    tour: str = Field(default="", alias=TOUR_START_QUERY)
+
+
 @router.get("/", response_class=HTMLResponse)
-async def work_screen(request: Request) -> HTMLResponse:
-    """La pantalla de trabajo, con los datos de la sesión y los convenios por defecto (Tabla 17)."""
+async def work_screen(request: Request, query: Annotated[ScreenQuery, Query()]) -> HTMLResponse:
+    """La pantalla de trabajo, con los datos de la sesión y los convenios por defecto (Tabla 17).
+
+    Abierta desde otra página con ``?recorrido=empezar``, trae el recorrido empezado (RF-TUT-06).
+    """
     options = CalculationOptions()
     grid = await work_screen_grid(request)
     selection = screen_selection_data(grid.typed, available=grid.available)
+    tour = await tour_context(request, start=query.tour == TOUR_START)
     context: dict[str, Any] = {
         "htmx_config": htmx_config(),
         "modulos": _module_choices(_DEFAULT_MODULE),
@@ -190,11 +202,12 @@ async def work_screen(request: Request) -> HTMLResponse:
         "imagenes": image_formats(),
         **selection_context(_DEFAULT_MODULE, SelectionRequest(), selection),
         **grid.context,
-        **await tour_context(request),
+        **tour,
         **await account_context(request),
     }
     response = templates.TemplateResponse(request, "pantalla.html", context)
     grid.renew_session(response)
+    remember_started_tour(response, tour)
     return response
 
 
