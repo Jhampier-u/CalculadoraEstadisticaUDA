@@ -236,6 +236,7 @@ def test_guardar_datos_solo_se_ofrece_con_un_conjunto_en_la_rejilla() -> None:
     )
     assert any(re.search(r"(?<![\w-])display\s*:\s*none\s*;", regla) for regla in reglas)
 
+
 def test_el_indicador_de_la_exportacion_flota_a_la_vista_con_las_reglas_del_progreso() -> None:
     """RF-IUS-05. Se exporta desde la zona G, desde cada tarjeta y desde cada gráfico, así que su
     indicador flota abajo, sobre lo demás y con la sombra de lo que flota. No cambia cuándo se ve:
