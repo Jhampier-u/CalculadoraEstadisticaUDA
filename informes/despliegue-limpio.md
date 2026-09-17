@@ -1,7 +1,8 @@
 # Despliegue sin caché con un único comando
 
 Calculadora Estadística UDA · 16 de septiembre de 2026 a las 23:51 a 17 de septiembre a las 00:16 (UTC−05:00) · `master` `6b8e8e6` ·
-imagen `ce-uda:1.0.0` · ERS v1.3, criterio 5 del apartado 7.4, RNF-POR-01 y RNF-POR-04
+imagen `ce-uda:1.0.0` · **repetido el 17 de septiembre, de 16:46 a 16:53, con la imagen `ce-uda:1.1.0`
+del código que se entrega: apartado 8** · ERS v1.5, criterio 5 del apartado 7.4, RNF-POR-01 y RNF-POR-04
 
 ## Resultado
 
@@ -18,8 +19,9 @@ queda operativo.**
 | Copias dentro de los contenedores | El servicio `copias` sano y programado; copia, verificación, restauración en base nueva, negativa a restaurar sobre datos y copia sacada del servidor, cifrada |
 | Recuperación | Con `CE_MONGO_BD` apuntando a la base restaurada y una clave de sesión nueva, todo vuelve sano en 25 s y pasan de nuevo las 7 y las 11 comprobaciones |
 | Reinicio | `down` y `up -d` con los volúmenes conservados: sanos a los 21 s, sin regenerar claves ni certificado, con las bases intactas, y de nuevo las 7 y las 11 comprobaciones |
-| Rendimiento, criterio 6 | Medido sobre este despliegue: se cumple ([`rendimiento.md`](rendimiento.md)) |
+| Rendimiento, criterio 6 | Medido sobre el despliegue de la imagen 1.1.0: se cumple ([`rendimiento.md`](rendimiento.md)) |
 | En un navegador | **No comprobado aquí**: el antivirus de la máquina bloquea el certificado propio (apartado 7) |
+| Repetido con el código de la entrega | **Sí, apartado 8**: la imagen `ce-uda:1.1.0`, construida sin caché desde `6e7ddd2`, da lo mismo en la construcción, en el único comando, en el arranque, en las comunicaciones y en las comprobaciones funcionales |
 
 ## Qué significa «máquina limpia» aquí
 
@@ -283,3 +285,67 @@ tres maneras:
 
 El flujo principal en el navegador se demostró, sin proxy, en la demostración D1
 ([`demostraciones-e28.md`](demostraciones-e28.md)).
+
+## 8. Repetido con el código de la entrega: imagen `ce-uda:1.1.0`
+
+17 de septiembre de 2026, de 16:46 a 16:53 (UTC−05:00) · rama `rediseno` `6e7ddd2` · imagen
+`ce-uda:1.1.0` · ERS v1.5
+
+Los siete apartados anteriores se hicieron con la imagen **1.0.0**, antes del motor 1.1.0, del paquete
+de robustez y del rediseño de la interfaz. El cierre dejaba dicho que convenía repetirlo con el código
+que se entrega: esto es esa repetición, hecha igual —exportación del repositorio, construcción sin
+caché y el único comando sobre volúmenes nuevos—, y **sale igual**.
+
+| Comprobación | Imagen 1.0.0 | Imagen 1.1.0 |
+|---|---|---|
+| Construcción sin caché | 1 min 23 s | **1 min 15 s** |
+| El único comando, con volúmenes nuevos | código 0 a los 15 s; los tres sanos a los 21 s | **código 0 a los 14 s; los tres sanos a los 21 s** |
+| Lo que el arranque prepara solo | Las tres claves, la contraseña y el usuario de MongoDB y el certificado propio | **Las mismas siete líneas, una por una** |
+| Comunicaciones (`comprobar_despliegue.py`) | 7 correctas, 0 fallidas | **7 correctas, 0 fallidas** |
+| Funcionales a través del proxy (`humo.py`) | 11 de 11 | **11 de 11** |
+| Rendimiento, criterio 6 | Las 8 operaciones dentro de su p95 y de su máximo | **Las 8, también** ([`rendimiento.md`](rendimiento.md)) |
+
+Cómo se hizo, y en qué se diferencia de lo de arriba:
+
+- **La exportación es del código de la entrega**, `6e7ddd2`, con `git archive HEAD`: sin entorno
+  virtual, sin `__pycache__` y sin `.env`, como un clon recién hecho.
+- **La construcción**, `docker compose build --no-cache --pull app`, de 16:46:58 a 16:48:13. La imagen
+  sigue pesando 1,72 GB.
+- **El despliegue se hizo en un proyecto nuevo**, `ce-uda-entrega`, con **volúmenes nuevos**, en vez de
+  borrar los del proyecto anterior: así se demuestra otra vez el primer arranque sin destruir la
+  demostración de ayer, que queda parada y entera en `ce-uda-limpio`.
+
+```text
+$ CE_PUERTO_HTTP=18080 CE_PUERTO_HTTPS=18443 CE_PETICIONES_POR_MINUTO=1000000 \
+    docker compose -p ce-uda-entrega up -d --build
+ Volume ce-uda-entrega_ce-clave-mongo Created
+ Volume ce-uda-entrega_ce-datos Created
+ Container ce-uda-entrega-mongo-1 Healthy
+ Container ce-uda-entrega-app-1 Healthy
+ Container ce-uda-entrega-proxy-1 Started
+código 0 a los 14 s
+SERVICE   STATUS                   PORTS
+app       Up 13 seconds (healthy)
+mongo     Up 19 seconds (healthy)  27017/tcp
+proxy     Up 8 seconds (healthy)   0.0.0.0:18080->80/tcp, 0.0.0.0:18443->443/tcp
+```
+
+`CE_PETICIONES_POR_MINUTO` va en el comando porque después se mide el rendimiento y los 20 usuarios
+salen de la misma dirección: sin eso, el límite de RF-API-05 los frenaría. No es un paso del
+despliegue.
+
+- **Lo que el arranque preparó solo**, en el registro de los contenedores, es lo mismo del apartado 2:
+  las tres claves en `/estado/secretos.env`, el certificado propio para `localhost`, el aviso de montar
+  el de la Universidad en producción, y la contraseña y el usuario `calculadora` de MongoDB.
+- **Comunicaciones:** las 7 correctas, 0 fallidas y 0 sin concluir —redirección 301, TLS 1.2 y 1.3,
+  TLS 1.1 rechazado, las cuatro cabeceras de seguridad en `/` y en `/api/v1/health`, y `/api/v1/health`
+  con MongoDB operativa.
+- **Funcionales a través del proxy:** las 11 correctas. Lo que cambia respecto a la 1.0.0 es lo que se
+  esperaba del rediseño y del motor nuevo:
+  - la pantalla pesa **87 329 bytes** en lugar de 80 960;
+  - `/api/v1/health` y el cálculo de muestra responden con el **motor 1.1.0** (M-1 sigue dando
+    n = 385);
+  - el análisis del Anexo B.1 devuelve **exactamente los mismos valores** de la Tabla 36: media
+    74.125, mediana 73.5, varianza 175.418478, desviación típica 13.244564, Q1 68.0 y Q3 83.5;
+  - el PNG del histograma sigue saliendo a 3000 × 1875 (158 761 bytes, idéntico), el PDF pesa 91 920
+    bytes y el XLSX 8889, y la documentación de la API publica las mismas 12 operaciones.

@@ -218,3 +218,19 @@ def test_la_vigilancia_de_memoria_apunta_tambien_el_intercambio() -> None:
     assert vigilancia.container_peak_mb == 1048576000 / MIB
     assert vigilancia.unreclaimable_peak_mb == 510
     assert vigilancia.swap_peak_mb == 200
+
+
+# ────────────────────────── la salida en Windows ──────────────────────────
+
+
+def test_el_guion_escribe_su_informe_en_utf8_aunque_la_salida_no_lo_sea() -> None:
+    """El informe del peor caso lleva «→» y «·», que no existen en cp1252, la codificación con la
+    que Windows abre la salida cuando no es una consola. Sin reconfigurarla, el guion muere con
+    UnicodeEncodeError después de medir, y se pierde la medida entera: pasó al medir la robustez de
+    la imagen 1.1.0. `comprobar_despliegue.py`, `vulnerabilidades.py` y `tasks.py` ya lo hacían."""
+    fuente = (Path(__file__).resolve().parents[2] / "scripts" / "rendimiento.py").read_text(
+        encoding="utf-8"
+    )
+    guardia = fuente[fuente.index('if __name__ == "__main__":') :]
+    assert 'reconfigure(encoding="utf-8", errors="replace")' in guardia
+    assert "sys.stdout" in guardia and "sys.stderr" in guardia

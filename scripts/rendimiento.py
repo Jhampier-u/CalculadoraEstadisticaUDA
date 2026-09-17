@@ -1128,4 +1128,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    # Windows abre la salida en cp1252 cuando no es una consola: sin esto, el informe del peor caso
+    # muere al escribir «→» y se pierde la medida entera.
+    for _stream in (sys.stdout, sys.stderr):
+        if isinstance(_stream, io.TextIOWrapper):
+            _stream.reconfigure(encoding="utf-8", errors="replace")
     sys.exit(main())

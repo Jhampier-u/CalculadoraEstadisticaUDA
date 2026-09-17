@@ -2,8 +2,9 @@
 
 Calculadora Estadística UDA · cierre del 16 de septiembre de 2026, con el despliegue y el rendimiento
 del 17 · **puesto al día el 17 de septiembre de 2026** sobre `ae78dd9`, con el motor **1.1.0**, el
-paquete de robustez, la **ERS v1.4**, el rediseño de la interfaz y las funciones que faltaban ya
-integrados · imagen `ce-uda:1.0.0` · ERS v1.4, apartados 4.8 y 7.4
+paquete de robustez, la **ERS v1.5**, el rediseño de la interfaz y las funciones que faltaban ya
+integrados · imagen `ce-uda:1.1.0`, construida sin caché desde el código que se entrega ·
+ERS v1.5, apartados 4.8 y 7.4
 
 Este informe prepara la entrega:
 
@@ -14,16 +15,18 @@ Este informe prepara la entrega:
 **Regla del cierre: no se da por cumplido nada que no se haya demostrado ejecutando algo.** Todo lo
 que este informe da por cumplido se ha vuelto a ejecutar sobre el código que se entrega, salvo lo que
 se dice expresamente. Las cifras de los criterios 2, 3 y 4 son de las ejecuciones del **17 de
-septiembre** sobre `ae78dd9`; las de los criterios 5 y 6, del despliegue sin caché de la imagen 1.0.0,
-que no se ha vuelto a construir.
+septiembre** sobre `ae78dd9`; las de los criterios 5 y 6, de la imagen **1.1.0**, construida sin caché
+desde el código que se entrega y desplegada con el único comando sobre volúmenes nuevos esa misma
+tarde.
 
 ## Veredicto
 
 **El producto aún no es aceptable según el apartado 7.4**, que exige los nueve criterios a la vez:
 
 - **se cumplen seis**: el 2, el **3 —ya sin la salvedad, porque la asimetría y la curtosis están
-  implementadas—**, el 4, el 5, el 6 y el 9. El 5 y el 6 se demostraron el 17 de septiembre con la
-  imagen 1.0.0 construida sin caché, con permiso del responsable;
+  implementadas—**, el 4, el 5, el 6 y el 9. El 5 y el 6 se demostraron el 17 de septiembre, primero con la
+  imagen 1.0.0 y después, ya por la tarde, con la **imagen 1.1.0 construida sin caché desde el código
+  que se entrega**, con permiso del responsable;
 - **no se cumplen aún tres**, y ninguno por un defecto conocido del código:
   - el 7 es la prueba con cinco personas, que hace el responsable del proyecto;
   - el 8 espera dos comprobaciones de ASVS que dependen de quien opera el correo y el DNS de la
@@ -44,8 +47,8 @@ Los dos tienen ya prueba, y las baterías completas pasan con ellos corregidos.
 | 2 | Batería de validación completa, sin fallos, con su informe | **Se cumple** | **123 pruebas** en verde el 17 de septiembre sobre `ae78dd9`; [`validacion-numerica.md`](validacion-numerica.md), regenerado con el motor 1.1.0: «Los tres niveles pasan» | — |
 | 3 | El Anexo B, por la interfaz de programación, devuelve exactamente los valores esperados | **Se cumple** | `test_anexo_b_api.py`: 7 de 7 (B.2 a B.8), dentro de las 518 de integración del 17 de septiembre. **La salvedad ha desaparecido:** el motor 1.1.0 implementa la asimetría (−1.098989) y la curtosis (2.388923) de la Tabla 36, y la interfaz de programación ya las sirve | — |
 | 4 | Cobertura del núcleo ≥ 90 % de líneas y de ramas | **Se cumple** | El 17 de septiembre, sobre `ae78dd9`: **99,92 % de líneas y 99,41 % de ramas**, con 2822 pruebas unitarias | — (deja de ser el 100 % de líneas del cierre: véase el apartado 4) |
-| 5 | Despliegue en una máquina limpia con un único comando, operativo | **Se cumple, demostrado en esta máquina sin caché** | [`despliegue-limpio.md`](despliegue-limpio.md): imagen 1.0.0 sin caché; el único comando, sanos a los 21 s; 7 comprobaciones de comunicaciones y 11 funcionales a través del proxy; copias, recuperación y reinicio | Verlo en un navegador: aquí, el antivirus bloquea el certificado propio. **Conviene reconstruir la imagen con el código de hoy** antes de entregar |
-| 6 | Tabla 21 con 20 usuarios concurrentes sobre la Tabla 25 | **Se cumple** | [`rendimiento.md`](rendimiento.md), sobre la imagen 1.0.0: las 8 operaciones dentro de su p95 y de su máximo, 0 errores; el peor caso resiste | — · Medido sobre la imagen 1.0.0, **antes del motor 1.1.0 y del rediseño**; conviene repetirlo con el código de hoy y en el servidor de la Universidad |
+| 5 | Despliegue en una máquina limpia con un único comando, operativo | **Se cumple, demostrado en esta máquina sin caché** | [`despliegue-limpio.md`](despliegue-limpio.md), **repetido con la imagen 1.1.0 del código que se entrega** (apartado 8): construcción sin caché en 1 min 15 s, el único comando en 14 s sobre volúmenes nuevos, los tres servicios sanos a los 21 s, 7 comprobaciones de comunicaciones y 11 funcionales a través del proxy; las copias, la recuperación y el reinicio quedan demostrados sobre la 1.0.0 | Verlo en un navegador: aquí, el antivirus bloquea el certificado propio |
+| 6 | Tabla 21 con 20 usuarios concurrentes sobre la Tabla 25 | **Se cumple** | [`rendimiento.md`](rendimiento.md), **sobre la imagen 1.1.0 del código que se entrega**: las 8 operaciones dentro de su p95 y de su máximo, 0 errores; el peor caso resiste | — · Conviene repetirlo en el servidor de la Universidad, que es donde importa |
 | 7 | Cinco usuarios de las tres clases, flujo básico en menos de 3 minutos sin ayuda | **No realizado** | Material listo en [`prueba-usuarios/`](prueba-usuarios/) | Hacer la prueba con cinco personas |
 | 8 | Ninguna revisión de seguridad detecta incumplimientos de ASVS nivel 1 | **No cerrado** | [`asvs-nivel-1.md`](asvs-nivel-1.md): 125 controles, 0 incumplimientos conocidos, 2 pendientes | V2.7.4 (entrega cifrada del correo) y V10.3.3 (DNS), con quien los opera |
 | 9 | Documentación de soporte del apartado 4.8 completa | **Se cumple** | Los cinco documentos, en el apartado siguiente | — |
@@ -59,7 +62,7 @@ Las comprobaciones de esta tabla son las del cierre, del 16 de septiembre, salvo
 | Manual de instalación y despliegue: requisitos previos, variables de entorno, arranque, parada y actualización | [`docs/manual-instalacion-y-despliegue.md`](../docs/manual-instalacion-y-despliegue.md) | Sus variables de entorno coinciden con las que leen `app/config.py`, `docker-compose.yml`, `scripts/entrada.sh`, `mongo/` y `nginx/`: no nombra ninguna que no exista, y solo omite las internas que fija el propio compose (directorios de volúmenes y límites calculados). Sus órdenes de arranque, parada con `down`, comprobación y registro se ejecutaron en el despliegue sin caché ([`despliegue-limpio.md`](despliegue-limpio.md)); la de actualización (`git pull`) no |
 | Manual de administración del catálogo y del contenido del tutorial | [`docs/manual-administracion-de-contenidos.md`](../docs/manual-administracion-de-contenidos.md) | La prueba de restauración siguió su flujo: entrada con los dos factores y edición de una medida del catálogo (200) |
 | Documentación de la interfaz de programación, generada y publicada por el propio sistema | `/api/v1/docs` y `/api/v1/openapi.json`, con la guía de uso [`docs/interfaz-de-programacion.md`](../docs/interfaz-de-programacion.md) | Hoy a las 22:15, contra la aplicación en marcha: `/api/v1/docs` 200; la especificación publicada es idéntica a `contratos/openapi-v1.json` (OpenAPI 3.1.0, 12 operaciones); el ejemplo del documento responde 200 con n = 385 |
-| Informe de ejecución de la batería de validación numérica, con sus resultados | [`informes/validacion-numerica.md`](validacion-numerica.md) | **Regenerado el 17 de septiembre a las 14:48** por la propia batería, ya con el motor 1.1.0 y la ERS v1.4 |
+| Informe de ejecución de la batería de validación numérica, con sus resultados | [`informes/validacion-numerica.md`](validacion-numerica.md) | **Regenerado el 17 de septiembre a las 17:15** por la propia batería, con el motor 1.1.0 y la ERS v1.5 |
 | Procedimiento de copia de seguridad y restauración, con constancia de una prueba de restauración efectiva | [`docs/copia-de-seguridad-y-restauracion.md`](../docs/copia-de-seguridad-y-restauracion.md) y [`informes/prueba-restauracion.md`](prueba-restauracion.md) | Prueba ejecutada de 22:24 a 22:25, con la salida literal de cada orden; y las órdenes del procedimiento, dentro de los contenedores de la imagen 1.0.0 ([`despliegue-limpio.md`](despliegue-limpio.md)) |
 
 ## 2. Los nueve criterios, uno por uno
@@ -92,7 +95,7 @@ motor **1.1.0** y la ERS **v1.4**:
 |---|---|---:|---:|
 | 1 | Valores certificados del NIST StRD | 14 | 0 |
 | 2 | SciPy 1.17.1 y R 4.5.3, 500 conjuntos | **30 medidas** (26 000 comparaciones por referencia) | 0 |
-| 3 | Anexo B de la ERS v1.4 | **79** | 0 |
+| 3 | Anexo B de la ERS v1.5 | **79** | 0 |
 
 Las comprobaciones han crecido de 108 a 123 porque la asimetría y la curtosis entran ahora en los tres
 niveles: en el 2 se contrastan con `scipy.stats.skew(bias=True)` y `scipy.stats.kurtosis(fisher=True,
@@ -157,16 +160,19 @@ El resto del sistema, que la ERS pide al 70 % (RNF-MAN-02, prioridad B), se midi
 
 **Evidencia, ejecutada el 16 y 17 de septiembre**, con permiso del responsable, que eligió hacerlo aquí
 y sin caché. Está en [`informes/despliegue-limpio.md`](despliegue-limpio.md), con la salida literal.
-**Se hizo sobre el código anterior a esta tanda**, con el motor 1.0.0 y la interfaz sin rediseñar: lo
-que demuestra —que el despliegue se levanta con un único comando y queda operativo— no depende de
-ellos, pero conviene reconstruir la imagen con el código de hoy antes de entregar.
+Se hizo primero con la imagen 1.0.0 y **se repitió entero el 17 por la tarde con la imagen 1.1.0**,
+construida sin caché desde el código que se entrega (apartado 8 de ese informe): la construcción, el
+único comando sobre volúmenes nuevos, el arranque que se prepara solo, las comunicaciones y las
+comprobaciones funcionales salen igual, con el motor 1.1.0 y la pantalla rediseñada.
 
 - **La imagen `ce-uda:1.0.0`**, construida sin caché desde una exportación de `master`, sin nada de la
   copia de trabajo. Tardó 1 min 23 s y descargó 168 paquetes de Debian (208 MB) y 86 de PyPI (83 MB).
-  Lleva Python 3.12.14, las versiones fijadas y Chromium 152, y no lleva `pytest`.
+  Lleva Python 3.12.14, las versiones fijadas y Chromium 152, y no lleva `pytest`. **La `ce-uda:1.1.0`,
+  del código que se entrega, se construyó igual y tardó 1 min 15 s.**
 - **El único comando**, `docker compose up -d --build`, en un proyecto nuevo, sin `.env` y con
   volúmenes nuevos: termina en 15 s, y los tres servicios están sanos a los 21 s. El arranque generó
-  solo las claves, la contraseña y el usuario de MongoDB y el certificado.
+  solo las claves, la contraseña y el usuario de MongoDB y el certificado. **Con la 1.1.0: 14 s, sanos
+  a los 21 s y las mismas siete líneas de arranque.**
 - **Operativo:**
   - `comprobar_despliegue.py`, 7 correctas y 0 fallidas;
   - 11 comprobaciones funcionales a través del proxy: pantalla, muestreo, Anexo B.1 con los valores de
@@ -190,40 +196,46 @@ al despliegue; saltarse esa protección no es decisión del equipo de desarrollo
 
 ### Criterio 6 · Rendimiento con 20 usuarios — se cumple
 
-**Evidencia, ejecutada del 16 de septiembre a las 23:57 al 17 a las 00:14**, sobre el despliegue sin
-caché de la imagen 1.0.0 con los límites de la Tabla 25. Está en [`informes/rendimiento.md`](rendimiento.md)
-y en `informes/rendimiento.json`.
+**Evidencia, ejecutada el 17 de septiembre de las 16:51 a las 17:16**, sobre el despliegue sin caché de
+la imagen **1.1.0**, construida desde el código que se entrega, con los límites de la Tabla 25. Está en
+[`informes/rendimiento.md`](rendimiento.md), `informes/rendimiento.json` y `informes/robustez.json`. La
+medida de la imagen 1.0.0, del 16 y 17 de septiembre, queda en las columnas de comparación de ese
+informe.
 
 - **Modelo de sesiones** (el que eligió el responsable): 20 usuarios durante 10 minutos, con 138 a 144
   medidas por operación. **Las ocho operaciones de la Tabla 21 quedan dentro de su p95 y de su máximo,
   sin un error.**
 
-  | Operación | p95 / máximo (ms) | Objetivo |
-  |---|---:|---:|
-  | Carga inicial de la pantalla | 579 / 2897 | 2000 / 4000 |
-  | Importación de 10 MB | 3028 / 5341 | 5000 / 15 000 |
-  | Medidas, 10 000 filas | 213 / 375 | 300 / 1000 |
-  | Medidas, 100 000 filas | 540 / 1113 | 1500 / 4000 |
-  | Especificación de un gráfico | 140 / 280 | 500 / 2000 |
-  | PNG a 300 ppp | 542 / 1540 | 1500 / 4000 |
-  | PDF, 10 resultados y 5 gráficos | 2273 / 3258 | 3000 / 8000 |
-  | Tamaño de muestra | 32 / 137 | 50 / 200 |
+  | Operación | p95 / máximo (ms) | Objetivo | *1.0.0* |
+  |---|---:|---:|---:|
+  | Carga inicial de la pantalla | 657 / 2700 | 2000 / 4000 | *579 / 2897* |
+  | Importación de 10 MB | 3366 / 5146 | 5000 / 15 000 | *3028 / 5341* |
+  | Medidas, 10 000 filas | 194 / 476 | 300 / 1000 | *213 / 375* |
+  | Medidas, 100 000 filas | 707 / 1225 | 1500 / 4000 | *540 / 1113* |
+  | Especificación de un gráfico | 134 / 367 | 500 / 2000 | *140 / 280* |
+  | PNG a 300 ppp | 478 / 693 | 1500 / 4000 | *542 / 1540* |
+  | PDF, 10 resultados y 5 gráficos | 2038 / 3800 | 3000 / 8000 | *2273 / 3258* |
+  | Tamaño de muestra | 38 / 78 | 50 / 200 | *32 / 137* |
 
-- **Memoria:** 529 MB de pico del proceso y 744 MB del contenedor sin caché, sin intercambio.
-- **Peor caso**, como prueba de robustez: los 20 a la vez en cada operación. Resiste, con 0 errores, 0
-  muertes por memoria y 0 reinicios. El pico sin caché llegó a 899 MB, de 1024.
-- **Límites y sin bloqueo:** se cumplen.
+- **Memoria:** 544 MB de pico del proceso y 714 MB del contenedor sin caché, sin intercambio.
+- **Peor caso**, como prueba de robustez, medido también sobre la 1.1.0: los 20 a la vez en cada
+  operación. Las ocho resisten, con 0 errores, 0 muertes por memoria y 0 reinicios. El pico sin caché
+  llegó a 917 MB, de 1024.
+- **Límites y sin bloqueo:** se cumplen. Con cuatro análisis de 100 000 filas en curso, el tamaño de
+  muestra responde en 193 ms de p95, y solo 1 ms sin carga.
 
 **A tener en cuenta** (riesgos del informe):
 
-- lo más justo es el PDF (2273 ms para 3000) y las medidas de 10 000 filas (213 ms para 300);
-- el peor caso salió entre un 10 y un 45 % más lento que en `ba991af`, sin investigar;
+- lo más justo, en proporción a su objetivo, es el **tamaño de muestra**: 38 ms para 50, con la
+  aplicación respondiendo en 0,7 ms. Lo demás es cola en el proxy, que tiene medio vCPU. Una tanda
+  lanzada con la máquina ocupada —las baterías de pruebas corriendo a la vez— dio 63 ms y se salió del
+  objetivo; con la máquina en reposo, 37 y 38 ms en dos tandas. **La medida exige una máquina
+  tranquila**, y así se dice en el informe;
+- después van el PDF (2038 ms para 3000) y las medidas de 10 000 filas (194 ms para 300);
+- el margen de memoria del peor caso se estrecha un poco con el rediseño: 917 MB de 1024, frente a los
+  899 de la 1.0.0;
 - se midió en la máquina de desarrollo, con otros proyectos en marcha: conviene repetirlo en el
-  servidor de la Universidad;
-- **se midió sobre la imagen 1.0.0, anterior al motor 1.1.0 y al rediseño.** Nada de lo integrado
-  después debería empeorarlo —la asimetría y la curtosis solo se calculan cuando se piden, y la letra
-  propia la sirve la propia aplicación desde `/static/fuentes`—, pero con márgenes tan justos conviene
-  repetir la medida con el código que se entrega.
+  servidor de la Universidad, que es donde importa.
 
 ### Criterio 7 · Prueba con cinco usuarios — no realizada
 
@@ -269,28 +281,33 @@ contrato versionado. La prueba de restauración se ejecutó entera hoy, y su reg
 
 ## 3. Lo ejecutado
 
-### 3.1 En la puesta al día del 17 de septiembre de 2026, sobre `ae78dd9`
+### 3.1 En la puesta al día del 17 de septiembre de 2026, sobre el código de la entrega
 
-Hora de Ecuador (UTC−05:00), con el motor 1.1.0, el paquete de robustez, la ERS v1.4, el rediseño y
-las funciones que faltaban ya integrados.
+Hora de Ecuador (UTC−05:00), con el motor 1.1.0, el paquete de robustez, la ERS v1.5, el rediseño y
+las funciones que faltaban ya integrados. Las baterías se volvieron a pasar enteras por la tarde, con
+RF-IUS-05 cerrado; las cifras son las de esa última tanda.
 
 | Qué | Resultado |
 |---|---|
-| `pytest -m "not validation and not integration"` | **3484 passed**, 641 deselected, 77.36 s |
-| `pytest -m integration`, contra MongoDB, Nginx y los vigilantes en contenedores efímeros | **518 passed**, 3607 deselected, 8 min 19 s |
-| `pytest -m validation` | **123 passed**, 4002 deselected, 16.12 s |
+| `pytest -m "not validation and not integration"` | **3486 passed**, 641 deselected, 75.54 s |
+| `pytest -m integration`, contra MongoDB, Nginx y los vigilantes en contenedores efímeros | **518 passed**, 3609 deselected, 8 min 20 s |
+| `pytest -m validation` | **123 passed**, 4004 deselected, 16.77 s |
 | `ruff check .` | «All checks passed!» |
 | `ruff format --check .` | «238 files already formatted» |
 | `mypy` | «Success: no issues found in 207 source files» |
 | `pytest tests/unit --cov=core --cov-branch` | **2822 passed** in 36.71 s; núcleo 99,92 % de líneas y 99,41 % de ramas |
 | `pytest -m "not validation" --cov=app --cov=core --cov-branch` | **4002 passed** in 568.84 s; `app` al 96,20 % |
 
-**Pasan las 4125 pruebas del repositorio**: 3484 sin servicios, 518 de integración y 123 de
+**Pasan las 4127 pruebas del repositorio**: 3486 sin servicios, 518 de integración y 123 de
 validación. Eran 3446 en el cierre.
 
-**No se ha vuelto a ejecutar** el despliegue en contenedores ni la medida de rendimiento: los
-criterios 5 y 6 siguen sostenidos por la imagen 1.0.0 del 16 y 17 de septiembre, y conviene repetirlos
-con el código de hoy.
+**El despliegue y las medidas se repitieron esa misma tarde** con la imagen **1.1.0**, construida sin
+caché desde una exportación del código que se entrega y desplegada con el único comando sobre volúmenes
+nuevos: la construcción tardó 1 min 15 s, el comando 14 s, los tres servicios quedaron sanos a los 21 s,
+las 7 comprobaciones de comunicaciones y las 11 funcionales salieron correctas, las 8 operaciones de la
+Tabla 21 quedaron dentro de su objetivo y el peor caso resistió. Los criterios 5 y 6 ya no descansan en
+la imagen 1.0.0 ([`despliegue-limpio.md`](despliegue-limpio.md), apartado 8, y
+[`rendimiento.md`](rendimiento.md)).
 
 ### 3.2 En el cierre del 16 de septiembre de 2026
 
@@ -322,7 +339,7 @@ sobre el código final de entonces, con las dos correcciones del apartado 4.
 | 23:28 | `pytest tests/unit --cov=core --cov-branch` | 2295 passed; núcleo 100,00 % de líneas y 99,80 % de ramas |
 
 En el cierre pasaban las 3446 pruebas del repositorio: 2876 sin servicios, 462 de integración y 108 de
-validación. Hoy son **4125** (apartado 3.1).
+validación. Hoy son **4127** (apartado 3.1).
 
 **Sobre la imagen `ce-uda:1.0.0`, construida sin caché** ([`despliegue-limpio.md`](despliegue-limpio.md))
 
@@ -475,7 +492,7 @@ aplicación hace y lo que la especificación dice:
 | Qué | Para qué | Quién |
 |---|---|---|
 | Ver la pantalla en un navegador contra el despliegue con proxy (`https://localhost:18443/`, que sigue en marcha): aquí el antivirus bloquea el certificado propio | Completar la demostración del criterio 5 | El responsable, que decide cómo tratar el aviso del antivirus |
-| Reconstruir la imagen con el código de hoy y repetir el despliegue y las medidas de rendimiento, en el servidor de la Universidad | Confirmar los criterios 5 y 6 con lo que se entrega y en el entorno real | Quien opera el servicio |
+| Repetir el despliegue y las medidas de rendimiento **en el servidor de la Universidad** | Confirmar los criterios 5 y 6 en el entorno real. Con el código que se entrega ya están confirmados aquí, con la imagen 1.1.0 | Quien opera el servicio |
 | La prueba con cinco personas, sobre la interfaz rediseñada | Criterio 7 y RNF-USA-01 | El responsable del proyecto |
 | V2.7.4 y V10.3.3 de ASVS | Criterio 8 y RNF-SEG-01 | Quienes operan el correo y el DNS de la Universidad |
 | Crear el repositorio remoto y poner en marcha la integración continua | Publicar el código y cerrar RNF-SEG-07 y RNF-MAN-03 | El responsable, con sus credenciales |

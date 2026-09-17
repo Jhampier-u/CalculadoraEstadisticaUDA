@@ -419,9 +419,9 @@ validación numérica («los tres niveles pasan», motor 1.0.0) y 452 de integra
 `test_sampling.py`. Cobertura sobre `d0c1828`: el núcleo, solo con las pruebas unitarias, al 100,00 %
 de líneas y al 99,80 % de ramas; el resto, con todas las pruebas salvo la validación, al 96,23 %.
 
-**Baterías del 17 de septiembre**, sobre `d63a47a`, con el motor **1.1.0** y todo lo integrado
-después: **3484** pruebas sin servicios (77,36 s), **518** de integración (8 min 19 s) y **123** de
-validación numérica (16,12 s), todas en verde; `ruff check`, `ruff format --check` y `mypy` sin un
+**Baterías del 17 de septiembre**, repetidas enteras por la tarde con el código de la entrega, el
+motor **1.1.0** y todo lo integrado después: **3486** pruebas sin servicios (75,54 s), **518** de
+integración (8 min 20 s) y **123** de validación numérica (16,77 s), todas en verde; `ruff check`, `ruff format --check` y `mypy` sin un
 solo aviso («no issues found in 207 source files»). Cobertura vuelta a medir: el núcleo, solo con las
 pruebas unitarias (2822), al **99,92 % de líneas y 99,41 % de ramas**; el resto, con todas las
 pruebas salvo la validación (4002), al **96,20 %**. Las dos siguen por encima de lo que exigen

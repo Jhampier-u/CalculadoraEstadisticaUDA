@@ -1,5 +1,5 @@
 {
-  "fecha": "2026-09-17T04:57:22+00:00",
+  "fecha": "2026-09-17T21:51:12+00:00",
   "base": "https://127.0.0.1:18443",
   "usuarios": 20,
   "rondas": 5,
@@ -10,25 +10,25 @@
       "samples": 140,
       "errors": [],
       "server_ms": {
-        "p50": 200.0,
-        "p95": 579.0,
-        "max": 2897.0
+        "p50": 194.0,
+        "p95": 657.0,
+        "max": 2700.0
       },
       "proxy_ms": {
-        "p50": 200.0,
-        "p95": 579.0,
-        "max": 2897.0
+        "p50": 194.0,
+        "p95": 657.0,
+        "max": 2700.0
       },
       "client_ms": {
-        "p50": 202.3,
-        "p95": 582.1,
-        "max": 2899.1
+        "p50": 195.9,
+        "p95": 659.5,
+        "max": 2702.5
       },
       "unlogged": 0,
       "memory": {
-        "process_peak_mb": 528.9,
-        "unreclaimable_peak_mb": 743.9,
-        "container_peak_mb": 834.4,
+        "process_peak_mb": 544.4,
+        "unreclaimable_peak_mb": 714.4,
+        "container_peak_mb": 795.1,
         "swap_peak_mb": 0.0,
         "oom_kills": 0,
         "restarts": 0
@@ -37,9 +37,9 @@
       "error_kinds": {},
       "robustness": "resiste",
       "app_ms": {
-        "p50": 199.5,
-        "p95": 553.5,
-        "max": 2894.1
+        "p50": 193.1,
+        "p95": 577.5,
+        "max": 2694.9
       },
       "target": {
         "key": "pantalla",
@@ -55,25 +55,25 @@
       "samples": 141,
       "errors": [],
       "server_ms": {
-        "p50": 1401.0,
-        "p95": 3028.0,
-        "max": 5341.0
+        "p50": 1484.0,
+        "p95": 3366.0,
+        "max": 5146.0
       },
       "proxy_ms": {
-        "p50": 1401.0,
-        "p95": 3028.0,
-        "max": 5341.0
+        "p50": 1484.0,
+        "p95": 3366.0,
+        "max": 5146.0
       },
       "client_ms": {
-        "p50": 1403.8,
-        "p95": 3032.3,
-        "max": 5343.7
+        "p50": 1487.5,
+        "p95": 3368.5,
+        "max": 5147.9
       },
       "unlogged": 0,
       "memory": {
-        "process_peak_mb": 528.9,
-        "unreclaimable_peak_mb": 743.9,
-        "container_peak_mb": 834.4,
+        "process_peak_mb": 544.4,
+        "unreclaimable_peak_mb": 714.4,
+        "container_peak_mb": 795.1,
         "swap_peak_mb": 0.0,
         "oom_kills": 0,
         "restarts": 0
@@ -82,9 +82,9 @@
       "error_kinds": {},
       "robustness": "resiste",
       "app_ms": {
-        "p50": 1366.3,
-        "p95": 2964.4,
-        "max": 5302.7
+        "p50": 1439.6,
+        "p95": 3302.4,
+        "max": 5067.2
       },
       "target": {
         "key": "importacion_10mb",
@@ -100,25 +100,25 @@
       "samples": 143,
       "errors": [],
       "server_ms": {
-        "p50": 16.0,
-        "p95": 213.0,
-        "max": 375.0
+        "p50": 21.0,
+        "p95": 194.0,
+        "max": 476.0
       },
       "proxy_ms": {
-        "p50": 16.0,
-        "p95": 213.0,
-        "max": 375.0
+        "p50": 21.0,
+        "p95": 194.0,
+        "max": 476.0
       },
       "client_ms": {
-        "p50": 18.4,
-        "p95": 214.5,
-        "max": 375.7
+        "p50": 22.9,
+        "p95": 195.8,
+        "max": 478.6
       },
       "unlogged": 0,
       "memory": {
-        "process_peak_mb": 528.9,
-        "unreclaimable_peak_mb": 743.9,
-        "container_peak_mb": 834.4,
+        "process_peak_mb": 544.4,
+        "unreclaimable_peak_mb": 714.4,
+        "container_peak_mb": 795.1,
         "swap_peak_mb": 0.0,
         "oom_kills": 0,
         "restarts": 0
@@ -127,9 +127,9 @@
       "error_kinds": {},
       "robustness": "resiste",
       "app_ms": {
-        "p50": 16.0,
-        "p95": 164.6,
-        "max": 339.7
+        "p50": 20.8,
+        "p95": 166.7,
+        "max": 447.1
       },
       "target": {
         "key": "medidas_10k",
@@ -145,25 +145,25 @@
       "samples": 144,
       "errors": [],
       "server_ms": {
-        "p50": 188.0,
-        "p95": 540.0,
-        "max": 1113.0
+        "p50": 214.0,
+        "p95": 707.0,
+        "max": 1225.0
       },
       "proxy_ms": {
-        "p50": 188.0,
-        "p95": 540.0,
-        "max": 1113.0
+        "p50": 214.0,
+        "p95": 707.0,
+        "max": 1225.0
       },
       "client_ms": {
-        "p50": 189.6,
-        "p95": 542.0,
-        "max": 1114.8
+        "p50": 215.3,
+        "p95": 709.6,
+        "max": 1227.3
       },
       "unlogged": 0,
       "memory": {
-        "process_peak_mb": 528.9,
-        "unreclaimable_peak_mb": 743.9,
-        "container_peak_mb": 834.4,
+        "process_peak_mb": 544.4,
+        "unreclaimable_peak_mb": 714.4,
+        "container_peak_mb": 795.1,
         "swap_peak_mb": 0.0,
         "oom_kills": 0,
         "restarts": 0
@@ -172,9 +172,9 @@
       "error_kinds": {},
       "robustness": "resiste",
       "app_ms": {
-        "p50": 187.3,
-        "p95": 516.9,
-        "max": 1099.9
+        "p50": 213.1,
+        "p95": 651.8,
+        "max": 1189.6
       },
       "target": {
         "key": "medidas_100k",
@@ -191,24 +191,24 @@
       "errors": [],
       "server_ms": {
         "p50": 12.0,
-        "p95": 140.0,
-        "max": 280.0
+        "p95": 134.0,
+        "max": 367.0
       },
       "proxy_ms": {
         "p50": 12.0,
-        "p95": 140.0,
-        "max": 280.0
+        "p95": 134.0,
+        "max": 367.0
       },
       "client_ms": {
-        "p50": 13.6,
-        "p95": 141.7,
-        "max": 282.0
+        "p50": 13.4,
+        "p95": 135.3,
+        "max": 368.3
       },
       "unlogged": 0,
       "memory": {
-        "process_peak_mb": 528.9,
-        "unreclaimable_peak_mb": 743.9,
-        "container_peak_mb": 834.4,
+        "process_peak_mb": 544.4,
+        "unreclaimable_peak_mb": 714.4,
+        "container_peak_mb": 795.1,
         "swap_peak_mb": 0.0,
         "oom_kills": 0,
         "restarts": 0
@@ -217,9 +217,9 @@
       "error_kinds": {},
       "robustness": "resiste",
       "app_ms": {
-        "p50": 11.0,
-        "p95": 96.9,
-        "max": 245.5
+        "p50": 11.2,
+        "p95": 112.3,
+        "max": 343.6
       },
       "target": {
         "key": "grafico_10k",
@@ -232,28 +232,28 @@
     {
       "key": "png_300ppp",
       "users": 20,
-      "samples": 143,
+      "samples": 142,
       "errors": [],
       "server_ms": {
-        "p50": 173.0,
-        "p95": 542.0,
-        "max": 1540.0
+        "p50": 172.0,
+        "p95": 478.0,
+        "max": 693.0
       },
       "proxy_ms": {
-        "p50": 173.0,
-        "p95": 542.0,
-        "max": 1540.0
+        "p50": 172.0,
+        "p95": 478.0,
+        "max": 693.0
       },
       "client_ms": {
-        "p50": 175.0,
-        "p95": 543.3,
-        "max": 1541.9
+        "p50": 173.8,
+        "p95": 482.0,
+        "max": 694.3
       },
       "unlogged": 0,
       "memory": {
-        "process_peak_mb": 528.9,
-        "unreclaimable_peak_mb": 743.9,
-        "container_peak_mb": 834.4,
+        "process_peak_mb": 544.4,
+        "unreclaimable_peak_mb": 714.4,
+        "container_peak_mb": 795.1,
         "swap_peak_mb": 0.0,
         "oom_kills": 0,
         "restarts": 0
@@ -262,9 +262,9 @@
       "error_kinds": {},
       "robustness": "resiste",
       "app_ms": {
-        "p50": 171.4,
-        "p95": 456.4,
-        "max": 1534.7
+        "p50": 171.6,
+        "p95": 469.2,
+        "max": 684.2
       },
       "target": {
         "key": "png_300ppp",
@@ -280,25 +280,25 @@
       "samples": 143,
       "errors": [],
       "server_ms": {
-        "p50": 1118.0,
-        "p95": 2273.0,
-        "max": 3258.0
+        "p50": 1046.0,
+        "p95": 2038.0,
+        "max": 3800.0
       },
       "proxy_ms": {
-        "p50": 1118.0,
-        "p95": 2273.0,
-        "max": 3258.0
+        "p50": 1046.0,
+        "p95": 2038.0,
+        "max": 3800.0
       },
       "client_ms": {
-        "p50": 1123.5,
-        "p95": 2279.1,
-        "max": 3261.2
+        "p50": 1050.3,
+        "p95": 2041.9,
+        "max": 3802.8
       },
       "unlogged": 0,
       "memory": {
-        "process_peak_mb": 528.9,
-        "unreclaimable_peak_mb": 743.9,
-        "container_peak_mb": 834.4,
+        "process_peak_mb": 544.4,
+        "unreclaimable_peak_mb": 714.4,
+        "container_peak_mb": 795.1,
         "swap_peak_mb": 0.0,
         "oom_kills": 0,
         "restarts": 0
@@ -307,9 +307,9 @@
       "error_kinds": {},
       "robustness": "resiste",
       "app_ms": {
-        "p50": 1115.9,
-        "p95": 2273.1,
-        "max": 3248.7
+        "p50": 1040.5,
+        "p95": 1963.1,
+        "max": 3798.6
       },
       "target": {
         "key": "pdf",
@@ -326,24 +326,24 @@
       "errors": [],
       "server_ms": {
         "p50": 1.0,
-        "p95": 32.0,
-        "max": 137.0
+        "p95": 38.0,
+        "max": 78.0
       },
       "proxy_ms": {
         "p50": 1.0,
-        "p95": 32.0,
-        "max": 137.0
+        "p95": 38.0,
+        "max": 78.0
       },
       "client_ms": {
-        "p50": 2.5,
-        "p95": 33.9,
-        "max": 138.9
+        "p50": 2.4,
+        "p95": 39.7,
+        "max": 79.3
       },
       "unlogged": 0,
       "memory": {
-        "process_peak_mb": 528.9,
-        "unreclaimable_peak_mb": 743.9,
-        "container_peak_mb": 834.4,
+        "process_peak_mb": 544.4,
+        "unreclaimable_peak_mb": 714.4,
+        "container_peak_mb": 795.1,
         "swap_peak_mb": 0.0,
         "oom_kills": 0,
         "restarts": 0
@@ -352,9 +352,9 @@
       "error_kinds": {},
       "robustness": "resiste",
       "app_ms": {
-        "p50": 0.5,
+        "p50": 0.6,
         "p95": 0.7,
-        "max": 1.1
+        "max": 9.6
       },
       "target": {
         "key": "muestra",
@@ -376,17 +376,17 @@
     "sonda_sola_ms": {
       "p50": 1.0,
       "p95": 1.0,
-      "max": 1.0
+      "max": 2.0
     },
     "sonda_con_carga_ms": {
-      "p50": 58.0,
-      "p95": 190.0,
-      "max": 222.0
+      "p50": 82.0,
+      "p95": 193.0,
+      "max": 201.0
     },
     "calculos_largos_ms": {
-      "p50": 821.0,
-      "p95": 1041.0,
-      "max": 1063.0
+      "p50": 952.0,
+      "p95": 1126.0,
+      "max": 1294.0
     },
     "calculos_largos_a_la_vez": 4
   },
@@ -395,30 +395,30 @@
       "caso": "100 000 × 50 por importación: vista previa",
       "estado": 200,
       "tipo": "application/json",
-      "cliente_ms": 1011.3,
-      "request_id": "33d5226d6e441f3b9bbe68e2f84e16c1",
+      "cliente_ms": 1012.4,
+      "request_id": "052cf26103ee299dc391e341bff019b9",
       "bytes": 10000200
     },
     {
       "caso": "100 000 × 50 por importación: confirmar",
       "estado": 201,
       "tipo": "application/json",
-      "cliente_ms": 3961.4,
-      "request_id": "9e78bb1fc3f3ac44287993f586a290c8"
+      "cliente_ms": 4013.7,
+      "request_id": "ceb39e36ff66ea84bbbea74fb82d25b4"
     },
     {
       "caso": "100 000 × 50: seis medidas de las 50 variables",
       "estado": 201,
       "tipo": "application/json",
-      "cliente_ms": 1827.0,
-      "request_id": "9441227cb2eb6a1926896dd1f6fde963"
+      "cliente_ms": 1726.6,
+      "request_id": "6ca6cf77187093a8114b3a061e0a98d7"
     },
     {
       "caso": "100 000 × 50 decimales por la interfaz, en JSON",
       "estado": 413,
       "tipo": "application/json",
-      "cliente_ms": 96.4,
-      "request_id": "4f9c9e1bdf085f848351a484d20407da",
+      "cliente_ms": 100.5,
+      "request_id": "41df225c03c15b2d1bd3ce5b5a34f742",
       "mensaje": "El envío ocupa 24.02 MB y no puede superar 10 MB. Para cargar un conjunto de datos grande, impórtelo como archivo CSV, TSV o XLSX, que ocupa menos que en JSON.",
       "detalles": []
     },
@@ -426,8 +426,8 @@
       "caso": "100 001 filas",
       "estado": 422,
       "tipo": "application/json",
-      "cliente_ms": 212.9,
-      "request_id": "7b455097cdccd64ab3715d9033506886",
+      "cliente_ms": 143.7,
+      "request_id": "cfb32c52d70541d44849b37588bf7612",
       "mensaje": "No se ha podido importar el archivo: revise los problemas indicados en «detalles».",
       "detalles": [
         "El archivo tiene 100 001 filas de datos y el máximo admitido es 100 000."
@@ -437,8 +437,8 @@
       "caso": "51 columnas",
       "estado": 422,
       "tipo": "application/json",
-      "cliente_ms": 3.1,
-      "request_id": "cb7769a05c49fe0ae53a49f72348f77b",
+      "cliente_ms": 2.5,
+      "request_id": "03508028eba4d80a5f7c6b8ec25871cb",
       "mensaje": "No se ha podido importar el archivo: revise los problemas indicados en «detalles».",
       "detalles": [
         "El archivo tiene 51 columnas y el máximo admitido es 50."
@@ -448,8 +448,8 @@
       "caso": "10 MB y 100 KB",
       "estado": 413,
       "tipo": "application/json",
-      "cliente_ms": 37.7,
-      "request_id": "43b1f3e46d86e807348b8bc193e97b38",
+      "cliente_ms": 40.6,
+      "request_id": "2c76875a556e805de4ef3ba2b56152d1",
       "mensaje": "El envío ocupa 10.10 MB y el archivo no puede superar 10 MB.",
       "detalles": []
     }

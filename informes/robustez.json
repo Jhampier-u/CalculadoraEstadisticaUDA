@@ -1,5 +1,5 @@
 {
-  "fecha": "2026-09-17T05:08:50+00:00",
+  "fecha": "2026-09-17T22:04:31+00:00",
   "base": "https://127.0.0.1:18443",
   "usuarios": 20,
   "rondas": 5,
@@ -10,25 +10,25 @@
       "samples": 100,
       "errors": [],
       "server_ms": {
-        "p50": 389.0,
-        "p95": 603.0,
-        "max": 767.0
+        "p50": 452.0,
+        "p95": 535.0,
+        "max": 970.0
       },
       "proxy_ms": {
-        "p50": 389.0,
-        "p95": 603.0,
-        "max": 767.0
+        "p50": 452.0,
+        "p95": 535.0,
+        "max": 970.0
       },
       "client_ms": {
-        "p50": 391.0,
-        "p95": 604.1,
-        "max": 768.4
+        "p50": 452.7,
+        "p95": 536.9,
+        "max": 972.4
       },
       "unlogged": 0,
       "memory": {
-        "process_peak_mb": 358.0,
-        "unreclaimable_peak_mb": 542.7,
-        "container_peak_mb": 590.5,
+        "process_peak_mb": 443.8,
+        "unreclaimable_peak_mb": 604.9,
+        "container_peak_mb": 645.1,
         "swap_peak_mb": 0.0,
         "oom_kills": 0,
         "restarts": 0
@@ -37,9 +37,9 @@
       "error_kinds": {},
       "robustness": "resiste",
       "app_ms": {
-        "p50": 358.9,
-        "p95": 575.9,
-        "max": 728.4
+        "p50": 435.1,
+        "p95": 519.4,
+        "max": 892.2
       },
       "target": {
         "key": "medidas_10k",
@@ -55,25 +55,25 @@
       "samples": 100,
       "errors": [],
       "server_ms": {
-        "p50": 4999.0,
-        "p95": 6067.0,
-        "max": 7823.0
+        "p50": 5875.0,
+        "p95": 7376.0,
+        "max": 10086.0
       },
       "proxy_ms": {
-        "p50": 4999.0,
-        "p95": 6067.0,
-        "max": 7823.0
+        "p50": 5875.0,
+        "p95": 7376.0,
+        "max": 10086.0
       },
       "client_ms": {
-        "p50": 5001.5,
-        "p95": 6071.0,
-        "max": 7825.8
+        "p50": 5876.9,
+        "p95": 7381.0,
+        "max": 10090.5
       },
       "unlogged": 0,
       "memory": {
-        "process_peak_mb": 680.3,
-        "unreclaimable_peak_mb": 866.0,
-        "container_peak_mb": 914.1,
+        "process_peak_mb": 688.9,
+        "unreclaimable_peak_mb": 848.3,
+        "container_peak_mb": 888.6,
         "swap_peak_mb": 0.0,
         "oom_kills": 0,
         "restarts": 0
@@ -82,9 +82,9 @@
       "error_kinds": {},
       "robustness": "resiste",
       "app_ms": {
-        "p50": 4589.9,
-        "p95": 5537.3,
-        "max": 7809.4
+        "p50": 5193.5,
+        "p95": 6946.6,
+        "max": 10069.7
       },
       "target": {
         "key": "medidas_100k",
@@ -100,25 +100,25 @@
       "samples": 100,
       "errors": [],
       "server_ms": {
-        "p50": 273.0,
-        "p95": 314.0,
-        "max": 315.0
+        "p50": 291.0,
+        "p95": 351.0,
+        "max": 354.0
       },
       "proxy_ms": {
-        "p50": 273.0,
-        "p95": 314.0,
-        "max": 315.0
+        "p50": 291.0,
+        "p95": 351.0,
+        "max": 354.0
       },
       "client_ms": {
-        "p50": 275.5,
-        "p95": 314.9,
-        "max": 316.2
+        "p50": 292.9,
+        "p95": 352.1,
+        "max": 355.4
       },
       "unlogged": 0,
       "memory": {
-        "process_peak_mb": 485.3,
-        "unreclaimable_peak_mb": 671.6,
-        "container_peak_mb": 718.9,
+        "process_peak_mb": 531.7,
+        "unreclaimable_peak_mb": 690.9,
+        "container_peak_mb": 730.6,
         "swap_peak_mb": 0.0,
         "oom_kills": 0,
         "restarts": 0
@@ -127,9 +127,9 @@
       "error_kinds": {},
       "robustness": "resiste",
       "app_ms": {
-        "p50": 247.3,
-        "p95": 287.0,
-        "max": 303.6
+        "p50": 260.4,
+        "p95": 320.1,
+        "max": 330.6
       },
       "target": {
         "key": "grafico_10k",
@@ -145,25 +145,25 @@
       "samples": 100,
       "errors": [],
       "server_ms": {
-        "p50": 2687.0,
-        "p95": 2759.0,
-        "max": 2990.0
+        "p50": 2878.0,
+        "p95": 3038.0,
+        "max": 3126.0
       },
       "proxy_ms": {
-        "p50": 2687.0,
-        "p95": 2759.0,
-        "max": 2990.0
+        "p50": 2878.0,
+        "p95": 3038.0,
+        "max": 3126.0
       },
       "client_ms": {
-        "p50": 2688.8,
-        "p95": 2760.6,
-        "max": 2992.7
+        "p50": 2879.8,
+        "p95": 3039.9,
+        "max": 3132.3
       },
       "unlogged": 0,
       "memory": {
-        "process_peak_mb": 453.4,
-        "unreclaimable_peak_mb": 706.9,
-        "container_peak_mb": 758.5,
+        "process_peak_mb": 502.7,
+        "unreclaimable_peak_mb": 729.3,
+        "container_peak_mb": 772.0,
         "swap_peak_mb": 0.0,
         "oom_kills": 0,
         "restarts": 0
@@ -172,9 +172,9 @@
       "error_kinds": {},
       "robustness": "resiste",
       "app_ms": {
-        "p50": 2686.6,
-        "p95": 2758.0,
-        "max": 2987.4
+        "p50": 2876.5,
+        "p95": 3037.8,
+        "max": 3118.8
       },
       "target": {
         "key": "png_300ppp",
@@ -190,25 +190,25 @@
       "samples": 100,
       "errors": [],
       "server_ms": {
-        "p50": 24194.0,
-        "p95": 24794.0,
-        "max": 25729.0
+        "p50": 24271.0,
+        "p95": 25507.0,
+        "max": 26927.0
       },
       "proxy_ms": {
-        "p50": 24194.0,
-        "p95": 24794.0,
-        "max": 25729.0
+        "p50": 24271.0,
+        "p95": 25507.0,
+        "max": 26927.0
       },
       "client_ms": {
-        "p50": 24197.6,
-        "p95": 24796.9,
-        "max": 25730.9
+        "p50": 24272.8,
+        "p95": 25509.0,
+        "max": 26930.4
       },
       "unlogged": 0,
       "memory": {
-        "process_peak_mb": 567.8,
-        "unreclaimable_peak_mb": 753.4,
-        "container_peak_mb": 1018.9,
+        "process_peak_mb": 669.5,
+        "unreclaimable_peak_mb": 828.4,
+        "container_peak_mb": 1024.0,
         "swap_peak_mb": 0.0,
         "oom_kills": 0,
         "restarts": 0
@@ -217,9 +217,9 @@
       "error_kinds": {},
       "robustness": "resiste",
       "app_ms": {
-        "p50": 24096.7,
-        "p95": 24631.4,
-        "max": 24759.5
+        "p50": 24124.3,
+        "p95": 25382.5,
+        "max": 25563.7
       },
       "target": {
         "key": "importacion_10mb",
@@ -235,25 +235,25 @@
       "samples": 100,
       "errors": [],
       "server_ms": {
-        "p50": 14293.0,
-        "p95": 15986.0,
-        "max": 16583.0
+        "p50": 14361.0,
+        "p95": 15904.0,
+        "max": 16777.0
       },
       "proxy_ms": {
-        "p50": 14293.0,
-        "p95": 15986.0,
-        "max": 16583.0
+        "p50": 14361.0,
+        "p95": 15904.0,
+        "max": 16777.0
       },
       "client_ms": {
-        "p50": 14295.6,
-        "p95": 15992.3,
-        "max": 16588.7
+        "p50": 14364.4,
+        "p95": 15911.3,
+        "max": 16782.6
       },
       "unlogged": 0,
       "memory": {
-        "process_peak_mb": 426.7,
-        "unreclaimable_peak_mb": 697.1,
-        "container_peak_mb": 745.3,
+        "process_peak_mb": 566.0,
+        "unreclaimable_peak_mb": 789.6,
+        "container_peak_mb": 833.4,
         "swap_peak_mb": 0.0,
         "oom_kills": 0,
         "restarts": 0
@@ -262,9 +262,9 @@
       "error_kinds": {},
       "robustness": "resiste",
       "app_ms": {
-        "p50": 14291.7,
-        "p95": 15986.5,
-        "max": 16567.2
+        "p50": 14361.0,
+        "p95": 15903.2,
+        "max": 16753.5
       },
       "target": {
         "key": "pdf",
@@ -281,24 +281,24 @@
       "errors": [],
       "server_ms": {
         "p50": 3.0,
-        "p95": 20.0,
-        "max": 31.0
+        "p95": 23.0,
+        "max": 32.0
       },
       "proxy_ms": {
         "p50": 3.0,
-        "p95": 20.0,
-        "max": 31.0
+        "p95": 23.0,
+        "max": 32.0
       },
       "client_ms": {
-        "p50": 4.2,
-        "p95": 21.7,
-        "max": 33.1
+        "p50": 4.5,
+        "p95": 24.5,
+        "max": 35.1
       },
       "unlogged": 0,
       "memory": {
-        "process_peak_mb": 426.7,
-        "unreclaimable_peak_mb": 650.6,
-        "container_peak_mb": 702.5,
+        "process_peak_mb": 514.2,
+        "unreclaimable_peak_mb": 718.1,
+        "container_peak_mb": 765.0,
         "swap_peak_mb": 0.0,
         "oom_kills": 0,
         "restarts": 0
@@ -307,9 +307,9 @@
       "error_kinds": {},
       "robustness": "resiste",
       "app_ms": {
-        "p50": 0.2,
+        "p50": 0.3,
         "p95": 0.5,
-        "max": 0.6
+        "max": 1.1
       },
       "target": {
         "key": "muestra",
@@ -325,25 +325,25 @@
       "samples": 100,
       "errors": [],
       "server_ms": {
-        "p50": 4345.0,
-        "p95": 6431.0,
-        "max": 6825.0
+        "p50": 4650.0,
+        "p95": 5297.0,
+        "max": 6209.0
       },
       "proxy_ms": {
-        "p50": 4345.0,
-        "p95": 6431.0,
-        "max": 6825.0
+        "p50": 4650.0,
+        "p95": 5297.0,
+        "max": 6209.0
       },
       "client_ms": {
-        "p50": 4346.9,
-        "p95": 6433.3,
-        "max": 6828.7
+        "p50": 4652.1,
+        "p95": 5298.5,
+        "max": 6213.6
       },
       "unlogged": 0,
       "memory": {
-        "process_peak_mb": 678.3,
-        "unreclaimable_peak_mb": 899.0,
-        "container_peak_mb": 948.3,
+        "process_peak_mb": 714.9,
+        "unreclaimable_peak_mb": 916.7,
+        "container_peak_mb": 963.0,
         "swap_peak_mb": 0.0,
         "oom_kills": 0,
         "restarts": 0
@@ -352,9 +352,9 @@
       "error_kinds": {},
       "robustness": "resiste",
       "app_ms": {
-        "p50": 4082.2,
-        "p95": 6427.1,
-        "max": 6733.4
+        "p50": 4450.4,
+        "p95": 5175.6,
+        "max": 6202.3
       },
       "target": {
         "key": "pantalla",
