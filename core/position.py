@@ -74,6 +74,7 @@ __all__ = [
     "ordinal_median",
     "percentile",
     "quantile",
+    "quantile_value",
     "quartile",
     "sorted_values",
 ]
@@ -174,6 +175,24 @@ def _interpolate(sorted_values: tuple[float, ...], p: float, qt: QuantileType) -
         value=value,
         clipped=raw_h != h,
     )
+
+
+def quantile_value(values: tuple[float, ...], p: float, quantile_type: QuantileType) -> float:
+    """El cuantil de orden ``p`` de unos valores métricos ya ordenados, sin su explicación. Anexo A.3.
+
+    Es exactamente la interpolación de :func:`quantile`, con el recorte a [1, n] del tipo 6, para
+    quien necesita el número dentro de otro cálculo: la regla de Freedman-Diaconis toma el rango
+    intercuartílico con el método de cuantil del convenio vigente (Anexo A.4).
+
+    Raises:
+        DomainError: si ``p`` no está entre 0 y 1 o si no hay ningún valor.
+
+    Referencia: Hyndman y Fan (1996).
+    """
+    _check_probability(p)
+    if not values:
+        raise DomainError("Un cuantil necesita al menos un valor válido.")
+    return _interpolate(values, p, quantile_type).value
 
 
 def _interpolation_data(step: _Interpolation, p: float) -> QuantileInterpolation:

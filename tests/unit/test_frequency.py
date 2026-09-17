@@ -19,6 +19,7 @@ from core.models import (
     DomainError,
     FrequencyMode,
     FrequencyTable,
+    QuantileType,
     Scale,
     Variable,
 )
@@ -431,6 +432,90 @@ def test_mas_clases_de_las_admitidas_se_rechaza_con_el_limite_y_el_valor() -> No
         frequency_table(v, class_count=100_001)
     with pytest.raises(DomainError, match="como máximo 100 000 clases"):
         frequency_table(v, width=1e-9)
+
+
+# ─────────── Freedman-Diaconis con el método de cuantil vigente (Anexo A.3, decisión 6 del E-28) ───────────
+
+CON_ATIPICO: tuple[float, ...] = (0.0, 1.0, 2.0, 3.0, 100.0)
+"""Cinco valores con un atípico: el tipo 6 y el tipo 7 dan cuartiles muy distintos."""
+
+FREEDMAN_TIPO_6 = CalcOptions(
+    binning_rule=BinningRule.FREEDMAN_DIACONIS, quantile_type=QuantileType.TYPE_6
+)
+FREEDMAN_TIPO_7 = CalcOptions(binning_rule=BinningRule.FREEDMAN_DIACONIS)
+
+
+def test_freedman_diaconis_toma_el_ric_con_el_metodo_de_cuantil_del_convenio() -> None:
+    """Anexo A.3: el RIC se calcula «con el mismo método de cuantil que Q1 y Q3», el vigente.
+
+    La cuenta, a mano, con los datos ya ordenados x₍₁₎ … x₍₅₎ = 0, 1, 2, 3, 100 (n = 5) y el
+    método tipo 6, h = (n + 1) · p:
+
+    - Q1: h = 6 × 0.25 = 1.5 ⇒ Q1 = x₍₁₎ + 0.5 × (x₍₂₎ − x₍₁₎) = 0 + 0.5 × (1 − 0) = 0.5.
+    - Q3: h = 6 × 0.75 = 4.5 ⇒ Q3 = x₍₄₎ + 0.5 × (x₍₅₎ − x₍₄₎) = 3 + 0.5 × (100 − 3) = 51.5.
+    - RIC = Q3 − Q1 = 51.5 − 0.5 = 51.
+    - Anexo A.4: a = 2 · RIC · n^(−1/3) = 102 / ∛5 = 102 / 1.709976 = 59.649962.
+    - k = ⌈(xmáx − xmín) / a⌉ = ⌈100 / 59.649962⌉ = ⌈1.676447⌉ = 2.
+    - i₀ = (100 − 0) / 2 = 50; u = 10^⌊log₁₀ 50⌋ / 2 = 10 / 2 = 5; i = ⌈50 / 5⌉ × 5 = 50.
+    - L₁ = ⌊0 / 50⌋ × 50 = 0. Clases [0, 50) y [50, 100]: 0, 1, 2 y 3 en la primera; 100 en la
+      segunda, cerrada por la derecha.
+    """
+    tabla = frequency_table(
+        Variable(name="X", scale=Scale.METRIC, values=CON_ATIPICO), FREEDMAN_TIPO_6
+    )
+    assert tabla.binning_rule is BinningRule.FREEDMAN_DIACONIS
+    assert (tabla.n_classes, tabla.class_width, tabla.lower_bound) == (2, 50, 0)
+    assert [(c.label, c.absolute) for c in tabla.classes] == [("[0, 50)", 4), ("[50, 100]", 1)]
+    # La regla se ha aplicado: no ha tenido que ceder a 2^k.
+    assert tabla.warnings == ()
+
+
+def test_con_el_tipo_7_los_mismos_datos_dan_otra_division() -> None:
+    """La misma cuenta con el tipo 7, h = (n − 1) · p + 1, para ver que es el método el que cambia.
+
+    - Q1: h = 4 × 0.25 + 1 = 2 ⇒ Q1 = x₍₂₎ = 1; Q3: h = 4 × 0.75 + 1 = 4 ⇒ Q3 = x₍₄₎ = 3.
+    - RIC = 3 − 1 = 2; a = 2 × 2 / ∛5 = 4 / 1.709976 = 2.339214; k = ⌈100 / 2.339214⌉ = 43.
+    - 43 clases para 5 observaciones: la regla no dice nada útil y cede a 2^k, advirtiéndolo.
+      2³ = 8 ≥ 5 ⇒ k = 3; i₀ = 100 / 3 = 33.333333; u = 5; i = ⌈6.666667⌉ × 5 = 35; L₁ = 0.
+    """
+    tabla = frequency_table(
+        Variable(name="X", scale=Scale.METRIC, values=CON_ATIPICO), FREEDMAN_TIPO_7
+    )
+    assert (tabla.n_classes, tabla.class_width, tabla.lower_bound) == (3, 35, 0)
+    assert [(c.label, c.absolute) for c in tabla.classes] == [
+        ("[0, 35)", 4),
+        ("[35, 70)", 0),
+        ("[70, 105]", 1),
+    ]
+    (aviso,) = tabla.warnings
+    assert "tipo 7" in aviso and "43 clases para 5 observaciones" in aviso
+
+
+def test_la_explicacion_de_freedman_diaconis_dice_el_metodo_y_sustituye_el_ric() -> None:
+    """RF-EXP-02: con los números de la sustitución se reproduce la cuenta de la prueba anterior."""
+    tabla = frequency_table(
+        Variable(name="X", scale=Scale.METRIC, values=CON_ATIPICO), FREEDMAN_TIPO_6
+    )
+    explicacion = tabla.explanation
+    assert "tipo 6" in explicacion.convention
+    for fragmento in (
+        "cuartiles de tipo 6",
+        "RIC = Q3 − Q1 = 51.5 − 0.5 = 51",
+        "a = 2 × 51 × 5^(−1/3) = 59.649962",
+        "k = ⌈(100 − 0) / 59.649962⌉ = 2",
+    ):
+        assert fragmento in explicacion.substitution, (
+            f"falta {fragmento!r} en: {explicacion.substitution}"
+        )
+
+
+def test_la_alternativa_de_freedman_diaconis_usa_el_metodo_de_cuantil_vigente() -> None:
+    """RF-EXP-05: con la regla 2^k y el tipo 6, lo que habría dado Freedman-Diaconis con el tipo 6."""
+    v = Variable(name="X", scale=Scale.METRIC, values=CON_ATIPICO)
+    tabla = frequency_table(v, CalcOptions(quantile_type=QuantileType.TYPE_6))
+    assert tabla.explanation.alternative == (
+        "Con la regla de Freedman-Diaconis daría 2 clases de amplitud 50."
+    )
 
 
 def test_freedman_diaconis_no_se_aplica_si_da_mas_clases_que_observaciones() -> None:

@@ -4,7 +4,7 @@
     "title": "Calculadora Estadística UDA",
     "summary": "Estadística descriptiva, gráficos y tamaño de muestra, con el método de cada resultado.",
     "description": "Interfaz de programación de la Calculadora Estadística UDA (Tabla 14 de la ERS).\n\n- **Nombres.** Los campos llevan los nombres del modelo de dominio de la ERS, en\n  español: `conjuntoId`, `nValido`, `motorVersion`.\n- **Determinismo.** Los mismos datos con las mismas opciones dan siempre la misma\n  respuesta, y toda respuesta de cálculo declara la versión del motor que la produjo\n  (RF-API-02, RF-API-04).\n- **Explicación.** Cada medida calculada llega con su definición, fórmula, convenio,\n  sustitución numérica y referencia (RF-EXP-02).\n- **Errores.** Todo error responde con `{codigo, mensaje, detalles}`; cada detalle\n  localiza el problema por campo y, en los datos, por fila y columna (RF-API-03).\n- **Ejemplos.** Todos salen del Anexo B de la ERS, y los resultados los ha calculado\n  el propio motor.\n",
-    "version": "0.1.0"
+    "version": "1.0.0"
   },
   "paths": {
     "/api/v1/datasets": {
@@ -2332,7 +2332,7 @@
                     "value": {
                       "id": "6650a1b2c3d4e5f6a7b8ca01",
                       "conjuntoId": "6650a1b2c3d4e5f6a7b8c9d0",
-                      "motorVersion": "0.1.0",
+                      "motorVersion": "1.0.0",
                       "creadoEn": "2026-09-13T15:00:00Z",
                       "opciones": {
                         "baseVarianza": "muestral",
@@ -2872,7 +2872,7 @@
                     "value": {
                       "id": "6650a1b2c3d4e5f6a7b8ca02",
                       "conjuntoId": "6650a1b2c3d4e5f6a7b8c9d0",
-                      "motorVersion": "0.1.0",
+                      "motorVersion": "1.0.0",
                       "creadoEn": "2026-09-13T15:00:00Z",
                       "opciones": {
                         "baseVarianza": "muestral",
@@ -3040,7 +3040,7 @@
                     "value": {
                       "id": "6650a1b2c3d4e5f6a7b8ca03",
                       "conjuntoId": "6650a1b2c3d4e5f6a7b8c9e0",
-                      "motorVersion": "0.1.0",
+                      "motorVersion": "1.0.0",
                       "creadoEn": "2026-09-13T15:00:00Z",
                       "opciones": {
                         "baseVarianza": "muestral",
@@ -3618,7 +3618,7 @@
                     "value": {
                       "id": "6650a1b2c3d4e5f6a7b8ca01",
                       "conjuntoId": "6650a1b2c3d4e5f6a7b8c9d0",
-                      "motorVersion": "0.1.0",
+                      "motorVersion": "1.0.0",
                       "creadoEn": "2026-09-13T15:00:00Z",
                       "opciones": {
                         "baseVarianza": "muestral",
@@ -4151,7 +4151,7 @@
                           ]
                         }
                       ],
-                      "motorVersionVigente": "0.1.0"
+                      "motorVersionVigente": "1.0.0"
                     },
                     "description": "motorVersion coincide con motorVersionVigente: recalcular daría lo mismo."
                   }
@@ -4518,7 +4518,7 @@
                       "advertencias": [],
                       "png": null,
                       "svg": null,
-                      "motorVersion": "0.1.0"
+                      "motorVersion": "1.0.0"
                     }
                   }
                 }
@@ -4836,7 +4836,7 @@
                         "alternativa": null,
                         "ordenacion": null
                       },
-                      "motorVersion": "0.1.0"
+                      "motorVersion": "1.0.0"
                     }
                   },
                   "M-2": {
@@ -4867,7 +4867,7 @@
                         "alternativa": "Sin la corrección por población finita harían falta 385.",
                         "ordenacion": null
                       },
-                      "motorVersion": "0.1.0"
+                      "motorVersion": "1.0.0"
                     }
                   },
                   "M-3": {
@@ -4898,7 +4898,7 @@
                         "alternativa": null,
                         "ordenacion": null
                       },
-                      "motorVersion": "0.1.0"
+                      "motorVersion": "1.0.0"
                     }
                   },
                   "M-4": {
@@ -4929,7 +4929,7 @@
                         "alternativa": "Sin la corrección por población finita harían falta 217.",
                         "ordenacion": null
                       },
-                      "motorVersion": "0.1.0"
+                      "motorVersion": "1.0.0"
                     }
                   },
                   "M-5": {
@@ -4958,7 +4958,7 @@
                         "alternativa": null,
                         "ordenacion": null
                       },
-                      "motorVersion": "0.1.0"
+                      "motorVersion": "1.0.0"
                     }
                   }
                 }

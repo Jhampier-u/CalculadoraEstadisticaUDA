@@ -46,6 +46,9 @@ from app.resources import text
 from app.services.accounts import LINK_RESEND_SECONDS
 from app.sessions import ACCOUNT_COOKIE, LINK_COOKIE, SESSION_COOKIE
 from arbol_html import Nodo, analizar, por_id
+from core import frequency as frecuencias
+from core.models import QuantileType
+from core.position import quantile_value
 from core.version import ENGINE_VERSION
 
 pytestmark = pytest.mark.integration
@@ -653,6 +656,67 @@ def test_un_analisis_de_otra_version_del_motor_se_avisa_y_se_puede_recalcular(
     )
     assert len(tarjetas) == 2
     assert _t("cuenta_recalculado_igual") in devuelto.texto()
+
+
+def test_un_analisis_guardado_con_el_motor_0_1_0_avisa_y_su_recalculo_con_el_1_0_0_cambia(
+    pantalla: Pantalla,
+    buzon: Correo,
+    mongo_uri: str,
+    nombre_base: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """RF-SES-07 y CU-11 5b con el cambio que subió el motor a la 1.0.0 (decisión 6 del E-28).
+
+    La 0.1.0 tomaba el rango intercuartílico de la regla de Freedman-Diaconis siempre con el tipo
+    7. Con los datos 0, 1, 2, 3 y 100 y el tipo 6, eso daba 3 clases, y la 1.0.0 da 2 (la cuenta
+    está en ``tests/unit/test_frequency.py``). Se guarda la tabla calculada como la 0.1.0 y con esa
+    versión, y «Mi cuenta» tiene que avisar del cambio, ofrecer recalcular y enseñar las dos.
+    """
+    assert ENGINE_VERSION == "1.0.0"
+    _entrar(pantalla, buzon)
+    conjunto = pantalla.cliente.post(
+        "/api/v1/datasets",
+        json={
+            "nombre": "Con un atípico",
+            "columnas": [{"nombre": "X"}],
+            "filas": [[0], [1], [2], [3], [100]],
+        },
+    )
+    assert conjunto.status_code == 201, conjunto.text
+    pantalla.cambiar_convenio(reglaIntervalos="freedman_diaconis", tipoCuartil="6")
+    cuantil = quantile_value
+    with monkeypatch.context() as motor_0_1_0:
+        motor_0_1_0.setattr(
+            frecuencias,
+            "quantile_value",
+            lambda valores, p, _tipo: cuantil(valores, p, QuantileType.TYPE_7),
+        )
+        pantalla.calcular("frecuencias", ["X"])
+    _guardar(pantalla, "Con el motor 0.1.0")
+    cliente: MongoClient[dict[str, Any]] = MongoClient(mongo_uri)
+    try:
+        cliente[nombre_base][ANALYSES].update_one(
+            {"tipo": "analisis", "nombre": "Con el motor 0.1.0"},
+            {"$set": {"motorVersion": "0.1.0"}},
+        )
+    finally:
+        cliente.close()
+
+    pagina = analizar(pantalla.cliente.get("/cuenta").text)
+    assert _t("cuenta_otro_motor", guardado="0.1.0", vigente="1.0.0") in pagina.texto()
+    _, carga, devuelto = _abrir_desde_mi_cuenta(pantalla, "Con el motor 0.1.0", recalcular=True)
+    assert carga.get("hx-post") == "/fragmentos/cuenta/recalcular"
+    guardada, recalculada = devuelto.buscar(
+        lambda n: n.etiqueta == "article" and "tarjeta" in str(n.get("class") or "")
+    )
+
+    def intervalos(tarjeta: Nodo) -> list[str]:
+        (cuerpo,) = tarjeta.buscar(lambda n: n.etiqueta == "tbody")
+        return [fila.buscar(lambda n: n.etiqueta == "th")[0].texto() for fila in cuerpo.buscar(lambda n: n.etiqueta == "tr")]  # fmt: skip
+
+    assert intervalos(guardada) == ["[0, 35)", "[35, 70)", "[70, 105]"]
+    assert intervalos(recalculada) == ["[0, 50)", "[50, 100]"]
+    assert _t("cuenta_recalculado_distinto") in devuelto.texto()
 
 
 # ─────────── «Abrir» y «Recalcular» desde «Mi cuenta» (RF-SES-05, RF-SES-07, E-28) ───────────

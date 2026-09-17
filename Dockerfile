@@ -10,7 +10,7 @@
 # la aplicación y las copias programadas. Entre ellos solo cambian la configuración y la
 # orden, nunca la imagen.
 #
-#   docker build -t ce-uda:0.1.0 .
+#   docker build -t ce-uda:1.0.0 .
 
 FROM python:3.12.14-slim-trixie AS construccion
 

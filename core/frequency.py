@@ -59,12 +59,13 @@ from core.models import (
     FrequencyClass,
     FrequencyMode,
     FrequencyTable,
+    QuantileType,
     Result,
     Scalar,
     Scale,
     Variable,
 )
-from core.position import sorted_values
+from core.position import quantile_value, sorted_values
 
 __all__ = [
     "MAX_CLASSES",
@@ -140,42 +141,71 @@ def _pow2_class_count(n: int) -> int:
     return k
 
 
-def _freedman_diaconis_class_count(sorted_values: Sequence[float]) -> tuple[int | None, str]:
+@dataclass(frozen=True, slots=True)
+class _FreedmanDiaconis:
+    """La regla de Freedman-Diaconis aplicada a unos datos, con los pasos que la explican."""
+
+    class_count: int | None
+    """El número de clases, o ``None`` si la regla no dice nada útil de estos datos."""
+
+    steps: str
+    """La sustitución: los cuartiles, el RIC, la amplitud a y, si se aplica, k."""
+
+    not_applicable: str = ""
+    """Por qué no se aplica, cuando ``class_count`` es ``None``."""
+
+
+def _freedman_diaconis(
+    sorted_values: tuple[float, ...], quantile_type: QuantileType
+) -> _FreedmanDiaconis:
     """k = ⌈(xmáx − xmín)/a⌉ con a = 2·RIC·n^(−1/3). Anexo A.4.
 
     Más robusta ante valores atípicos que la regla 2ᵏ, porque el rango
-    intercuartílico no se deja arrastrar por un único valor extremo.
+    intercuartílico no se deja arrastrar por un único valor extremo. El RIC se
+    calcula con el método de cuantil del convenio vigente, el mismo con el que
+    se calculan Q1 y Q3 (Anexo A.3): con el tipo 6 y los datos 0, 1, 2, 3 y 100,
+    la regla da 2 clases, y con el tipo 7, que da otros cuartiles, 43.
 
-    Returns:
-        El número de clases, o ``None`` con el motivo cuando la regla no dice
-        nada útil: con la mitad central concentrada en un punto el RIC vale cero,
-        y con un atípico extremo la amplitud a es tan pequeña que daría más
-        clases que observaciones.
+    La regla no dice nada útil, y se devuelve sin número de clases y con el
+    motivo, cuando la mitad central está concentrada en un punto, porque el RIC
+    vale cero, o cuando un atípico extremo deja la amplitud a tan pequeña que
+    daría más clases que observaciones.
     """
     n = len(sorted_values)
-    spread = sorted_values[-1] - sorted_values[0]
-
-    # Cuartiles por el método tipo 7, que es el convenio por defecto.
-    def _q(p: float) -> float:
-        h = (n - 1) * p + 1
-        floor_h = math.floor(h)
-        lower = sorted_values[floor_h - 1]
-        upper = sorted_values[floor_h] if floor_h < n else lower
-        return lower + (h - floor_h) * (upper - lower)
-
-    interquartile = _q(0.75) - _q(0.25)
+    lowest, highest = sorted_values[0], sorted_values[-1]
+    spread = highest - lowest
+    q1 = quantile_value(sorted_values, 0.25, quantile_type)
+    q3 = quantile_value(sorted_values, 0.75, quantile_type)
+    interquartile = q3 - q1
+    quartiles = (
+        f"con los cuartiles de tipo {int(quantile_type)}, RIC = Q3 − Q1 = "
+        f"{format_number(q3)} − {format_number(q1)} = {format_number(interquartile)}"
+    )
     if interquartile <= 0 or spread <= 0:
-        return None, "el rango intercuartílico vale cero"
+        return _FreedmanDiaconis(
+            None, quartiles, f"{quartiles}: el rango intercuartílico vale cero"
+        )
     bin_width = 2 * interquartile * float(n) ** (-1 / 3)
     classes = spread / bin_width
+    width_step = (
+        f"{quartiles}; a = 2 × {format_number(interquartile)} × {n}^(−1/3) = "
+        f"{format_number(bin_width)}"
+    )
     if not classes <= n:
         count = (
             f"{_thousands(math.ceil(classes))} clases"
             if math.isfinite(classes)
             else "más clases de las que caben en doble precisión"
         )
-        return None, f"daría {count} para {n} observaciones"
-    return int(max(1, math.ceil(classes))), ""
+        return _FreedmanDiaconis(
+            None, width_step, f"{width_step}: daría {count} para {n} observaciones"
+        )
+    class_count = int(max(1, math.ceil(classes)))
+    return _FreedmanDiaconis(
+        class_count,
+        f"{width_step} ⇒ k = ⌈({format_number(highest)} − {format_number(lowest)}) / "
+        f"{format_number(bin_width)}⌉ = {class_count}",
+    )
 
 
 # ─────────────────────────────── modos ───────────────────────────────
@@ -405,9 +435,19 @@ _BY_VALUE_FORMULA = r"f_i,\quad h_i = f_i/n,\quad F_i = \sum_{j\le i} f_j,\quad 
 
 _RULE_CONVENTION = {
     BinningRule.POW2: "Número de clases por la regla 2^k ≥ n (Tabla 17).",
-    BinningRule.FREEDMAN_DIACONIS: "Número de clases por la regla de Freedman-Diaconis (Tabla 17).",
+    BinningRule.FREEDMAN_DIACONIS: (
+        "Número de clases por la regla de Freedman-Diaconis (Tabla 17), con el rango "
+        "intercuartílico del método de cuantil tipo {tipo} del convenio (Anexo A.3)."
+    ),
     BinningRule.MANUAL: "Clases ajustadas a mano (RF-FRE-04); lo no fijado se calcula.",
 }
+
+
+def _rule_convention(rule: BinningRule, options: CalcOptions) -> str:
+    """El convenio de la regla aplicada, con el criterio de cierre de los intervalos."""
+    rule_text = _RULE_CONVENTION[rule].format(tipo=int(options.quantile_type))
+    return f"{rule_text} {_CLOSURE}"
+
 
 _RULE_NAME = {
     BinningRule.POW2: "la regla 2^k ≥ n",
@@ -458,11 +498,18 @@ def _too_many_classes(requested: int, reason: str) -> DomainError:
     )
 
 
-def _layout(numbers: Sequence[float], rule: BinningRule, overrides: _Overrides) -> _Layout:
+def _layout(
+    numbers: tuple[float, ...],
+    rule: BinningRule,
+    overrides: _Overrides,
+    quantile_type: QuantileType,
+) -> _Layout:
     """Número de clases, amplitud y límite inferior. Anexo A.4.
 
     ``rule`` es la regla que decide el número de clases cuando no se ha fijado a
     mano; con cualquier ajuste manual llega como ``MANUAL`` y se usa la regla 2ᵏ.
+    ``quantile_type`` es el método de cuantil del convenio, con el que la regla de
+    Freedman-Diaconis calcula el rango intercuartílico (Anexo A.3).
     """
     class_count = overrides.class_count
     n = len(numbers)
@@ -493,19 +540,15 @@ def _layout(numbers: Sequence[float], rule: BinningRule, overrides: _Overrides) 
         effective_count = 1
         steps = ["Todos los valores coinciden: una sola clase."]
     elif rule is BinningRule.FREEDMAN_DIACONIS:
-        fd_count, not_applicable = _freedman_diaconis_class_count(numbers)
-        if fd_count is not None:
-            effective_count = fd_count
-            steps = [
-                f"Regla de Freedman-Diaconis: a = 2·RIC·n^(−1/3) ⇒ "
-                f"k = ⌈({format_number(highest)} − {format_number(lowest)}) / a⌉ = "
-                f"{effective_count}."
-            ]
+        freedman_diaconis = _freedman_diaconis(numbers, quantile_type)
+        if freedman_diaconis.class_count is not None:
+            effective_count = freedman_diaconis.class_count
+            steps = [f"Regla de Freedman-Diaconis, {freedman_diaconis.steps}."]
         else:
             effective_count = _pow2_class_count(n)
             fallback = (
-                f"La regla de Freedman-Diaconis no es aplicable a estos datos: {not_applicable}. "
-                f"Se usa la regla 2^k ≥ n."
+                "La regla de Freedman-Diaconis no es aplicable a estos datos: "
+                f"{freedman_diaconis.not_applicable}. Se usa la regla 2^k ≥ n."
             )
             steps = [
                 fallback,
@@ -563,7 +606,7 @@ def _layout(numbers: Sequence[float], rule: BinningRule, overrides: _Overrides) 
 
 
 def _alternative(
-    numbers: Sequence[float], rule: BinningRule, options: CalcOptions, layout: _Layout
+    numbers: tuple[float, ...], rule: BinningRule, options: CalcOptions, layout: _Layout
 ) -> str:
     """Qué división habría dado la otra regla de la Tabla 17 (RF-EXP-05)."""
     if rule is BinningRule.MANUAL and options.binning_rule is not BinningRule.MANUAL:
@@ -574,7 +617,7 @@ def _alternative(
         current = BinningRule.POW2 if rule is BinningRule.MANUAL else rule
         other = BinningRule.FREEDMAN_DIACONIS if current is BinningRule.POW2 else BinningRule.POW2
         prefix = f"Con {_RULE_NAME[other]}"
-    alternative = _layout(numbers, other, _Overrides())
+    alternative = _layout(numbers, other, _Overrides(), options.quantile_type)
     if (alternative.class_count, alternative.width) == (layout.class_count, layout.width):
         return f"{prefix} saldría la misma división."
     classes = "1 clase" if alternative.class_count == 1 else f"{alternative.class_count} clases"
@@ -583,20 +626,20 @@ def _alternative(
 
 def _interval_table(
     variable: Variable,
-    numbers: Sequence[float],
+    numbers: tuple[float, ...],
     options: CalcOptions,
     overrides: _Overrides,
     warnings: list[str],
     info: MeasureInfo,
 ) -> FrequencyTable:
     rule = BinningRule.MANUAL if overrides.any_set else options.binning_rule
-    layout = _layout(numbers, rule, overrides)
+    layout = _layout(numbers, rule, overrides, options.quantile_type)
 
     classes = _by_interval(numbers, layout)
     explanation = Explanation(
         definition=info.definition,
         formula_latex=_RULE_FORMULA[rule] + _COMMON_FORMULA,
-        convention=f"{_RULE_CONVENTION[rule]} {_CLOSURE}",
+        convention=_rule_convention(rule, options),
         substitution=" ".join(layout.steps),
         reference=info.reference,
         alternative=_alternative(numbers, rule, options, layout),
@@ -648,7 +691,7 @@ def not_computable_table(
     else:
         rule = options.binning_rule
         formula = _RULE_FORMULA[rule] + _COMMON_FORMULA
-        convention = f"{_RULE_CONVENTION[rule]} {_CLOSURE}"
+        convention = _rule_convention(rule, options)
     return not_computable(
         "tabla_frecuencias",
         used_n=0,

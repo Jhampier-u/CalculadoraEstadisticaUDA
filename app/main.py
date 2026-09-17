@@ -18,7 +18,6 @@ import time
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from functools import partial
-from importlib.metadata import version
 from typing import Any
 
 from fastapi import FastAPI
@@ -55,6 +54,7 @@ from app.security import CrossOriginMiddleware, ExtensionStaticFiles, ResponseHe
 from app.services.chart_images import ChartRenderer
 from app.services.health import DependencyCheck, check_engine
 from app.services.tutorial import tutorial_seed
+from core.version import ENGINE_VERSION
 
 __all__ = ["HEALTH_TIMEOUT_SLACK_SECONDS", "create_app"]
 
@@ -179,7 +179,9 @@ def create_app(
         summary="Estadística descriptiva, gráficos y tamaño de muestra, con el método de cada resultado.",
         description=_DESCRIPTION,
         openapi_tags=_TAGS,
-        version=version("ce-uda"),
+        # La del proyecto, que es la del motor (tests/unit/test_version.py): leída del código y no
+        # de los metadatos instalados, que una instalación editable no actualiza al subir la versión.
+        version=ENGINE_VERSION,
         openapi_url=f"{API_PREFIX}/openapi.json",
         # La documentación navegable la sirve app.pages.api_docs con Swagger UI del propio
         # repositorio: la de serie lo pide a jsDelivr y a fastapi.tiangolo.com (E-27).

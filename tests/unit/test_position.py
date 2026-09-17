@@ -36,6 +36,7 @@ from core.position import (
     minimum,
     percentile,
     quantile,
+    quantile_value,
     quartile,
 )
 
@@ -310,6 +311,24 @@ def test_los_cuantiles_extremos_son_el_minimo_y_el_maximo(puntaje: Variable) -> 
 
 
 # ─────────────────── percentiles ───────────────────
+
+
+@pytest.mark.parametrize("opciones", [TIPO_7, TIPO_6], ids=["tipo_7", "tipo_6"])
+@pytest.mark.parametrize("p", [0.0, 0.1, 0.25, 0.5, 0.75, 0.9, 1.0])
+def test_el_valor_del_cuantil_sin_explicacion_es_el_del_cuantil_explicado(
+    puntaje: Variable, opciones: CalcOptions, p: float
+) -> None:
+    """La regla de Freedman-Diaconis pide el número sin explicación (Anexo A.4): el mismo."""
+    assert (
+        quantile_value(ORDENADOS, p, opciones.quantile_type) == quantile(puntaje, p, opciones).value
+    )
+
+
+def test_el_valor_del_cuantil_sin_valores_o_fuera_de_rango_se_rechaza() -> None:
+    with pytest.raises(DomainError, match="al menos un valor"):
+        quantile_value((), 0.5, QuantileType.TYPE_7)
+    with pytest.raises(DomainError, match="entre 0 y 1"):
+        quantile_value(ORDENADOS, 1.5, QuantileType.TYPE_6)
 
 
 def test_el_percentil_es_el_cuantil_de_orden_p_partido_por_cien(puntaje: Variable) -> None:
