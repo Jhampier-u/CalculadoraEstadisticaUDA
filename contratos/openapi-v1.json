@@ -4,7 +4,7 @@
     "title": "Calculadora Estadística UDA",
     "summary": "Estadística descriptiva, gráficos y tamaño de muestra, con el método de cada resultado.",
     "description": "Interfaz de programación de la Calculadora Estadística UDA (Tabla 14 de la ERS).\n\n- **Nombres.** Los campos llevan los nombres del modelo de dominio de la ERS, en\n  español: `conjuntoId`, `nValido`, `motorVersion`.\n- **Determinismo.** Los mismos datos con las mismas opciones dan siempre la misma\n  respuesta, y toda respuesta de cálculo declara la versión del motor que la produjo\n  (RF-API-02, RF-API-04).\n- **Explicación.** Cada medida calculada llega con su definición, fórmula, convenio,\n  sustitución numérica y referencia (RF-EXP-02).\n- **Errores.** Todo error responde con `{codigo, mensaje, detalles}`; cada detalle\n  localiza el problema por campo y, en los datos, por fila y columna (RF-API-03).\n- **Ejemplos.** Todos salen del Anexo B de la ERS, y los resultados los ha calculado\n  el propio motor.\n",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "paths": {
     "/api/v1/datasets": {
@@ -262,6 +262,8 @@
                             "percentil",
                             "cv",
                             "error_tipico",
+                            "asimetria",
+                            "curtosis",
                             "tabla_frecuencias",
                             "diagrama_caja"
                           ],
@@ -1104,6 +1106,8 @@
                             "percentil",
                             "cv",
                             "error_tipico",
+                            "asimetria",
+                            "curtosis",
                             "tabla_frecuencias",
                             "diagrama_caja"
                           ],
@@ -1512,6 +1516,8 @@
                             "percentil",
                             "cv",
                             "error_tipico",
+                            "asimetria",
+                            "curtosis",
                             "tabla_frecuencias",
                             "diagrama_caja"
                           ],
@@ -2216,6 +2222,14 @@
                           "motivo": "El error típico de la media exige escala métrica, y «Puntaje» es nominal: se obtiene de la desviación típica, que exige valores numéricos."
                         },
                         {
+                          "clave": "asimetria",
+                          "motivo": "El coeficiente de asimetría exige escala métrica, y «Puntaje» es nominal: mide distancias a la media, y la distancia entre dos categorías no está definida."
+                        },
+                        {
+                          "clave": "curtosis",
+                          "motivo": "El coeficiente de curtosis exige escala métrica, y «Puntaje» es nominal: mide distancias a la media, y la distancia entre dos categorías no está definida."
+                        },
+                        {
                           "clave": "diagrama_caja",
                           "motivo": "El diagrama de caja exige escala métrica u ordinal, y «Puntaje» es nominal: se construye con los cuartiles, que ordenan las observaciones, y las categorías de una variable nominal no tienen orden. Si sus categorías siguen un orden natural, declárela ordinal."
                         }
@@ -2447,6 +2461,8 @@
                       "ric",
                       "cv",
                       "error_tipico",
+                      "asimetria",
+                      "curtosis",
                       "tabla_frecuencias",
                       "diagrama_caja"
                     ]
@@ -2524,7 +2540,7 @@
                     "value": {
                       "id": "6650a1b2c3d4e5f6a7b8ca01",
                       "conjuntoId": "6650a1b2c3d4e5f6a7b8c9d0",
-                      "motorVersion": "1.0.0",
+                      "motorVersion": "1.1.0",
                       "creadoEn": "2026-09-13T15:00:00Z",
                       "opciones": {
                         "baseVarianza": "muestral",
@@ -2926,6 +2942,46 @@
                               }
                             },
                             {
+                              "tipo": "medida",
+                              "clave": "asimetria",
+                              "etiqueta": "Coeficiente de asimetría",
+                              "orden": null,
+                              "valor": -1.09898914475716,
+                              "valorPresentado": "-1.099",
+                              "nUsado": 24,
+                              "nOmitido": 0,
+                              "advertencias": [],
+                              "explicacion": {
+                                "definicion": "Dice si los datos se reparten por igual a los dos lados de la media o se alargan hacia uno de ellos. Vale cero en una distribución simétrica, es negativo si la cola larga queda hacia los valores bajos y positivo si queda hacia los altos.",
+                                "formulaLatex": "g_1 = \\frac{m_3}{m_2^{3/2}},\\quad m_r = \\frac{1}{n}\\sum_{i=1}^{n}(x_i - \\bar{x})^r",
+                                "convenio": "Estimador sesgado: momentos centrales divididos entre n, sea cual sea la base de la varianza del convenio (Anexo A.7). Sumas exactas con corrección del error de redondeo de la media.",
+                                "sustitucion": "x̄ = 74.125 ; Σ(xᵢ − x̄)² = 4034.625 ; Σ(xᵢ − x̄)³ = (62 − 74.125)³ + (71 − 74.125)³ + (68 − 74.125)³ + … + (67 − 74.125)³ = -57490.03125   [enumeración abreviada: 24 valores en total] ; m₂ = 4034.625 / 24 = 168.109375 ; m₃ = -57490.03125 / 24 = -2395.417969 ; g₁ = m₃ / m₂^(3/2) = -2395.417969 / 168.109375^(3/2) = -1.098989",
+                                "referencia": "Lind, cap. 4; Joanes y Gill (1998); NIST/SEMATECH, e-Handbook of Statistical Methods, 1.3.5.11.",
+                                "alternativa": "Con el estimador corregido por sesgo, G₁ = g₁ √(n(n − 1)) / (n − 2), el que dan Excel (COEFICIENTE.ASIMETRIA) y SPSS, valdría -1.173654.",
+                                "ordenacion": null
+                              }
+                            },
+                            {
+                              "tipo": "medida",
+                              "clave": "curtosis",
+                              "etiqueta": "Coeficiente de curtosis",
+                              "orden": null,
+                              "valor": 2.3889231184321105,
+                              "valorPresentado": "2.389",
+                              "nUsado": 24,
+                              "nOmitido": 0,
+                              "advertencias": [],
+                              "explicacion": {
+                                "definicion": "Dice cuánto pesan los valores alejados de la media en comparación con una distribución normal. Se da como exceso sobre la normal: vale cero en ella, es positivo cuando hay más valores extremos y negativo cuando hay menos.",
+                                "formulaLatex": "g_2 = \\frac{m_4}{m_2^{2}} - 3,\\quad m_r = \\frac{1}{n}\\sum_{i=1}^{n}(x_i - \\bar{x})^r",
+                                "convenio": "Exceso de curtosis, que vale 0 en la distribución normal. Estimador sesgado: momentos centrales divididos entre n, sea cual sea la base de la varianza del convenio (Anexo A.7). Sumas exactas con corrección del error de redondeo de la media.",
+                                "sustitucion": "x̄ = 74.125 ; Σ(xᵢ − x̄)² = 4034.625 ; Σ(xᵢ − x̄)⁴ = (62 − 74.125)⁴ + (71 − 74.125)⁴ + (68 − 74.125)⁴ + … + (67 − 74.125)⁴ = 3655081.763672   [enumeración abreviada: 24 valores en total] ; m₂ = 4034.625 / 24 = 168.109375 ; m₄ = 3655081.763672 / 24 = 152295.073486 ; g₂ = m₄ / m₂² − 3 = 152295.073486 / 168.109375² − 3 = 2.388923",
+                                "referencia": "Joanes y Gill (1998); NIST/SEMATECH, e-Handbook of Statistical Methods, 1.3.5.11.",
+                                "alternativa": "Con el estimador corregido por sesgo, G₂ = ((n + 1) g₂ + 6)(n − 1) / ((n − 2)(n − 3)), el que dan Excel (CURTOSIS) y SPSS, valdría 3.271928.",
+                                "ordenacion": null
+                              }
+                            },
+                            {
                               "tipo": "tabla_frecuencias",
                               "clave": "tabla_frecuencias",
                               "etiqueta": "Tabla de frecuencias",
@@ -3064,7 +3120,7 @@
                     "value": {
                       "id": "6650a1b2c3d4e5f6a7b8ca02",
                       "conjuntoId": "6650a1b2c3d4e5f6a7b8c9d0",
-                      "motorVersion": "1.0.0",
+                      "motorVersion": "1.1.0",
                       "creadoEn": "2026-09-13T15:00:00Z",
                       "opciones": {
                         "baseVarianza": "muestral",
@@ -3232,7 +3288,7 @@
                     "value": {
                       "id": "6650a1b2c3d4e5f6a7b8ca03",
                       "conjuntoId": "6650a1b2c3d4e5f6a7b8c9e0",
-                      "motorVersion": "1.0.0",
+                      "motorVersion": "1.1.0",
                       "creadoEn": "2026-09-13T15:00:00Z",
                       "opciones": {
                         "baseVarianza": "muestral",
@@ -3821,7 +3877,7 @@
                     "value": {
                       "id": "6650a1b2c3d4e5f6a7b8ca01",
                       "conjuntoId": "6650a1b2c3d4e5f6a7b8c9d0",
-                      "motorVersion": "1.0.0",
+                      "motorVersion": "1.1.0",
                       "creadoEn": "2026-09-13T15:00:00Z",
                       "opciones": {
                         "baseVarianza": "muestral",
@@ -4223,6 +4279,46 @@
                               }
                             },
                             {
+                              "tipo": "medida",
+                              "clave": "asimetria",
+                              "etiqueta": "Coeficiente de asimetría",
+                              "orden": null,
+                              "valor": -1.09898914475716,
+                              "valorPresentado": "-1.099",
+                              "nUsado": 24,
+                              "nOmitido": 0,
+                              "advertencias": [],
+                              "explicacion": {
+                                "definicion": "Dice si los datos se reparten por igual a los dos lados de la media o se alargan hacia uno de ellos. Vale cero en una distribución simétrica, es negativo si la cola larga queda hacia los valores bajos y positivo si queda hacia los altos.",
+                                "formulaLatex": "g_1 = \\frac{m_3}{m_2^{3/2}},\\quad m_r = \\frac{1}{n}\\sum_{i=1}^{n}(x_i - \\bar{x})^r",
+                                "convenio": "Estimador sesgado: momentos centrales divididos entre n, sea cual sea la base de la varianza del convenio (Anexo A.7). Sumas exactas con corrección del error de redondeo de la media.",
+                                "sustitucion": "x̄ = 74.125 ; Σ(xᵢ − x̄)² = 4034.625 ; Σ(xᵢ − x̄)³ = (62 − 74.125)³ + (71 − 74.125)³ + (68 − 74.125)³ + … + (67 − 74.125)³ = -57490.03125   [enumeración abreviada: 24 valores en total] ; m₂ = 4034.625 / 24 = 168.109375 ; m₃ = -57490.03125 / 24 = -2395.417969 ; g₁ = m₃ / m₂^(3/2) = -2395.417969 / 168.109375^(3/2) = -1.098989",
+                                "referencia": "Lind, cap. 4; Joanes y Gill (1998); NIST/SEMATECH, e-Handbook of Statistical Methods, 1.3.5.11.",
+                                "alternativa": "Con el estimador corregido por sesgo, G₁ = g₁ √(n(n − 1)) / (n − 2), el que dan Excel (COEFICIENTE.ASIMETRIA) y SPSS, valdría -1.173654.",
+                                "ordenacion": null
+                              }
+                            },
+                            {
+                              "tipo": "medida",
+                              "clave": "curtosis",
+                              "etiqueta": "Coeficiente de curtosis",
+                              "orden": null,
+                              "valor": 2.3889231184321105,
+                              "valorPresentado": "2.389",
+                              "nUsado": 24,
+                              "nOmitido": 0,
+                              "advertencias": [],
+                              "explicacion": {
+                                "definicion": "Dice cuánto pesan los valores alejados de la media en comparación con una distribución normal. Se da como exceso sobre la normal: vale cero en ella, es positivo cuando hay más valores extremos y negativo cuando hay menos.",
+                                "formulaLatex": "g_2 = \\frac{m_4}{m_2^{2}} - 3,\\quad m_r = \\frac{1}{n}\\sum_{i=1}^{n}(x_i - \\bar{x})^r",
+                                "convenio": "Exceso de curtosis, que vale 0 en la distribución normal. Estimador sesgado: momentos centrales divididos entre n, sea cual sea la base de la varianza del convenio (Anexo A.7). Sumas exactas con corrección del error de redondeo de la media.",
+                                "sustitucion": "x̄ = 74.125 ; Σ(xᵢ − x̄)² = 4034.625 ; Σ(xᵢ − x̄)⁴ = (62 − 74.125)⁴ + (71 − 74.125)⁴ + (68 − 74.125)⁴ + … + (67 − 74.125)⁴ = 3655081.763672   [enumeración abreviada: 24 valores en total] ; m₂ = 4034.625 / 24 = 168.109375 ; m₄ = 3655081.763672 / 24 = 152295.073486 ; g₂ = m₄ / m₂² − 3 = 152295.073486 / 168.109375² − 3 = 2.388923",
+                                "referencia": "Joanes y Gill (1998); NIST/SEMATECH, e-Handbook of Statistical Methods, 1.3.5.11.",
+                                "alternativa": "Con el estimador corregido por sesgo, G₂ = ((n + 1) g₂ + 6)(n − 1) / ((n − 2)(n − 3)), el que dan Excel (CURTOSIS) y SPSS, valdría 3.271928.",
+                                "ordenacion": null
+                              }
+                            },
+                            {
                               "tipo": "tabla_frecuencias",
                               "clave": "tabla_frecuencias",
                               "etiqueta": "Tabla de frecuencias",
@@ -4354,7 +4450,7 @@
                           ]
                         }
                       ],
-                      "motorVersionVigente": "1.0.0"
+                      "motorVersionVigente": "1.1.0"
                     },
                     "description": "motorVersion coincide con motorVersionVigente: recalcular daría lo mismo."
                   }
@@ -4732,7 +4828,7 @@
                       "advertencias": [],
                       "png": null,
                       "svg": null,
-                      "motorVersion": "1.0.0"
+                      "motorVersion": "1.1.0"
                     }
                   }
                 }
@@ -5061,7 +5157,7 @@
                         "alternativa": null,
                         "ordenacion": null
                       },
-                      "motorVersion": "1.0.0"
+                      "motorVersion": "1.1.0"
                     }
                   },
                   "M-2": {
@@ -5092,7 +5188,7 @@
                         "alternativa": "Sin la corrección por población finita harían falta 385.",
                         "ordenacion": null
                       },
-                      "motorVersion": "1.0.0"
+                      "motorVersion": "1.1.0"
                     }
                   },
                   "M-3": {
@@ -5123,7 +5219,7 @@
                         "alternativa": null,
                         "ordenacion": null
                       },
-                      "motorVersion": "1.0.0"
+                      "motorVersion": "1.1.0"
                     }
                   },
                   "M-4": {
@@ -5154,7 +5250,7 @@
                         "alternativa": "Sin la corrección por población finita harían falta 217.",
                         "ordenacion": null
                       },
-                      "motorVersion": "1.0.0"
+                      "motorVersion": "1.1.0"
                     }
                   },
                   "M-5": {
@@ -5183,7 +5279,7 @@
                         "alternativa": null,
                         "ordenacion": null
                       },
-                      "motorVersion": "1.0.0"
+                      "motorVersion": "1.1.0"
                     }
                   }
                 }
@@ -5760,6 +5856,26 @@
                             "metrica"
                           ],
                           "referencia": "Lind, cap. 8."
+                        },
+                        {
+                          "clave": "asimetria",
+                          "nombre": "Coeficiente de asimetría",
+                          "definicion": "Dice si los datos se reparten por igual a los dos lados de la media o se alargan hacia uno de ellos. Vale cero en una distribución simétrica, es negativo si la cola larga queda hacia los valores bajos y positivo si queda hacia los altos.",
+                          "formulaLatex": "g_1 = \\frac{m_3}{m_2^{3/2}},\\quad m_r = \\frac{1}{n}\\sum_{i=1}^{n}(x_i - \\bar{x})^r",
+                          "escalasAdmitidas": [
+                            "metrica"
+                          ],
+                          "referencia": "Lind, cap. 4; Joanes y Gill (1998); NIST/SEMATECH, e-Handbook of Statistical Methods, 1.3.5.11."
+                        },
+                        {
+                          "clave": "curtosis",
+                          "nombre": "Coeficiente de curtosis",
+                          "definicion": "Dice cuánto pesan los valores alejados de la media en comparación con una distribución normal. Se da como exceso sobre la normal: vale cero en ella, es positivo cuando hay más valores extremos y negativo cuando hay menos.",
+                          "formulaLatex": "g_2 = \\frac{m_4}{m_2^{2}} - 3,\\quad m_r = \\frac{1}{n}\\sum_{i=1}^{n}(x_i - \\bar{x})^r",
+                          "escalasAdmitidas": [
+                            "metrica"
+                          ],
+                          "referencia": "Joanes y Gill (1998); NIST/SEMATECH, e-Handbook of Statistical Methods, 1.3.5.11."
                         },
                         {
                           "clave": "tabla_frecuencias",

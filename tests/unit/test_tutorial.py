@@ -66,6 +66,7 @@ SIN_FORMULA = {
     "tendencia_central": "una familia de medidas no tiene fórmula: cada medida tiene la suya",
     "dispersion": "una familia de medidas no tiene fórmula: cada medida tiene la suya",
     "posicion": "una familia de medidas no tiene fórmula: cada medida tiene la suya",
+    "forma": "una familia de medidas no tiene fórmula: cada medida tiene la suya",
 }
 """Los términos que nombran un cálculo sin tener una fórmula propia («cuando proceda»)."""
 
@@ -162,6 +163,9 @@ def test_cada_entrada_nueva_lleva_ejemplo_numerico_y_referencia_bibliografica(
         ("tendencia_central", ("74.125", "73.5", "68")),
         ("dispersion", ("175.418478", "13.244564", "15.5")),
         ("posicion", ("32", "83.5", "95")),
+        ("coeficiente_de_asimetria", ("-1.098989", "m₂ = 4034.625 / 24 = 168.109375")),
+        ("coeficiente_de_curtosis", ("2.388923",)),
+        ("forma", ("-1.098989", "2.388923")),
         ("puntuacion_z", ("1.959964",)),
         ("correccion_por_poblacion_finita", ("278",)),
     ],

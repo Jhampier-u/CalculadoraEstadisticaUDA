@@ -60,8 +60,8 @@ POR_ESCALA = {Scale.METRIC: PUNTAJE, Scale.ORDINAL: SATISFACCION, Scale.NOMINAL:
 
 # ─────────────────────────────── Tabla 16 ───────────────────────────────
 
-# Columnas «Clave» y «Escalas admitidas», en el orden del documento. Asimetría y curtosis
-# tienen prioridad C y el motor no las implementa, así que no figuran.
+# Columnas «Clave» y «Escalas admitidas», en el orden del documento. Desde el motor 1.1.0 están
+# todas, también la asimetría y la curtosis, de prioridad C.
 TABLA_16 = """
 n            | Métrica, ordinal, nominal
 n_omitido    | Métrica, ordinal, nominal
@@ -81,6 +81,8 @@ ric          | Métrica
 percentil    | Métrica, ordinal
 cv           | Métrica
 error_tipico | Métrica
+asimetria    | Métrica
+curtosis     | Métrica
 """
 
 _ESCALAS = {"métrica": Scale.METRIC, "ordinal": Scale.ORDINAL, "nominal": Scale.NOMINAL}
@@ -123,10 +125,23 @@ def test_una_nominal_solo_admite_recuentos_moda_y_tabla_de_frecuencias() -> None
     assert admitted_measures(Scale.NOMINAL) == ("n", "n_omitido", "moda", "tabla_frecuencias")
 
 
-@pytest.mark.parametrize("clave", ["asimetria", "curtosis", "promedio"])
+@pytest.mark.parametrize("clave", ["promedio", "coeficiente_gini", "cuantil"])
 def test_una_medida_que_el_motor_no_implementa_no_esta_en_la_matriz(clave: str) -> None:
+    """«cuantil» está en el catálogo, pero no se pide en un análisis: se pide el percentil."""
     with pytest.raises(DomainError, match=clave):
         measure_scales(clave)
+
+
+@pytest.mark.parametrize("clave", ["asimetria", "curtosis"])
+def test_la_asimetria_y_la_curtosis_de_una_ordinal_se_rechazan_porque_miden_distancias(
+    clave: str,
+) -> None:
+    """Tabla 16: solo escala métrica. Anexo A.7: los momentos son potencias de desviaciones."""
+    for variable in (SATISFACCION, FACULTAD):
+        rechazo = check_measure(clave, variable)
+        assert rechazo is not None
+        assert rechazo.admitted_scales == (Scale.METRIC,)
+        assert "distancia" in rechazo.reason
 
 
 # ─────────────────────────────── Tabla 18 ───────────────────────────────

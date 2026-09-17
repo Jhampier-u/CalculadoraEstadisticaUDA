@@ -206,9 +206,12 @@ def test_las_medidas_ofrecidas_van_agrupadas_y_en_el_orden_de_la_tabla_16() -> N
         "tendencia_central",
         "dispersion",
         "posicion",
+        "forma",
         "otras",
         "tablas",
     ]
+    (forma,) = [grupo for grupo in seleccion.measures if grupo.key == "forma"]
+    assert [opcion.key for opcion in forma.options] == ["asimetria", "curtosis"]
     orden = list(MEASURE_RULES)
     ofrecidas = _ofrecidas(seleccion)
     for grupo in seleccion.measures:
@@ -238,11 +241,11 @@ def test_lo_elegido_se_marca_y_lo_que_deja_de_admitirse_se_retira_diciendo_por_q
 
 
 def test_una_medida_desconocida_no_se_ofrece_ni_se_retira() -> None:
-    seleccion = _seleccion(variables=("Puntaje",), medidas=("curtosis",))
+    seleccion = _seleccion(variables=("Puntaje",), medidas=("coeficiente_gini",))
     assert seleccion.withdrawn == ()
-    assert "curtosis" not in _ofrecidas(seleccion)
+    assert "coeficiente_gini" not in _ofrecidas(seleccion)
     with pytest.raises(SelectionError):
-        measure_reasons(_conjunto(), ("Puntaje",), "curtosis")
+        measure_reasons(_conjunto(), ("Puntaje",), "coeficiente_gini")
 
 
 # ─────────────────────────────── percentiles ───────────────────────────────

@@ -44,10 +44,12 @@ from core.boxplot import box_plot, ordinal_box_plot
 from core.descriptive import (
     count,
     cv,
+    kurtosis,
     mean,
     median,
     missing_count,
     mode,
+    skewness,
     standard_error,
     std_dev,
     total,
@@ -295,6 +297,13 @@ class MedidaNivel2:
 
     funcion_scipy: str
     funcion_r: str
+    puede_ser_nula: bool = False
+    """Si el valor exacto puede ser cero con datos que varían: la asimetría y la curtosis.
+
+    Con un valor exacto nulo, el error relativo no está definido para ninguna implementación en
+    coma flotante (:func:`discrepancia_ante_cero_exacto`). Las demás medidas del nivel 2 solo
+    valen cero con datos idénticos, y entonces valen cero exacto en todas las implementaciones.
+    """
 
 
 def _medidas_nivel_2() -> tuple[MedidaNivel2, ...]:
@@ -315,6 +324,11 @@ def _medidas_nivel_2() -> tuple[MedidaNivel2, ...]:
         MedidaNivel2("cv_muestral", "Coeficiente de variación (n − 1)", False, "scipy.stats.variation(ddof=1)", "sd / mean · 100"),
         MedidaNivel2("cv_poblacional", "Coeficiente de variación (n)", False, "scipy.stats.variation(ddof=0)", "√(var · (n − 1) / n) / mean · 100"),
         MedidaNivel2("error_tipico", "Error típico de la media", False, "scipy.stats.sem", "sd / √n"),
+        MedidaNivel2("asimetria", "Coeficiente de asimetría", False, "scipy.stats.skew(bias=True)",
+                     "mean(d²·d) / mean(d²)^(3/2)", puede_ser_nula=True),
+        MedidaNivel2("curtosis", "Coeficiente de curtosis", False,
+                     "scipy.stats.kurtosis(fisher=True, bias=True)", "mean(d²·d²) / mean(d²)² − 3",
+                     puede_ser_nula=True),
     ]  # fmt: skip
     for tipo, parametros in ((7, "alphap=1, betap=1"), (6, "alphap=0, betap=0")):
         mquantiles = f"scipy.stats.mstats.mquantiles({parametros})"
@@ -358,6 +372,8 @@ def valores_del_motor(conjunto: Conjunto) -> dict[str, Valores]:
         "cv_muestral": (_numero(cv(v, MUESTRAL)),),
         "cv_poblacional": (_numero(cv(v, POBLACIONAL)),),
         "error_tipico": (_numero(standard_error(v)),),
+        "asimetria": (_numero(skewness(v)),),
+        "curtosis": (_numero(kurtosis(v)),),
     }
     for opciones, tipo in ((TIPO_7, 7), (TIPO_6, 6)):
         for k in (1, 2, 3):
@@ -408,6 +424,8 @@ def valores_de_scipy(conjunto: Conjunto) -> dict[str, Valores]:
             "cv_muestral": _sin_nan(stats.variation(x, ddof=1) * 100),
             "cv_poblacional": _sin_nan(stats.variation(x, ddof=0) * 100),
             "error_tipico": _sin_nan(stats.sem(x, ddof=1)),
+            "asimetria": _sin_nan(stats.skew(x, bias=True)),
+            "curtosis": _sin_nan(stats.kurtosis(x, fisher=True, bias=True)),
         }
         for (alfa, beta), interpolacion, tipo in (((1, 1), "linear", 7), ((0, 0), "weibull", 6)):
             cuartiles = mstats.mquantiles(x, prob=[0.25, 0.5, 0.75], alphap=alfa, betap=beta)
@@ -544,6 +562,50 @@ def discrepancia(obtenidos: Valores, referencias: Valores, *, exacta: bool) -> f
     )
 
 
+def forma_exactamente_nula(validos: tuple[float, ...]) -> dict[str, bool]:
+    """Si la asimetría y la curtosis de unos datos valen cero exacto, en aritmética racional.
+
+    Cada doble es un racional cuyo denominador es una potencia de dos. Con K, el mayor de ellos,
+    los valores son los enteros Xᵢ = xᵢ·K, y las desviaciones multiplicadas por n·K, los enteros
+    Dᵢ = n·Xᵢ − ΣXⱼ. Con Aᵣ = ΣDᵢʳ, g₁ = √n·A₃ / A₂^(3/2) vale cero si y solo si A₃ = 0, y
+    g₂ = n·A₄ / A₂² − 3, si y solo si n·A₄ = 3·A₂². Sin variación, A₂ = 0 y no hay coeficiente,
+    ni nulo ni de otro valor.
+    """
+    n = len(validos)
+    fracciones = [valor.as_integer_ratio() for valor in validos]
+    comun = max((denominador for _, denominador in fracciones), default=1)
+    enteros = [numerador * (comun // denominador) for numerador, denominador in fracciones]
+    suma = sum(enteros)
+    desviaciones = [n * entero - suma for entero in enteros]
+    cuadrados = [d * d for d in desviaciones]
+    a2 = sum(cuadrados)
+    if a2 == 0:
+        return {"asimetria": False, "curtosis": False}
+    a3 = sum(c * d for c, d in zip(cuadrados, desviaciones, strict=True))
+    a4 = sum(c * c for c in cuadrados)
+    return {"asimetria": a3 == 0, "curtosis": n * a4 == 3 * a2 * a2}
+
+
+def discrepancia_ante_cero_exacto(obtenidos: Valores, referencias: Valores) -> float:
+    """El criterio cuando el valor exacto de la medida es cero y los datos varían.
+
+    El error relativo no está definido: frente a un cero exacto, cualquier implementación en coma
+    flotante devuelve ruido de redondeo, y SciPy y R no coinciden ni entre sí, a veces ni en el
+    signo. Se exige lo único que tiene sentido sin ser más laxo: que el motor quede al menos tan
+    cerca del valor exacto como la referencia. Si la referencia da el cero exacto, el motor tiene
+    que darlo; «no calculable» solo concuerda con «no calculable», como siempre.
+    """
+    if len(obtenidos) != len(referencias):
+        return math.inf
+    for obtenido, referencia in zip(obtenidos, referencias, strict=True):
+        if obtenido is None or referencia is None:
+            if obtenido is not referencia:
+                return math.inf
+        elif abs(obtenido) > abs(referencia):
+            return math.inf
+    return 0.0
+
+
 @dataclass(frozen=True)
 class Contraste:
     """Resultado agregado de una medida del nivel 2 sobre todos los conjuntos."""
@@ -556,10 +618,26 @@ class Contraste:
 
     peor_scipy: str
     peor_r: str
+    ceros_exactos: int = 0
+    """Conjuntos en los que el valor exacto de la medida es cero con datos que varían."""
+
+    ruido_motor: float = 0.0
+    """En esos conjuntos, el mayor valor absoluto que da el motor: su ruido de redondeo."""
+
+    ruido_scipy: float = 0.0
+    ruido_r: float = 0.0
+    """``NaN`` si R no ha podido ejecutarse."""
 
     @property
     def criterio(self) -> str:
-        return "igualdad exacta" if self.medida.exacta else "error relativo ≤ 1 × 10⁻¹⁰"
+        if self.medida.exacta:
+            return "igualdad exacta"
+        if self.medida.puede_ser_nula:
+            return (
+                "error relativo ≤ 1 × 10⁻¹⁰; con valor exacto nulo, al menos tan cerca de cero "
+                "como la referencia"
+            )
+        return "error relativo ≤ 1 × 10⁻¹⁰"
 
     @property
     def cumple(self) -> bool:
@@ -604,25 +682,37 @@ def nivel2(
     except ReferenciaNoDisponibleError as fallo:
         problema_r = str(fallo)
 
+    nulos = [forma_exactamente_nula(conjunto.validos) for conjunto in conjuntos]
     contrastes: list[Contraste] = []
     for medida in MEDIDAS_NIVEL_2:
-        comparaciones = 0
+        comparaciones = ceros = 0
         errores = {"scipy": 0.0, "r": 0.0 if r is not None else math.nan}
         peores = {"scipy": "", "r": ""}
+        ruidos = {"motor": 0.0, "scipy": 0.0, "r": 0.0 if r is not None else math.nan}
         for i, conjunto in enumerate(conjuntos):
             obtenido = motor[i][medida.clave]
             comparaciones += 1 if medida.exacta else len(obtenido)
             referencias = {"scipy": scipy_[i][medida.clave]}
             if r is not None:
                 referencias["r"] = r[i][medida.clave]
+            nulo = medida.puede_ser_nula and nulos[i][medida.clave]
+            if nulo:
+                ceros += 1
+                for nombre, valores in {"motor": obtenido, **referencias}.items():
+                    ruido = max((abs(v) for v in valores if v is not None), default=0.0)
+                    ruidos[nombre] = max(ruidos[nombre], ruido)
             for nombre, referencia in referencias.items():
-                error = discrepancia(obtenido, referencia, exacta=medida.exacta)
+                if nulo:
+                    error = discrepancia_ante_cero_exacto(obtenido, referencia)
+                else:
+                    error = discrepancia(obtenido, referencia, exacta=medida.exacta)
                 if error > errores[nombre]:
                     errores[nombre] = error
                     validos = len(conjunto.validos)
                     peores[nombre] = (
                         f"conjunto {i}: n = {validos}"
                         + (f" de {len(conjunto.celdas)} celdas" if conjunto.con_ausentes else "")
+                        + (", valor exacto nulo" if nulo else "")
                         + f"; motor {obtenido!r}, referencia {referencia!r}"
                     )
         contrastes.append(
@@ -633,6 +723,10 @@ def nivel2(
                 error_r=errores["r"],
                 peor_scipy=peores["scipy"],
                 peor_r=peores["r"],
+                ceros_exactos=ceros,
+                ruido_motor=ruidos["motor"],
+                ruido_scipy=ruidos["scipy"],
+                ruido_r=ruidos["r"],
             )
         )
 
@@ -690,6 +784,11 @@ def _entero(valor: float | None) -> str:
     return "no calculable" if valor is None else f"{valor:g}"
 
 
+def _con_menos(texto: str) -> str:
+    """El signo menos tipográfico con el que la ERS escribe los negativos: −1.098989."""
+    return texto.replace("-", "−")
+
+
 def _lista(valor: ResultValue) -> str:
     elementos = valor if isinstance(valor, tuple) else (valor,)
     return ", ".join(e if isinstance(e, str) else f"{e:g}" for e in elementos if e is not None)
@@ -733,14 +832,9 @@ def _tabla_36() -> list[Fila]:
         _comprueba(t, "Rango intercuartílico (tipo 6)", _seis(_numero(iqr(p, TIPO_6))), "16.500000"),
         _comprueba(t, "Coeficiente de variación", f"{_seis(_numero(cv(p)))} %", "17.867877 %"),
         _comprueba(t, "Error típico de la media", _seis(_numero(standard_error(p))), "2.703535"),
+        _comprueba(t, "Coeficiente de asimetría", _con_menos(_seis(_numero(skewness(p)))), "−1.098989"),
+        _comprueba(t, "Coeficiente de curtosis", _con_menos(_seis(_numero(kurtosis(p)))), "2.388923"),
     ]  # fmt: skip
-    for medida, esperado in (
-        ("Coeficiente de asimetría", "−1.098989"),
-        ("Coeficiente de curtosis", "2.388923"),
-    ):
-        filas.append(
-            Fila(t, medida, "no implementada", esperado, "prioridad C en la Tabla 16", None, None)
-        )
     return filas
 
 

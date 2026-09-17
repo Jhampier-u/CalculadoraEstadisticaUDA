@@ -57,6 +57,14 @@ for (i in seq_len(k)) {
   distintos <- sort(unique(y))
   frecuencias <- tabulate(match(y, distintos), nbins = length(distintos))
   moda <- if (max(frecuencias) > 1L) distintos[frecuencias == max(frecuencias)] else numeric(0)
+  # Anexo A.7: R base no trae asimetría ni curtosis. Se calculan con los momentos centrales
+  # divididos entre n, m_r = mean(d^r) con d = y - mean(y), y las potencias como productos, las
+  # mismas operaciones que el motor y que SciPy. Sin variación, m2 = 0 y no hay coeficiente.
+  d <- y - media
+  d2 <- d * d
+  m2 <- mean(d2)
+  asimetria <- if (n > 0L && m2 > 0) mean(d2 * d) / (m2 * sqrt(m2)) else NA_real_
+  curtosis <- if (n > 0L && m2 > 0) mean(d2 * d2) / (m2 * m2) - 3 else NA_real_
 
   medidas <- list(
     n = n,
@@ -74,7 +82,9 @@ for (i in seq_len(k)) {
     desv_tipica_poblacional = sqrt(varianza_n),
     cv_muestral = desviacion / media * 100,
     cv_poblacional = sqrt(varianza_n) / media * 100,
-    error_tipico = desviacion / sqrt(n)
+    error_tipico = desviacion / sqrt(n),
+    asimetria = asimetria,
+    curtosis = curtosis
   )
   for (tipo in c(7L, 6L)) {
     sufijo <- paste0("_t", tipo)

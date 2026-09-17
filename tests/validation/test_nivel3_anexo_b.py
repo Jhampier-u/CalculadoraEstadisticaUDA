@@ -22,13 +22,19 @@ def test_el_motor_reproduce_la_tabla_del_anexo_b(tabla: str) -> None:
     )
 
 
-def test_solo_la_asimetria_y_la_curtosis_quedan_fuera_del_veredicto() -> None:
-    """Las dos medidas de prioridad C no implementadas. Nada más puede quedar sin criterio."""
+def test_ninguna_fila_queda_fuera_del_veredicto() -> None:
+    """Hasta el motor 1.1.0 quedaban fuera la asimetría y la curtosis, de prioridad C, porque no
+    estaban implementadas. Ahora el Anexo B se comprueba entero: nada puede quedar sin criterio."""
     informativas = [(f.grupo, f.medida) for f in resultados().nivel3 if f.cumple is None]
-    assert informativas == [
-        ("Tabla 36", "Coeficiente de asimetría"),
-        ("Tabla 36", "Coeficiente de curtosis"),
-    ]
+    assert informativas == []
+
+
+def test_la_asimetria_y_la_curtosis_reproducen_la_tabla_36() -> None:
+    """−1.098989 y 2.388923, con el signo menos tipográfico con que los escribe la ERS."""
+    filas = {f.medida: f for f in resultados().nivel3 if f.grupo == "Tabla 36"}
+    assert filas["Coeficiente de asimetría"].obtenido == "−1.098989"
+    assert filas["Coeficiente de curtosis"].obtenido == "2.388923"
+    assert filas["Coeficiente de asimetría"].cumple and filas["Coeficiente de curtosis"].cumple
 
 
 def test_el_tercer_cuartil_distingue_los_dos_metodos() -> None:

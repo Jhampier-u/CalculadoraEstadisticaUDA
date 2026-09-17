@@ -193,6 +193,16 @@ def componer_informe(r: Resultados) -> str:
         "dos métodos de cuantil. R recibe los mismos dobles en binario, sin pasar por texto decimal."
     )
     add("")
+    add(
+        "**Asimetría y curtosis con valor exacto nulo.** Son las únicas medidas del nivel que "
+        "pueden valer cero con datos que varían: dos valores distintos, o datos simétricos. "
+        "Frente a un cero exacto, el error relativo no está definido para ninguna implementación "
+        "en coma flotante: SciPy y R devuelven ruido de redondeo, y no coinciden ni entre sí. La "
+        "batería decide qué conjuntos tienen el valor exacto nulo en aritmética racional, y en "
+        "ellos exige que el motor quede al menos tan cerca del cero como cada referencia; si la "
+        "referencia da el cero exacto, el motor tiene que darlo."
+    )
+    add("")
     if n2.problema_r is not None:
         add(f"**R no se ha ejecutado:** {_celda(n2.problema_r)}")
         add("")
@@ -207,6 +217,26 @@ def componer_informe(r: Resultados) -> str:
             f"{_error(c.error_r, exacta=exacta)} | {c.criterio} | {_resultado(c.cumple)} |"
         )
     add("")
+    nulas = [c for c in n2.contrastes if c.medida.puede_ser_nula]
+    if nulas:
+        add("### Valor exacto nulo")
+        add("")
+        add(
+            "| Medida | Conjuntos con valor exacto nulo | Mayor valor absoluto del motor | "
+            "De SciPy | De R | Resultado |"
+        )
+        add("|---|---:|---|---|---|---|")
+        for c in nulas:
+            ruidos = (c.ruido_motor, c.ruido_scipy, c.ruido_r)
+            textos = [
+                "no ejecutado" if math.isnan(ruido) else cientifico(ruido) if ruido else "0"
+                for ruido in ruidos
+            ]
+            add(
+                f"| {c.medida.etiqueta} | {_miles(c.ceros_exactos)} | {textos[0]} | {textos[1]} | "
+                f"{textos[2]} | {_resultado(c.cumple)} |"
+            )
+        add("")
     if fallos_2:
         add("### Discrepancias")
         add("")
@@ -225,7 +255,9 @@ def componer_informe(r: Resultados) -> str:
     add(
         "SciPy no tiene función propia para la suma, la mediana, la moda ni el rango; para esas "
         "medidas se usa NumPy. R no trae varianza poblacional, error típico ni coeficiente de "
-        "variación, que se obtienen de `var` y `sd` como es habitual en R."
+        "variación, que se obtienen de `var` y `sd` como es habitual en R. Tampoco trae asimetría "
+        "ni curtosis: se calculan en R base con los momentos centrales divididos entre n, sobre "
+        "d = x − mean(x), como fija el Anexo A.7."
     )
     add("")
 
@@ -287,11 +319,6 @@ def componer_informe(r: Resultados) -> str:
 
     add("## Fuera del veredicto")
     add("")
-    add(
-        "- **Asimetría y curtosis.** Figuran en la Tabla 36 y en la lista del apartado 7.3.2, "
-        "pero la Tabla 16 les asigna prioridad C y el motor todavía no las implementa. Aparecen "
-        "como filas informativas y deberán añadirse a los niveles 2 y 3 cuando se implementen."
-    )
     add(
         "- **Tabla 41, casos negativos.** No forma parte de esta batería, que contrasta valores: "
         "el prompt E-09 la limita a las Tablas 36 a 40, y sus nueve casos se comprueban con la "

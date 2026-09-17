@@ -469,7 +469,7 @@ def test_las_lineas_piden_que_ordena_su_eje_y_por_que_variable(navegador: TestCl
 
 
 def test_una_consulta_de_algo_que_no_existe_se_rechaza(navegador: TestClient) -> None:
-    for parametros in ({"medida": "curtosis"}, {"grafico": "radar"}, {}):
+    for parametros in ({"medida": "coeficiente_gini"}, {"grafico": "radar"}, {}):
         respuesta = navegador.post(
             "/fragmentos/variables/motivo",
             data={"modulo": "descriptivos", "variables": "Facultad", **parametros},

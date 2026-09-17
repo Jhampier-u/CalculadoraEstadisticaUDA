@@ -738,6 +738,9 @@ explicacion_un_caso = "1 caso"
 # dice cuál y por qué. El título es el del gráfico y el motivo, el del servicio de gráficos.
 lienzo_tarjeta_no_anadida = "No se ha añadido la tarjeta. {motivos} Quite de la selección la variable o el gráfico que no se puede generar y vuelva a calcular."
 lienzo_grafico_no_generado = "No se puede generar «{titulo}». {motivo}"
+# WP-N · La familia de la asimetría y la curtosis en el selector (Anexo A.7: «medidas complementarias de
+# forma»).
+medidas_forma = "Forma"
 
 [graficos]
 titulo_histograma = "Histograma de {variable}"

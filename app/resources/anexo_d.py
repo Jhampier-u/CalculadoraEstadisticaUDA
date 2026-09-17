@@ -283,6 +283,8 @@ INTERFACE_TERMS: Final[tuple[GlossaryTerm, ...]] = (
     ),
     _measure("casos_omitidos", "Casos omitidos", "n_omitido", illustration="n_omitido_anexo_b8"),
     _measure("casos_validos", "Casos válidos", "n"),
+    _measure("coeficiente_de_asimetria", "Coeficiente de asimetría", "asimetria"),
+    _measure("coeficiente_de_curtosis", "Coeficiente de curtosis", "curtosis"),
     GlossaryTerm(
         key="correccion_por_poblacion_finita",
         term="Corrección por población finita",
@@ -314,6 +316,13 @@ INTERFACE_TERMS: Final[tuple[GlossaryTerm, ...]] = (
         reference=_LIND_3,
     ),
     _measure("error_tipico_de_la_media", "Error típico de la media", "error_tipico"),
+    GlossaryTerm(
+        key="forma",
+        term="Forma",
+        definition="Familia de medidas que describen la forma de la distribución: el coeficiente de asimetría, que dice si los datos se alargan hacia uno de los lados de la media, y el coeficiente de curtosis, que dice cuánto pesan los valores extremos frente a una distribución normal.",
+        measure="forma",
+        reference="Lind, Marchal y Wathen, cap. 4; Joanes y Gill (1998).",
+    ),
     GlossaryTerm(
         key="frecuencia_absoluta_acumulada",
         term="Frecuencia absoluta acumulada",

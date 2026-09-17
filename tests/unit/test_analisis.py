@@ -98,8 +98,8 @@ def test_el_percentil_se_pide_con_su_orden() -> None:
 
 
 def test_una_clave_fuera_de_la_matriz_es_un_error_de_programacion() -> None:
-    with pytest.raises(DomainError, match="asimetria"):
-        request_measure("asimetria", PUNTAJE)
+    with pytest.raises(DomainError, match="coeficiente_gini"):
+        request_measure("coeficiente_gini", PUNTAJE)
 
 
 def test_la_tabla_de_frecuencias_respeta_los_intervalos_fijados_a_mano() -> None:

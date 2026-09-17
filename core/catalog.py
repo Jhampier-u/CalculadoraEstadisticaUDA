@@ -135,6 +135,31 @@ _ENTRADAS: tuple[MeasureInfo, ...] = (
         reference="Lind, cap. 8.",
     ),
     MeasureInfo(
+        key="asimetria",
+        label="Coeficiente de asimetría",
+        definition=(
+            "Dice si los datos se reparten por igual a los dos lados de la media o se alargan "
+            "hacia uno de ellos. Vale cero en una distribución simétrica, es negativo si la cola "
+            "larga queda hacia los valores bajos y positivo si queda hacia los altos."
+        ),
+        reference=(
+            "Lind, cap. 4; Joanes y Gill (1998); NIST/SEMATECH, e-Handbook of Statistical "
+            "Methods, 1.3.5.11."
+        ),
+    ),
+    MeasureInfo(
+        key="curtosis",
+        label="Coeficiente de curtosis",
+        definition=(
+            "Dice cuánto pesan los valores alejados de la media en comparación con una "
+            "distribución normal. Se da como exceso sobre la normal: vale cero en ella, es "
+            "positivo cuando hay más valores extremos y negativo cuando hay menos."
+        ),
+        reference=(
+            "Joanes y Gill (1998); NIST/SEMATECH, e-Handbook of Statistical Methods, 1.3.5.11."
+        ),
+    ),
+    MeasureInfo(
         key="minimo",
         label="Mínimo",
         definition="Valor más pequeño de los observados.",

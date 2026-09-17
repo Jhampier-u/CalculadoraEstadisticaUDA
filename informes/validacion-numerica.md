@@ -1,8 +1,8 @@
 # Informe de validación numérica
 
-**Calculadora Estadística UDA** · motor de cálculo 1.0.0 · ERS v1.3, apartados 7.3.1 y 7.3.2 y Anexo B.
+**Calculadora Estadística UDA** · motor de cálculo 1.1.0 · ERS v1.3, apartados 7.3.1 y 7.3.2 y Anexo B.
 
-Generado el 16 de septiembre de 2026 a las 23:27 (UTC−05:00) con `python tasks.py validar`. Este archivo se sobrescribe en cada ejecución de la batería: refleja siempre la última.
+Generado el 17 de septiembre de 2026 a las 01:31 (UTC−05:00) con `python tasks.py validar`. Este archivo se sobrescribe en cada ejecución de la batería: refleja siempre la última.
 
 | Entorno | Versión |
 |---|---|
@@ -19,8 +19,8 @@ Generado el 16 de septiembre de 2026 a las 23:27 (UTC−05:00) con `python tasks
 | Nivel | Referencia | Comprobaciones con criterio | No cumplen | Informativas | Tiempo |
 |---|---|---:|---:|---:|---:|
 | 1 | Valores certificados del NIST StRD | 14 | 0 | 2 | 0.0 s |
-| 2 | SciPy 1.17.1 y R 4.5.3, 500 conjuntos | 28 medidas (25 000 comparaciones por referencia) | 0 | 0 | 3.0 s |
-| 3 | Anexo B de la ERS v1.3 | 77 | 0 | 2 | 0.0 s |
+| 2 | SciPy 1.17.1 y R 4.5.3, 500 conjuntos | 30 medidas (26 000 comparaciones por referencia) | 0 | 0 | 4.1 s |
+| 3 | Anexo B de la ERS v1.3 | 79 | 0 | 0 | 0.0 s |
 
 ## Nivel 1 · Valores certificados del NIST StRD
 
@@ -53,6 +53,8 @@ En NumAcc3 y NumAcc4, la Tabla 29 solo fija criterio para la desviación típica
 
 **Criterio.** Error relativo no superior a 1 × 10⁻¹⁰ frente a cada referencia (apartado 7.3.2). Los recuentos, el mínimo, el máximo y las modas se exigen idénticos. Un resultado «no calculable» solo concuerda con NaN en SciPy o NA en R, y con una referencia nula se exige igualdad exacta. Las medidas de posición se comparan con los dos métodos de cuantil. R recibe los mismos dobles en binario, sin pasar por texto decimal.
 
+**Asimetría y curtosis con valor exacto nulo.** Son las únicas medidas del nivel que pueden valer cero con datos que varían: dos valores distintos, o datos simétricos. Frente a un cero exacto, el error relativo no está definido para ninguna implementación en coma flotante: SciPy y R devuelven ruido de redondeo, y no coinciden ni entre sí. La batería decide qué conjuntos tienen el valor exacto nulo en aritmética racional, y en ellos exige que el motor quede al menos tan cerca del cero como cada referencia; si la referencia da el cero exacto, el motor tiene que darlo.
+
 | Medida | Comparaciones | Error máximo frente a SciPy | Error máximo frente a R | Criterio | Resultado |
 |---|---:|---|---|---|---|
 | Casos válidos | 500 | idéntico | idéntico | igualdad exacta | cumple |
@@ -71,6 +73,8 @@ En NumAcc3 y NumAcc4, la Tabla 29 solo fija criterio para la desviación típica
 | Coeficiente de variación (n − 1) | 500 | 6.1 × 10⁻¹⁶ | 4.8 × 10⁻¹⁶ | error relativo ≤ 1 × 10⁻¹⁰ | cumple |
 | Coeficiente de variación (n) | 500 | 5.8 × 10⁻¹⁶ | 4.6 × 10⁻¹⁶ | error relativo ≤ 1 × 10⁻¹⁰ | cumple |
 | Error típico de la media | 500 | 3.3 × 10⁻¹⁶ | 3.0 × 10⁻¹⁶ | error relativo ≤ 1 × 10⁻¹⁰ | cumple |
+| Coeficiente de asimetría | 500 | 2.1 × 10⁻¹² | 1.8 × 10⁻¹² | error relativo ≤ 1 × 10⁻¹⁰; con valor exacto nulo, al menos tan cerca de cero como la referencia | cumple |
+| Coeficiente de curtosis | 500 | 2.2 × 10⁻¹² | 2.2 × 10⁻¹² | error relativo ≤ 1 × 10⁻¹⁰; con valor exacto nulo, al menos tan cerca de cero como la referencia | cumple |
 | Primer cuartil · tipo 7 | 500 | 2.2 × 10⁻¹⁶ | 2.2 × 10⁻¹⁶ | error relativo ≤ 1 × 10⁻¹⁰ | cumple |
 | Segundo cuartil · tipo 7 | 500 | idéntico | idéntico | error relativo ≤ 1 × 10⁻¹⁰ | cumple |
 | Tercer cuartil · tipo 7 | 500 | 2.2 × 10⁻¹⁶ | 2.2 × 10⁻¹⁶ | error relativo ≤ 1 × 10⁻¹⁰ | cumple |
@@ -83,6 +87,13 @@ En NumAcc3 y NumAcc4, la Tabla 29 solo fija criterio para la desviación típica
 | Rango intercuartílico · tipo 6 | 500 | 1.7 × 10⁻¹⁴ | 1.7 × 10⁻¹⁴ | error relativo ≤ 1 × 10⁻¹⁰ | cumple |
 | Cuantiles (8 órdenes) · tipo 6 | 4 000 | 8.0 × 10⁻¹⁵ | 2.6 × 10⁻¹⁶ | error relativo ≤ 1 × 10⁻¹⁰ | cumple |
 | Percentiles (5 órdenes) · tipo 6 | 2 500 | 8.0 × 10⁻¹⁵ | 2.2 × 10⁻¹⁶ | error relativo ≤ 1 × 10⁻¹⁰ | cumple |
+
+### Valor exacto nulo
+
+| Medida | Conjuntos con valor exacto nulo | Mayor valor absoluto del motor | De SciPy | De R | Resultado |
+|---|---:|---|---|---|---|
+| Coeficiente de asimetría | 21 | 5.4 × 10⁻¹⁷ | 2.0 × 10⁻¹⁴ | 2.0 × 10⁻¹⁴ | cumple |
+| Coeficiente de curtosis | 0 | 0 | 0 | 0 | cumple |
 
 ### Funciones de referencia
 
@@ -104,6 +115,8 @@ En NumAcc3 y NumAcc4, la Tabla 29 solo fija criterio para la desviación típica
 | Coeficiente de variación (n − 1) | `scipy.stats.variation(ddof=1)` | `sd / mean · 100` |
 | Coeficiente de variación (n) | `scipy.stats.variation(ddof=0)` | `√(var · (n − 1) / n) / mean · 100` |
 | Error típico de la media | `scipy.stats.sem` | `sd / √n` |
+| Coeficiente de asimetría | `scipy.stats.skew(bias=True)` | `mean(d²·d) / mean(d²)^(3/2)` |
+| Coeficiente de curtosis | `scipy.stats.kurtosis(fisher=True, bias=True)` | `mean(d²·d²) / mean(d²)² − 3` |
 | Primer cuartil · tipo 7 | `scipy.stats.mstats.mquantiles(alphap=1, betap=1)` | `quantile(type = 7)` |
 | Segundo cuartil · tipo 7 | `scipy.stats.mstats.mquantiles(alphap=1, betap=1)` | `quantile(type = 7)` |
 | Tercer cuartil · tipo 7 | `scipy.stats.mstats.mquantiles(alphap=1, betap=1)` | `quantile(type = 7)` |
@@ -117,7 +130,7 @@ En NumAcc3 y NumAcc4, la Tabla 29 solo fija criterio para la desviación típica
 | Cuantiles (8 órdenes) · tipo 6 | `scipy.stats.mstats.mquantiles(alphap=0, betap=0)` | `quantile(type = 6)` |
 | Percentiles (5 órdenes) · tipo 6 | `scipy.stats.mstats.mquantiles(alphap=0, betap=0)` | `quantile(type = 6)` |
 
-SciPy no tiene función propia para la suma, la mediana, la moda ni el rango; para esas medidas se usa NumPy. R no trae varianza poblacional, error típico ni coeficiente de variación, que se obtienen de `var` y `sd` como es habitual en R.
+SciPy no tiene función propia para la suma, la mediana, la moda ni el rango; para esas medidas se usa NumPy. R no trae varianza poblacional, error típico ni coeficiente de variación, que se obtienen de `var` y `sd` como es habitual en R. Tampoco trae asimetría ni curtosis: se calculan en R base con los momentos centrales divididos entre n, sobre d = x − mean(x), como fija el Anexo A.7.
 
 ## Nivel 3 · Anexo B de la ERS v1.3
 
@@ -147,8 +160,8 @@ Conjuntos de las Tablas 35 y 42. Criterio del Anexo B: coincidencia hasta el sex
 | Tabla 36 | Rango intercuartílico (tipo 6) | 16.500000 | 16.500000 | cumple |
 | Tabla 36 | Coeficiente de variación | 17.867877 % | 17.867877 % | cumple |
 | Tabla 36 | Error típico de la media | 2.703535 | 2.703535 | cumple |
-| Tabla 36 | Coeficiente de asimetría | −1.098989 | no implementada | informativa |
-| Tabla 36 | Coeficiente de curtosis | 2.388923 | no implementada | informativa |
+| Tabla 36 | Coeficiente de asimetría | −1.098989 | −1.098989 | cumple |
+| Tabla 36 | Coeficiente de curtosis | 2.388923 | 2.388923 | cumple |
 | Tabla 37 | Vallado inferior | 44.750000 | 44.750000 | cumple |
 | Tabla 37 | Vallado superior | 106.750000 | 106.750000 | cumple |
 | Tabla 37 | Bigote inferior | 59 | 59 | cumple |
@@ -220,7 +233,6 @@ La fórmula por suma de cuadrados la rechazan Mavro, Michelso y NumAcc4 con cual
 
 ## Fuera del veredicto
 
-- **Asimetría y curtosis.** Figuran en la Tabla 36 y en la lista del apartado 7.3.2, pero la Tabla 16 les asigna prioridad C y el motor todavía no las implementa. Aparecen como filas informativas y deberán añadirse a los niveles 2 y 3 cuando se implementen.
 - **Tabla 41, casos negativos.** No forma parte de esta batería, que contrasta valores: el prompt E-09 la limita a las Tablas 36 a 40, y sus nueve casos se comprueban con la misma tarea en `tests/validation/test_casos_negativos.py`. La batería añade la moda de Facultad del Anexo B.5 y las Tablas 43 y 44 del B.8, que tienen el mismo carácter de valores esperados.
 
 ## Cómo reproducirlo

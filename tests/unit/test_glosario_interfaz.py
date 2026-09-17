@@ -58,6 +58,7 @@ PANTALLA: Final[dict[str, tuple[str, ...]]] = {
         "medidas_tendencia_central",
         "medidas_dispersion",
         "medidas_posicion",
+        "medidas_forma",
     ),
     "las columnas de la tabla de frecuencias": (
         "frecuencias_fi_nombre",

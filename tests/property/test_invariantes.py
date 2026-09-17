@@ -37,10 +37,12 @@ from core.boxplot import box_plot
 from core.descriptive import (
     count,
     cv,
+    kurtosis,
     mean,
     median,
     missing_count,
     mode,
+    skewness,
     standard_error,
     std_dev,
     total,
@@ -453,6 +455,8 @@ def _calculos(v: Variable) -> dict[str, Callable[[], object]]:
         "moda": lambda: mode(v),
         "rango": lambda: value_range(v),
         "error_tipico": lambda: standard_error(v),
+        "asimetria": lambda: skewness(v),
+        "curtosis": lambda: kurtosis(v),
         "minimo": lambda: minimum(v),
         "maximo": lambda: maximum(v),
     }
@@ -498,6 +502,82 @@ def test_inv8_tambien_en_escala_ordinal(v: Variable, azar: Random) -> None:
     for k in (1, 2, 3):
         assert _huella(partial(quartile, v, k)) == _huella(partial(quartile, w, k))
     assert _huella(partial(frequency_table, v)) == _huella(partial(frequency_table, w))
+
+
+# ═══════════════════════════ forma del Anexo A.7 ═══════════════════════════
+#
+# No son invariantes de la Tabla 30, que es anterior a la asimetría y la curtosis: son las
+# propiedades que definen a un coeficiente de forma. Negar los datos refleja la distribución, así
+# que la asimetría cambia de signo y la curtosis no; trasladar o escalar con un factor positivo
+# no cambia la forma.
+
+
+def _forma(v: Variable) -> tuple[float | None, float | None]:
+    return explicito(skewness(v)), explicito(kurtosis(v))
+
+
+@given(celdas())
+def test_forma_negar_los_datos_cambia_el_signo_de_la_asimetria_y_no_la_curtosis(
+    valores: list[float | None],
+) -> None:
+    """Exacto bit a bit: negar un doble es exacto, y cada operación del cálculo es simétrica."""
+    g1, g2 = _forma(metrica(valores))
+    h1, h2 = _forma(metrica([None if x is None else -x for x in valores]))
+    assert (g1 is None) is (h1 is None) and (g2 is None) is (h2 is None)
+    if g1 is not None and h1 is not None:
+        assert h1 == -g1
+    assert h2 == g2
+
+
+@given(st.lists(NORMALES_ESCALABLES, min_size=1, max_size=40), st.integers(-60, 60))
+def test_forma_escalar_por_una_potencia_de_dos_no_cambia_ni_un_bit(
+    valores: list[float], j: int
+) -> None:
+    """El cálculo ya divide los datos por la potencia de dos de su mayor magnitud: los datos
+    escalados por 2ʲ dan exactamente los mismos valores escalados, y el mismo resultado."""
+    k = 2.0**j
+    assert _forma(metrica(valores)) == _forma(metrica([x * k for x in valores]))
+
+
+def _cota_de_forma(n: int) -> float:
+    """Error absoluto admisible entre dos evaluaciones de g₁ o de g₂ sobre n datos exactos.
+
+    Con ε = 2⁻⁵²: cada desviación redondea medio ulp, y su cubo o su cuarta potencia, hechos con
+    dos productos, acumulan como mucho 4ε de error relativo por término. Como Σ|dᵢ|³ ≤ S₂^(3/2) y
+    Σdᵢ⁴ ≤ S₂², el error de g₁ = √n·S₃/S₂^(3/2) queda por debajo de unos 8√n·ε, y el de
+    g₂ = n·S₄/S₂² − 3, de unos 8n·ε, contando los redondeos de S₂ y de las divisiones. Dos
+    evaluaciones, el doble: 16n·ε. 32n·ε deja un margen de dos, y un error de algoritmo se mide en
+    cifras, no en ulp.
+    """
+    return 32 * n * sys.float_info.epsilon
+
+
+@given(diadicos_trasladados())
+def test_forma_sumar_una_constante_no_la_cambia(datos: tuple[list[float], float]) -> None:
+    """Datos m/2ᵏ y un desplazamiento entero: x + c es exacto, solo redondea el cálculo."""
+    valores, c = datos
+    original, trasladada = _forma(metrica(valores)), _forma(metrica([x + c for x in valores]))
+    for antes, despues in zip(original, trasladada, strict=True):
+        if antes is None or despues is None:
+            assert antes is despues is None
+            continue
+        assert abs(despues - antes) <= _cota_de_forma(len(valores)), (antes, despues)
+
+
+@given(
+    st.lists(st.integers(-(2**30), 2**30).map(float), min_size=1, max_size=40),
+    st.integers(1, 1000),
+)
+def test_forma_multiplicar_por_una_constante_positiva_no_la_cambia(
+    valores: list[float], k: int
+) -> None:
+    """Enteros por un entero positivo: los productos son exactos (< 2⁵³); solo redondea el cálculo."""
+    original, escalada = _forma(metrica(valores)), _forma(metrica([x * k for x in valores]))
+    for antes, despues in zip(original, escalada, strict=True):
+        if antes is None or despues is None:
+            assert antes is despues is None
+            continue
+        assert abs(despues - antes) <= _cota_de_forma(len(valores)), (antes, despues)
 
 
 # ═══════════════════════════ INV-9 ═══════════════════════════

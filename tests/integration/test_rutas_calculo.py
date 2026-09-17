@@ -231,7 +231,7 @@ def test_una_variable_o_una_medida_que_no_existen_se_rechazan_sin_registrar_nada
     aplicacion: TestClient, base: Any
 ) -> None:
     conjunto = _crear(aplicacion)
-    respuesta = _analisis(aplicacion, conjunto, variables=["Edad"], medidas=["asimetria"])
+    respuesta = _analisis(aplicacion, conjunto, variables=["Edad"], medidas=["coeficiente_gini"])
     assert respuesta.status_code == 422
     assert [(d["ubicacion"], d["tipo"]) for d in respuesta.json()["detalles"]] == [
         (["body", "variables", 0], "variable_inexistente"),

@@ -1,6 +1,6 @@
-"""Medidas de tendencia central y de dispersión.
+"""Medidas de tendencia central, de dispersión y de forma.
 
-Fórmulas y convenios en el Anexo A.1 y A.2 de la ERS. Cada función recibe una
+Fórmulas y convenios en los Anexos A.1, A.2 y A.7 de la ERS. Cada función recibe una
 :class:`~core.models.Variable` y las opciones de cálculo, y devuelve un
 :class:`~core.models.Result` completo, con su explicación.
 
@@ -38,6 +38,15 @@ cambia el resultado:
   los valores sin centrar, que con valores grandes y varianza pequeña destruye
   todas las cifras significativas y puede devolver una varianza negativa. Hay
   una prueba que lo demuestra.
+
+* **La asimetría y la curtosis siguen la misma disciplina** (Anexo A.7). Las
+  sumas de orden 3 y 4 de las desviaciones se hacen con ``math.fsum`` y se
+  corrigen del error de redondeo de la media como la de orden 2: si la media
+  calculada se aparta δ de la exacta, cada desviación arrastra ese δ, y las
+  fórmulas binomiales que pasan de momentos respecto de un punto a momentos
+  centrales lo restan de forma exacta. Frente al valor exacto, calculado con
+  aritmética racional, sobre los 500 conjuntos del nivel 2 de la batería, el
+  error relativo máximo de g₁ baja así de 2 × 10⁻¹² a 5 × 10⁻¹⁴.
 
 **Números muy grandes o muy pequeños (Tabla 31).** Con magnitudes próximas a
 los límites de la doble precisión, ``math.fsum`` se desborda aunque la media
@@ -93,10 +102,12 @@ __all__ = [
     "compute",
     "count",
     "cv",
+    "kurtosis",
     "mean",
     "median",
     "missing_count",
     "mode",
+    "skewness",
     "standard_error",
     "std_dev",
     "total",
@@ -945,6 +956,231 @@ def standard_error(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -
     )
 
 
+# ─────────────────────────────── forma (Anexo A.7) ───────────────────────────────
+
+
+@dataclass(frozen=True, slots=True)
+class _Shape:
+    """Media y sumas centrales de orden 2, 3 y 4 de los valores divididos por 2ᵉ.
+
+    Con x̄ = ``scaled_mean · 2^exponent``, la suma de orden r es Σ(xᵢ − x̄)ʳ =
+    ``sr · 2^(r·exponent)``, donde ``sr`` es el campo ``s2``, ``s3`` o ``s4``. Los coeficientes
+    de forma no dependen de la escala de los datos, así que se obtienen de las sumas escaladas
+    sin deshacer nada; solo la sustitución numérica, que enseña los momentos, deshace el escalado.
+    """
+
+    scaled_mean: float
+    s2: float
+    s3: float
+    s4: float
+    exponent: int
+
+    def text(self, order: int, divisor: int = 1) -> str:
+        """Σ(xᵢ − x̄)ʳ, o el momento mᵣ con ``divisor`` = n, quepa o no en doble precisión."""
+        scaled = {2: self.s2, 3: self.s3, 4: self.s4}[order]
+        return format_scaled(scaled / divisor, order * self.exponent)
+
+
+def _shape(values: Sequence[float]) -> _Shape:
+    """Sumas centrales de orden 2 a 4 con sumas exactas y corrección de la media (Anexo A.7).
+
+    Los valores se dividen por la potencia de dos que deja el mayor en [0.5, 1): es exacto, no
+    cambia los coeficientes y evita que la cuarta potencia de una desviación se desborde. Después
+    se calculan x̄, las desviaciones dᵢ = xᵢ − x̄ y las sumas Sᵣ = Σdᵢʳ con ``math.fsum``. Como
+    la media calculada se aparta δ de la exacta, las dᵢ son desviaciones respecto de otro punto,
+    y las sumas centrales se recuperan con las identidades binomiales, que valen en aritmética
+    exacta para cualquier punto de referencia:
+
+    Σ(xᵢ − x̄)² = S₂ − S₁²/n
+    Σ(xᵢ − x̄)³ = S₃ − 3S₁S₂/n + 2S₁³/n²
+    Σ(xᵢ − x̄)⁴ = S₄ − 4S₁S₃/n + 6S₁²S₂/n² − 3S₁⁴/n³
+
+    Con la media exacta, S₁ = 0 y no cambia nada. Es la corrección de la varianza del Anexo A.2
+    llevada a los órdenes 3 y 4.
+    """
+    exponent = _binary_exponent(values)
+    scaled = [math.ldexp(value, -exponent) for value in values]
+    n = len(scaled)
+    scaled_mean = math.fsum(scaled) / n
+    deviations = [value - scaled_mean for value in scaled]
+    squares = [deviation * deviation for deviation in deviations]
+    s1 = math.fsum(deviations)
+    s2 = math.fsum(squares)
+    s3 = math.fsum(
+        square * deviation for square, deviation in zip(squares, deviations, strict=True)
+    )
+    s4 = math.fsum(square * square for square in squares)
+    return _Shape(
+        scaled_mean=scaled_mean,
+        # Por Cauchy-Schwarz no es negativa en aritmética exacta; en coma flotante podría quedar
+        # en −1 ulp, como la suma de cuadrados de la varianza.
+        s2=max(0.0, math.fsum((s2, -s1 * s1 / n))),
+        s3=math.fsum((s3, -3 * s1 * s2 / n, 2 * s1**3 / n**2)),
+        s4=math.fsum((s4, -4 * s1 * s3 / n, 6 * s1 * s1 * s2 / n**2, -3 * s1**4 / n**3)),
+        exponent=exponent,
+    )
+
+
+_SHAPE_CONVENTION = (
+    "Estimador sesgado: momentos centrales divididos entre n, sea cual sea la base de la varianza "
+    "del convenio (Anexo A.7). Sumas exactas con corrección del error de redondeo de la media."
+)
+
+_SHAPE_NOT_COMPUTABLE = (
+    "los valores válidos no varían (m₂ = 0) y el coeficiente exigiría dividir entre cero."
+)
+
+
+def _shape_or_reason(
+    key: str, variable: Variable, formula: str, convention: str
+) -> tuple[tuple[float, ...], _Shape] | Result:
+    """Los valores y sus sumas centrales, o el «no calculable» de la medida de forma ``key``."""
+    values = _metric_values(key, variable)
+    reason = None
+    if not values:
+        reason = NO_VALID_DATA
+    elif min(values) == max(values):
+        # Sin comparar los valores, 0.1 repetido tres veces dejaría desviaciones de ruido de
+        # redondeo, porque la media en coma flotante no es exactamente 0.1.
+        reason = _SHAPE_NOT_COMPUTABLE
+    else:
+        shape = variable.derived("shape", lambda: _shape(values))
+        if shape.s2 > 0:
+            return values, shape
+        reason = _SHAPE_NOT_COMPUTABLE  # pragma: no cover - con valores distintos, S₂ > 0
+    return not_computable(
+        key,
+        used_n=variable.valid_n,
+        missing_n=variable.missing_n,
+        reason=reason,
+        formula=formula,
+        convention=convention,
+    )
+
+
+_SUPERSCRIPTS = {3: "³", 4: "⁴"}
+
+
+def _base(text: str) -> str:
+    """Un número que se eleva a una potencia: «1.5 × 10⁴⁰⁰²» se leería 1.5 × (10⁴⁰⁰)², así que
+    en notación científica va entre paréntesis, como la raíz de la desviación típica."""
+    return f"({text})" if " × " in text else text
+
+
+def _power_terms(values: Sequence[float], shape: _Shape, order: int) -> str:
+    """Σ(xᵢ − x̄)ʳ con los valores reales, abreviada si son más de 20 (RF-EXP-03)."""
+    mean_text = format_scaled(shape.scaled_mean, shape.exponent)
+    power = _SUPERSCRIPTS[order]
+    terms, abbreviated = enumerate_terms(
+        values, lambda value: f"({format_number(value)} − {mean_text}){power}"
+    )
+    return with_abbreviation_note(
+        f"Σ(xᵢ − x̄){power} = {terms} = {shape.text(order)}", abbreviated, len(values)
+    )
+
+
+def skewness(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
+    """Coeficiente de asimetría g₁ = m₃ / m₂^(3/2), con mᵣ = Σ(xᵢ − x̄)ʳ / n. Anexo A.7.
+
+    Es el estimador sesgado, con los momentos divididos entre n, y no depende de la base de la
+    varianza del convenio. No es calculable si los valores no varían (m₂ = 0). La explicación da
+    como alternativa el estimador corregido por sesgo, G₁, el de Excel y SPSS: con los datos del
+    Anexo B.1, −1.1737 frente a −1.0990, y es la causa de que las dos cifras no coincidan.
+
+    Referencia: Lind, Marchal y Wathen, cap. 4, para el sesgo de una distribución; Joanes y Gill
+    (1998), para el estimador g₁; NIST/SEMATECH, e-Handbook of Statistical Methods, 1.3.5.11.
+    """
+    del options
+    formula = r"g_1 = \frac{m_3}{m_2^{3/2}},\quad m_r = \frac{1}{n}\sum_{i=1}^{n}(x_i - \bar{x})^r"
+    outcome = _shape_or_reason("asimetria", variable, formula, _SHAPE_CONVENTION)
+    if isinstance(outcome, Result):
+        return outcome
+    values, shape = outcome
+    n = len(values)
+    # g₁ = (S₃/n) / (S₂/n)^(3/2) = (S₃/S₂)·√(n/S₂): tres redondeos en lugar de cinco.
+    result = shape.s3 / shape.s2 * math.sqrt(n / shape.s2)
+    if n >= 3:
+        adjusted = result * math.sqrt(n * (n - 1)) / (n - 2)
+        alternative = (
+            "Con el estimador corregido por sesgo, G₁ = g₁ √(n(n − 1)) / (n − 2), el que dan Excel "
+            f"(COEFICIENTE.ASIMETRIA) y SPSS, valdría {format_number(adjusted)}."
+        )
+    else:
+        alternative = (
+            "El estimador corregido por sesgo, G₁ = g₁ √(n(n − 1)) / (n − 2), el que dan Excel "
+            "(COEFICIENTE.ASIMETRIA) y SPSS, exige n ≥ 3."
+        )
+    m2, m3 = shape.text(2, n), shape.text(3, n)
+    return build_result(
+        "asimetria",
+        value=result,
+        used_n=variable.valid_n,
+        missing_n=variable.missing_n,
+        formula=formula,
+        convention=_SHAPE_CONVENTION,
+        substitution=(
+            f"x̄ = {format_scaled(shape.scaled_mean, shape.exponent)} ; "
+            f"Σ(xᵢ − x̄)² = {shape.text(2)} ; {_power_terms(values, shape, 3)} ; "
+            f"m₂ = {shape.text(2)} / {n} = {m2} ; m₃ = {shape.text(3)} / {n} = {m3} ; "
+            f"g₁ = m₃ / m₂^(3/2) = {m3} / {_base(m2)}^(3/2) = {format_number(result)}"
+        ),
+        alternative=alternative,
+        warnings=size_warnings(n),
+    )
+
+
+def kurtosis(variable: Variable, options: CalcOptions = DEFAULT_OPTIONS) -> Result:
+    """Coeficiente de curtosis g₂ = m₄ / m₂² − 3, el exceso de curtosis. Anexo A.7.
+
+    Vale 0 en la distribución normal. Como la asimetría, es el estimador sesgado, con los
+    momentos divididos entre n, y no depende de la base de la varianza del convenio. La
+    explicación da como alternativa el estimador corregido por sesgo, G₂, el de Excel y SPSS.
+
+    Referencia: Joanes y Gill (1998), para el estimador g₂; NIST/SEMATECH, e-Handbook of
+    Statistical Methods, 1.3.5.11.
+    """
+    del options
+    formula = (
+        r"g_2 = \frac{m_4}{m_2^{2}} - 3,\quad m_r = \frac{1}{n}\sum_{i=1}^{n}(x_i - \bar{x})^r"
+    )
+    convention = f"Exceso de curtosis, que vale 0 en la distribución normal. {_SHAPE_CONVENTION}"
+    outcome = _shape_or_reason("curtosis", variable, formula, convention)
+    if isinstance(outcome, Result):
+        return outcome
+    values, shape = outcome
+    n = len(values)
+    # g₂ = (S₄/n) / (S₂/n)² − 3 = n·S₄ / S₂² − 3.
+    result = n * shape.s4 / (shape.s2 * shape.s2) - 3
+    if n >= 4:
+        adjusted = ((n + 1) * result + 6) * (n - 1) / ((n - 2) * (n - 3))
+        alternative = (
+            "Con el estimador corregido por sesgo, G₂ = ((n + 1) g₂ + 6)(n − 1) / ((n − 2)(n − 3)), "
+            f"el que dan Excel (CURTOSIS) y SPSS, valdría {format_number(adjusted)}."
+        )
+    else:
+        alternative = (
+            "El estimador corregido por sesgo, G₂ = ((n + 1) g₂ + 6)(n − 1) / ((n − 2)(n − 3)), "
+            "el que dan Excel (CURTOSIS) y SPSS, exige n ≥ 4."
+        )
+    m2, m4 = shape.text(2, n), shape.text(4, n)
+    return build_result(
+        "curtosis",
+        value=result,
+        used_n=variable.valid_n,
+        missing_n=variable.missing_n,
+        formula=formula,
+        convention=convention,
+        substitution=(
+            f"x̄ = {format_scaled(shape.scaled_mean, shape.exponent)} ; "
+            f"Σ(xᵢ − x̄)² = {shape.text(2)} ; {_power_terms(values, shape, 4)} ; "
+            f"m₂ = {shape.text(2)} / {n} = {m2} ; m₄ = {shape.text(4)} / {n} = {m4} ; "
+            f"g₂ = m₄ / m₂² − 3 = {m4} / {_base(m2)}² − 3 = {format_number(result)}"
+        ),
+        alternative=alternative,
+        warnings=size_warnings(n),
+    )
+
+
 # ─────────────────────────────── registro de medidas ───────────────────────────────
 
 MeasureFn = Callable[[Variable, CalcOptions], Result]
@@ -962,6 +1198,8 @@ MEASURES: Mapping[str, MeasureFn] = MappingProxyType(
         "rango": value_range,
         "cv": cv,
         "error_tipico": standard_error,
+        "asimetria": skewness,
+        "curtosis": kurtosis,
     }
 )
 """Medidas de este módulo, indexadas por la clave que lleva el resultado."""

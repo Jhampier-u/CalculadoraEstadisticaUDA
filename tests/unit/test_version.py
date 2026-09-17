@@ -28,6 +28,12 @@ def test_la_version_se_reexporta_desde_el_paquete() -> None:
     assert core.ENGINE_VERSION == ENGINE_VERSION
 
 
+def test_la_asimetria_y_la_curtosis_suben_la_version_menor() -> None:
+    """RNF-MAN-05: la 1.1.0 añade la asimetría, la curtosis y advertencias (RF-CAL-10) sin cambiar
+    ningún valor que diera la 1.0.0, así que sube la versión menor y no la mayor."""
+    assert ENGINE_VERSION == "1.1.0"
+
+
 def test_la_version_del_motor_coincide_con_la_del_proyecto(raiz_repositorio: Path) -> None:
     """Una sola fuente de verdad: si divergen, el número que se exporta miente."""
     pyproject = tomllib.loads((raiz_repositorio / "pyproject.toml").read_text(encoding="utf-8"))

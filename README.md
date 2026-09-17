@@ -606,8 +606,8 @@ visten con los esquemas del contrato. Ninguna aritmética estadística ocurre fu
 La prueba de extremo a extremo [`tests/integration/test_anexo_b_api.py`](tests/integration/test_anexo_b_api.py)
 carga los conjuntos del Anexo B por la interfaz y comprueba las Tablas 36 a 44, con los nueve
 casos negativos de la Tabla 41, al sexto decimal: es el criterio 3 del apartado 7.4 y el de
-salida de la Fase 2. La asimetría y la curtosis de la Tabla 36 son de prioridad C y el motor
-no las implementa: pedirlas se rechaza como medida inexistente.
+salida de la Fase 2. Desde el motor 1.1.0 incluye también la asimetría y la curtosis de la
+Tabla 36, de prioridad C (Anexo A.7).
 
 ## Importación de archivos
 

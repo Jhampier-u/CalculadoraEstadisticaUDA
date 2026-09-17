@@ -24,10 +24,12 @@ from core.catalog import CATALOG
 from core.descriptive import (
     count,
     cv,
+    kurtosis,
     mean,
     median,
     missing_count,
     mode,
+    skewness,
     standard_error,
     std_dev,
     total,
@@ -160,6 +162,20 @@ ESCENARIOS: dict[str, tuple[Fabrica, ...]] = {
         lambda: standard_error(PUNTAJE),
         lambda: standard_error(UNICA),
         lambda: standard_error(VACIA),
+    ),
+    "asimetria": (
+        lambda: skewness(PUNTAJE),
+        lambda: skewness(PUNTAJE, POBLACIONAL),
+        lambda: skewness(MEDIA_CERO),
+        lambda: skewness(UNICA),
+        lambda: skewness(VACIA),
+    ),
+    "curtosis": (
+        lambda: kurtosis(PUNTAJE),
+        lambda: kurtosis(MEDIA_CERO),
+        lambda: kurtosis(SIN_MODA),
+        lambda: kurtosis(UNICA),
+        lambda: kurtosis(VACIA),
     ),
     "minimo": (
         lambda: minimum(PUNTAJE),

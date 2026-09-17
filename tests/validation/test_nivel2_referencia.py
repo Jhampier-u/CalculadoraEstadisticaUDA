@@ -10,7 +10,9 @@ from bateria import (
     TAMANO_MAXIMO,
     TOLERANCIA_NIVEL_2,
     discrepancia,
+    discrepancia_ante_cero_exacto,
     error_relativo,
+    forma_exactamente_nula,
     generar_conjuntos,
     resultados,
 )
@@ -65,6 +67,50 @@ def test_el_error_relativo_sigue_el_criterio_de_1e_10() -> None:
     assert math.isinf(error_relativo(1e-300, 0.0))
     assert discrepancia((1.0,), (1.0, 2.0), exacta=False) == math.inf
     assert discrepancia((68.0,), (), exacta=True) == math.inf
+
+
+def test_la_asimetria_y_la_curtosis_se_comparan_con_scipy_y_con_r() -> None:
+    """Apartado 7.3.2: son dos de las medidas que el NIST no certifica."""
+    medidas = {medida.clave: medida for medida in MEDIDAS_NIVEL_2}
+    assert medidas["asimetria"].funcion_scipy == "scipy.stats.skew(bias=True)"
+    assert medidas["curtosis"].funcion_scipy == "scipy.stats.kurtosis(fisher=True, bias=True)"
+    assert not medidas["asimetria"].exacta and not medidas["curtosis"].exacta
+
+
+@pytest.mark.parametrize(
+    ("validos", "asimetria", "curtosis"),
+    [
+        ((1.0, 3.0), True, False),  # dos valores: g₁ = 0 y g₂ = −2
+        ((0.1, 0.1, 0.7, 0.7), True, False),  # simétricos
+        ((1.0, 2.0, 6.0), False, False),
+        ((5.0, 5.0), False, False),  # sin variación no hay coeficiente, ni nulo ni no nulo
+        ((0.1, 0.2), True, False),  # la media en coma flotante no es exacta, el cero sí
+    ],
+)
+def test_el_valor_exacto_nulo_se_decide_en_aritmetica_racional(
+    validos: tuple[float, ...], asimetria: bool, curtosis: bool
+) -> None:
+    assert forma_exactamente_nula(validos) == {"asimetria": asimetria, "curtosis": curtosis}
+
+
+def test_con_valor_exacto_cero_el_motor_tiene_que_quedar_tan_cerca_como_la_referencia() -> None:
+    """Con un valor exacto nulo, el error relativo no está definido para ninguna implementación en
+    coma flotante: SciPy y R devuelven ruido de redondeo, y no coinciden ni entre sí. Se exige lo
+    único que tiene sentido, y no es más laxo: que el motor quede al menos tan cerca del valor
+    exacto como la referencia. Con una referencia que da el cero exacto, el motor tiene que darlo."""
+    assert discrepancia_ante_cero_exacto((1.8e-17,), (5.5e-15,)) == 0.0
+    assert discrepancia_ante_cero_exacto((-1.8e-17,), (5.5e-15,)) == 0.0
+    assert discrepancia_ante_cero_exacto((0.0,), (0.0,)) == 0.0
+    assert math.isinf(discrepancia_ante_cero_exacto((1e-17,), (0.0,)))
+    assert math.isinf(discrepancia_ante_cero_exacto((6e-15,), (5.5e-15,)))
+    assert math.isinf(discrepancia_ante_cero_exacto((None,), (0.0,)))
+    assert discrepancia_ante_cero_exacto((None,), (None,)) == 0.0
+
+
+def test_la_muestra_ejercita_la_asimetria_de_valor_exacto_cero() -> None:
+    """Los conjuntos de dos valores y los simétricos: si no hubiera ninguno, la regla no se probaría."""
+    contraste = next(c for c in resultados().nivel2.contrastes if c.medida.clave == "asimetria")
+    assert contraste.ceros_exactos > 0
 
 
 def test_la_bateria_detecta_un_convenio_equivocado() -> None:

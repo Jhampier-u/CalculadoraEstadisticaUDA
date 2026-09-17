@@ -19,9 +19,8 @@ anexo incluye desde la v1.1 los casos negativos y el conjunto ordinal. Se compru
 **Tolerancia**: el sexto decimal, la que fija el Anexo B, sin relajarla. Las frecuencias
 relativas se comparan con los cuatro decimales con que las presentan las Tablas 38, 39 y 43.
 
-**Lo que no se puede comprobar**: la asimetría (−1.098989) y la curtosis (2.388923) de la
-Tabla 36 son de prioridad C y el motor no las implementa (``core/compatibility.py``). La
-prueba lo deja constancia: pedirlas se rechaza como medida del catálogo inexistente.
+**La Tabla 36 entera**: desde el motor 1.1.0 se comprueban también la asimetría (−1.098989) y
+la curtosis (2.388923), de prioridad C (Anexo A.7), que antes la interfaz rechazaba pedir.
 
 Los datos y los valores se transcriben de la ERS v1.3, sin importarlos de la aplicación.
 Contra la instancia efímera de MongoDB de ``tests/conftest.py``.
@@ -85,11 +84,13 @@ TABLA_36: dict[str, float | list[float]] = {
     "moda": [68], "varianza": 175.418478, "desv_tipica": 13.244564, "minimo": 32,
     "maximo": 95, "rango": 63, "q1": 68.000000, "q2": 73.500000, "q3": 83.500000,
     "ric": 15.500000, "cv": 17.867877, "error_tipico": 2.703535,
+    "asimetria": -1.098989, "curtosis": 2.388923,
 }  # fmt: skip
 # Tabla 36, convenios alternativos.
 TABLA_36_POBLACIONAL = {"varianza": 168.109375, "desv_tipica": 12.965700}
 TABLA_36_TIPO_6 = {"q1": 68.000000, "q3": 84.500000, "ric": 16.500000}
-TABLA_36_PRIORIDAD_C = ("asimetria", "curtosis")
+# Anexo A.7: la asimetría y la curtosis usan siempre el estimador sesgado, sea cual sea la base.
+TABLA_36_FORMA = {"asimetria": -1.098989, "curtosis": 2.388923}
 
 # Tabla 37 (tipo 7, factor 1.5).
 TABLA_37 = {
@@ -255,17 +256,17 @@ def test_b2_medidas_descriptivas_de_puntaje_tabla_36(api: TestClient) -> None:
     for clave, esperado in TABLA_36_TIPO_6.items():
         assert _seis(tipo_6[clave]["valor"]) == esperado, clave
 
-    # Prioridad C: no están en el catálogo del motor, y se dice en lugar de devolver otra cosa.
-    respuesta = api.post(
-        "/api/v1/analyses",
-        json={
-            "conjuntoId": conjunto,
-            "variables": ["Puntaje"],
-            "medidas": list(TABLA_36_PRIORIDAD_C),
-        },
+    # Prioridad C, por la API: el mismo valor con la base poblacional, y el convenio lo dice.
+    forma = _analizar(
+        api, conjunto, "Puntaje", list(TABLA_36_FORMA), opciones={"baseVarianza": "poblacional"}
     )
-    assert respuesta.status_code == 422
-    assert {d["tipo"] for d in respuesta.json()["detalles"]} == {"medida_inexistente"}
+    for clave, esperado in TABLA_36_FORMA.items():
+        assert forma[clave]["tipo"] == "medida", (clave, forma[clave])
+        assert _seis(forma[clave]["valor"]) == esperado, clave
+        assert "sesgado" in forma[clave]["explicacion"]["convenio"], clave
+    # Y a una variable nominal no se le calculan: la matriz las rechaza con su motivo.
+    rechazadas = _analizar(api, conjunto, "Facultad", list(TABLA_36_FORMA))
+    assert {r["tipo"] for r in rechazadas.values()} == {"no_admitida"}
 
 
 def test_b3_diagrama_de_caja_de_puntaje_tabla_37(api: TestClient) -> None:

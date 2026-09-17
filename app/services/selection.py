@@ -91,12 +91,15 @@ MEASURE_GROUPS: Final[Mapping[str, str]] = MappingProxyType(
         "percentil": "posicion",
         "cv": "dispersion",
         "error_tipico": "otras",
+        "asimetria": "forma",
+        "curtosis": "forma",
         "tabla_frecuencias": "tablas",
     }
 )
 """Las medidas que ofrece el módulo de descriptivos, con su familia en la obra de referencia.
 
-Todas las del núcleo salvo el diagrama de caja, que se ofrece en el módulo de gráficos.
+Todas las del núcleo salvo el diagrama de caja, que se ofrece en el módulo de gráficos. La
+asimetría y la curtosis forman la familia de la forma, como en el Anexo A.7.
 """
 
 MEASURE_GROUP_ORDER: Final = (
@@ -104,6 +107,7 @@ MEASURE_GROUP_ORDER: Final = (
     "tendencia_central",
     "dispersion",
     "posicion",
+    "forma",
     "otras",
     "tablas",
 )

@@ -11,9 +11,8 @@ escala tiene la variable y por qué, y, cuando lo hay, qué puede hacer el usuar
 
 Qué recoge:
 
-- **Tabla 16**: las medidas de prioridad A y B, en su orden. Las de prioridad C, asimetría
-  y curtosis, no están, porque el motor no las implementa y ofrecerlas sería ofrecer lo
-  que no se calcula.
+- **Tabla 16**: todas sus medidas, en su orden; desde el motor 1.1.0, también las de
+  prioridad C, la asimetría y la curtosis (Anexo A.7).
 - La **tabla de frecuencias**, que se pide en un análisis como una medida más y admite
   cualquier escala (RF-FRE-01).
 - El **diagrama de caja** como elemento de un análisis, que admite lo que admita su fila
@@ -309,6 +308,8 @@ MEASURE_RULES: Mapping[str, MeasureRule] = MappingProxyType(
                 "el error típico de la media",
                 "se obtiene de la desviación típica, que exige valores numéricos.",
             ),
+            MeasureRule("asimetria", _METRIC, "el coeficiente de asimetría", _DISTANCES),
+            MeasureRule("curtosis", _METRIC, "el coeficiente de curtosis", _DISTANCES),
             MeasureRule("tabla_frecuencias", _ALL, "la tabla de frecuencias", None),
             MeasureRule(
                 "diagrama_caja",

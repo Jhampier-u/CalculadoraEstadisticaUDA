@@ -28,10 +28,12 @@ from core.descriptive import (
     compute,
     count,
     cv,
+    kurtosis,
     mean,
     median,
     missing_count,
     mode,
+    skewness,
     standard_error,
     std_dev,
     total,
@@ -180,6 +182,137 @@ def test_error_tipico_de_la_media(puntaje: Variable) -> None:
     assert redondeado(standard_error(puntaje)) == 2.703535
 
 
+def test_coeficiente_de_asimetria(puntaje: Variable) -> None:
+    """Asimetría negativa, causada por el valor atípico 32 (Tabla 36)."""
+    assert redondeado(skewness(puntaje)) == -1.098989
+
+
+def test_coeficiente_de_curtosis(puntaje: Variable) -> None:
+    """Exceso de curtosis (Tabla 36)."""
+    assert redondeado(kurtosis(puntaje)) == 2.388923
+
+
+# ─────────────────── asimetría y curtosis: el Anexo A.7 ───────────────────
+
+
+def test_la_forma_usa_siempre_el_estimador_sesgado(puntaje: Variable) -> None:
+    """Anexo A.7: momentos divididos entre n, sea cual sea la base de la varianza del convenio."""
+    for medida in (skewness, kurtosis):
+        assert medida(puntaje, POBLACIONAL).value == medida(puntaje, MUESTRAL).value
+
+
+#: g₁ de 1, 2 y 6 en aritmética exacta: 6 / (14/3)^(3/2) = 9√42 / 98 = 0.59517006413949736…
+G1_DE_1_2_6 = 0.5951700641394974
+
+#: Los resultados que pasan por la raíz y por varias divisiones acumulan unos pocos redondeos de
+#: medio ulp (2⁻⁵³ ≈ 1.1 × 10⁻¹⁶) cada uno: 10⁻¹⁴ es una cota holgada, y un error de algoritmo se
+#: mide en cifras, no en ulp.
+REDONDEO = 1e-14
+
+
+def test_la_forma_se_calcula_con_los_momentos_centrales_divididos_entre_n() -> None:
+    """Con 1, 2 y 6: x̄ = 3, m₂ = 14/3, m₃ = 6 y m₄ = 98/3, en aritmética exacta.
+
+    g₁ = m₃ / m₂^(3/2) y g₂ = m₄ / m₂² − 3 = (98/3) / (14/3)² − 3 = −1.5, que se obtiene exacto.
+    """
+    variable = Variable(name="X", scale=Scale.METRIC, values=(1.0, 2.0, 6.0))
+    assert skewness(variable).value == pytest.approx(G1_DE_1_2_6, rel=REDONDEO)
+    assert kurtosis(variable).value == -1.5
+
+
+def test_con_dos_valores_distintos_la_asimetria_es_cero_y_la_curtosis_menos_dos() -> None:
+    """Dos observaciones simétricas respecto de su media: m₃ = 0 y m₄ = m₂²."""
+    variable = Variable(name="X", scale=Scale.METRIC, values=(1.0, 3.0))
+    assert skewness(variable).value == 0.0
+    assert kurtosis(variable).value == -2.0
+
+
+@pytest.mark.parametrize("medida", [skewness, kurtosis], ids=["asimetria", "curtosis"])
+@pytest.mark.parametrize(
+    "valores", [(5.0,), (7.0, 7.0, 7.0), (0.1, 0.1, 0.1)], ids=["una", "iguales", "decimales"]
+)
+def test_sin_variacion_la_forma_no_es_calculable(
+    medida: Callable[[Variable], Result], valores: tuple[float, ...]
+) -> None:
+    """m₂ = 0: el coeficiente exigiría dividir entre cero.
+
+    Con 0.1 repetido tres veces, la media en coma flotante no tiene por qué ser exactamente 0.1:
+    las desviaciones que quedarían serían ruido de redondeo, no variación de los datos.
+    """
+    resultado = medida(Variable(name="X", scale=Scale.METRIC, values=valores))
+    assert resultado.value is None
+    assert "m₂ = 0" in (resultado.not_computable_reason or "")
+
+
+@pytest.mark.parametrize("desplazamiento", [1e3, 1e6, 1e9, 1e12])
+def test_una_traslacion_no_altera_la_forma(desplazamiento: float) -> None:
+    """INV-6 en los momentos de orden 3 y 4, con la tolerancia de la prueba de la varianza.
+
+    Con los datos desplazados, la media tiene error de redondeo; sin corregirlo, se propaga a
+    los momentos de orden 3 y 4 multiplicado por la desviación típica.
+    """
+    base = Variable(name="Base", scale=Scale.METRIC, values=PUNTAJES)
+    desplazada = Variable(
+        name="Desplazada", scale=Scale.METRIC, values=tuple(v + desplazamiento for v in PUNTAJES)
+    )
+    assert skewness(desplazada).value == pytest.approx(skewness(base).value, rel=1e-14)
+    assert kurtosis(desplazada).value == pytest.approx(kurtosis(base).value, rel=1e-14)
+
+
+def test_negar_los_datos_cambia_el_signo_de_la_asimetria_y_no_la_curtosis(
+    puntaje: Variable,
+) -> None:
+    negada = Variable(name="Negada", scale=Scale.METRIC, values=tuple(-v for v in PUNTAJES))
+    assert skewness(negada).value == -skewness(puntaje).value  # type: ignore[operator]
+    assert kurtosis(negada).value == kurtosis(puntaje).value
+
+
+def test_la_forma_de_valores_extremos_no_se_desborda() -> None:
+    """Con −M, M y M, siendo M el mayor doble: g₁ = −1/√2 y g₂ = −1.5, sin desbordamiento."""
+    maximo = 1.7976931348623157e308
+    variable = Variable(name="X", scale=Scale.METRIC, values=(-maximo, maximo, maximo))
+    assert skewness(variable).value == pytest.approx(-1 / math.sqrt(2), rel=REDONDEO)
+    assert kurtosis(variable).value == pytest.approx(-1.5, rel=REDONDEO)
+    diminutos = Variable(name="X", scale=Scale.METRIC, values=(1e-300, 2e-300, 6e-300))
+    assert skewness(diminutos).value == pytest.approx(G1_DE_1_2_6, rel=REDONDEO)
+    assert kurtosis(diminutos).value == pytest.approx(-1.5, rel=REDONDEO)
+
+
+def test_la_forma_explica_el_convenio_la_sustitucion_y_la_alternativa(puntaje: Variable) -> None:
+    """RF-EXP-02, RF-EXP-03 y RF-EXP-05: estimador sesgado, momentos con los valores reales
+    abreviados y lo que daría el estimador corregido por sesgo (Excel y SPSS)."""
+    asimetria = skewness(puntaje).explanation
+    assert "sesgado" in asimetria.convention and "entre n" in asimetria.convention
+    for fragmento in (
+        "x̄ = 74.125",
+        "(62 − 74.125)³",
+        "enumeración abreviada",
+        "m₂ = 4034.625 / 24 = 168.109375",
+        "-1.098989",
+    ):
+        assert fragmento in asimetria.substitution, (
+            f"falta {fragmento!r} en: {asimetria.substitution}"
+        )
+    assert "G₁" in (asimetria.alternative or "") and "-1.173654" in (asimetria.alternative or "")
+
+    curtosis = kurtosis(puntaje).explanation
+    assert "sesgado" in curtosis.convention and "normal" in curtosis.convention
+    for fragmento in ("(62 − 74.125)⁴", "168.109375", "2.388923"):
+        assert fragmento in curtosis.substitution, (
+            f"falta {fragmento!r} en: {curtosis.substitution}"
+        )
+    assert "G₂" in (curtosis.alternative or "") and "3.271928" in (curtosis.alternative or "")
+
+
+def test_con_pocos_datos_el_estimador_corregido_no_esta_definido() -> None:
+    """G₁ exige n ≥ 3 y G₂, n ≥ 4: la alternativa lo dice en lugar de dar un número."""
+    dos = Variable(name="X", scale=Scale.METRIC, values=(1.0, 3.0))
+    tres = Variable(name="X", scale=Scale.METRIC, values=(1.0, 2.0, 6.0))
+    assert "n ≥ 3" in (skewness(dos).explanation.alternative or "")
+    assert "n ≥ 4" in (kurtosis(tres).explanation.alternative or "")
+    assert any("n < 5" in aviso for aviso in skewness(tres).warnings)
+
+
 # ─────────────────── el algoritmo de la varianza ───────────────────
 
 
@@ -255,7 +388,7 @@ def test_las_dos_bases_guardan_la_relacion_esperada(puntaje: Variable) -> None:
 def test_el_orden_de_entrada_no_altera_ningun_resultado(puntaje: Variable) -> None:
     """Invariante INV-8, y también PR-1: el determinismo no depende del orden."""
     revuelto = Variable(name="Puntaje", scale=Scale.METRIC, values=tuple(reversed(PUNTAJES)))
-    for medida in (total, mean, median, variance, std_dev, value_range, cv, standard_error):
+    for medida in TODAS_LAS_METRICAS:
         original = medida(puntaje).value
         alterado = medida(revuelto).value
         assert isinstance(original, float)
@@ -359,7 +492,7 @@ def test_el_coeficiente_de_variacion_no_se_calcula_con_media_cero() -> None:
 
 def test_las_medidas_metricas_rechazan_una_variable_nominal(facultad: Variable) -> None:
     """RF-CAL-03. Pedir la media de una facultad es un error de programación."""
-    for medida in (total, mean, median, variance, std_dev, value_range, cv, standard_error):
+    for medida in TODAS_LAS_METRICAS:
         with pytest.raises(DomainError):
             medida(facultad)
 
@@ -379,7 +512,7 @@ def test_toda_medida_devuelve_una_explicacion_completa(puntaje: Variable) -> Non
     """PR-2: la explicación forma parte de la estructura del resultado."""
     for medida in (
         count, missing_count, total, mean, median, mode,
-        variance, std_dev, value_range, cv, standard_error,
+        variance, std_dev, value_range, cv, standard_error, skewness, kurtosis,
     ):  # fmt: skip
         resultado = medida(puntaje)
         explicacion = resultado.explanation
@@ -429,7 +562,7 @@ def test_los_recuentos_reflejan_los_valores_ausentes() -> None:
 # ─────────────────── cobertura de todas las medidas, no solo de la media ───────────────────
 
 TODAS_LAS_METRICAS = (
-    total, mean, median, variance, std_dev, value_range, cv, standard_error,
+    total, mean, median, variance, std_dev, value_range, cv, standard_error, skewness, kurtosis,
 )  # fmt: skip
 
 
@@ -479,10 +612,11 @@ def test_se_advierte_cuando_el_coeficiente_de_variacion_supera_el_cien_por_cien(
 # ─────────────────── el registro de medidas ───────────────────
 
 
-def test_el_registro_cubre_las_once_medidas_del_prompt() -> None:
+def test_el_registro_cubre_las_once_medidas_del_prompt_y_las_dos_de_forma() -> None:
+    """Las once del prompt E-03 y, desde el motor 1.1.0, la asimetría y la curtosis (Anexo A.7)."""
     assert set(MEASURES) == {
         "n", "n_omitido", "suma", "media", "mediana", "moda",
-        "varianza", "desv_tipica", "rango", "cv", "error_tipico",
+        "varianza", "desv_tipica", "rango", "cv", "error_tipico", "asimetria", "curtosis",
     }  # fmt: skip
 
 

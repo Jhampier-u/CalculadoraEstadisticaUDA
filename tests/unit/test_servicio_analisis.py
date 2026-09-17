@@ -133,7 +133,7 @@ def test_una_medida_que_falla_no_impide_devolver_las_demas(
 
 
 def test_una_variable_o_una_medida_que_no_existen_se_senalan_en_su_posicion() -> None:
-    peticion = _peticion(variables=["Puntaje", "Edad"], medidas=["media", "asimetria", "n"])
+    peticion = _peticion(variables=["Puntaje", "Edad"], medidas=["media", "coeficiente_gini", "n"])
     with pytest.raises(ApiError) as error:
         check_request(peticion, list(VARIABLES))
     assert error.value.status_code == 422

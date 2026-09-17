@@ -775,9 +775,10 @@ def test_un_analisis_guardado_con_el_motor_0_1_0_avisa_y_su_recalculo_con_el_1_0
     La 0.1.0 tomaba el rango intercuartílico de la regla de Freedman-Diaconis siempre con el tipo
     7. Con los datos 0, 1, 2, 3 y 100 y el tipo 6, eso daba 3 clases, y la 1.0.0 da 2 (la cuenta
     está en ``tests/unit/test_frequency.py``). Se guarda la tabla calculada como la 0.1.0 y con esa
-    versión, y «Mi cuenta» tiene que avisar del cambio, ofrecer recalcular y enseñar las dos.
+    versión, y «Mi cuenta» tiene que avisar del cambio, ofrecer recalcular y enseñar las dos. La
+    1.1.0 conserva ese cambio: solo añade la asimetría, la curtosis y advertencias.
     """
-    assert ENGINE_VERSION == "1.0.0"
+    assert ENGINE_VERSION == "1.1.0"
     _entrar(pantalla, buzon)
     conjunto = pantalla.cliente.post(
         "/api/v1/datasets",
@@ -808,7 +809,7 @@ def test_un_analisis_guardado_con_el_motor_0_1_0_avisa_y_su_recalculo_con_el_1_0
         cliente.close()
 
     pagina = analizar(pantalla.cliente.get("/cuenta").text)
-    assert _t("cuenta_otro_motor", guardado="0.1.0", vigente="1.0.0") in pagina.texto()
+    assert _t("cuenta_otro_motor", guardado="0.1.0", vigente=ENGINE_VERSION) in pagina.texto()
     _, carga, devuelto = _abrir_desde_mi_cuenta(pantalla, "Con el motor 0.1.0", recalcular=True)
     assert carga.get("hx-post") == "/fragmentos/cuenta/recalcular"
     guardada, recalculada = devuelto.buscar(

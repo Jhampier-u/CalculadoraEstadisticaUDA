@@ -122,7 +122,7 @@ _TYPED: dict[str, TypedVariable] = {
 _PUNTAJE_MEASURES = [
     "n", "n_omitido", "suma", "media", "mediana", "moda", "varianza", "desv_tipica",
     "minimo", "maximo", "rango", "q1", "q2", "q3", "ric", "cv", "error_tipico",
-    "tabla_frecuencias", "diagrama_caja",
+    "asimetria", "curtosis", "tabla_frecuencias", "diagrama_caja",
 ]  # fmt: skip
 _FACULTAD_MEASURES = ["n", "moda", "media", "tabla_frecuencias"]
 _SATISFACCION_MEASURES = [

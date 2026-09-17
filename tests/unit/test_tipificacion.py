@@ -446,7 +446,8 @@ def test_pasar_de_metrica_a_nominal_retira_lo_que_la_nominal_no_admite() -> None
     retirado = withdrawn_by_change(antes, despues)
     assert [r.subject for r in retirado.measures] == [
         "suma", "media", "mediana", "varianza", "desv_tipica", "minimo", "maximo", "rango",
-        "q1", "q2", "q3", "ric", "percentil", "cv", "error_tipico", "diagrama_caja",
+        "q1", "q2", "q3", "ric", "percentil", "cv", "error_tipico", "asimetria", "curtosis",
+        "diagrama_caja",
     ]  # fmt: skip
     assert [r.subject for r in retirado.charts] == ["histogram", "box", "line"]
     assert all("«Puntaje» es nominal" in r.reason for r in (*retirado.measures, *retirado.charts))

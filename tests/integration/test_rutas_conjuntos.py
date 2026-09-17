@@ -244,7 +244,8 @@ def test_pasar_puntaje_a_nominal_retira_lo_que_la_nominal_no_admite_y_queda_guar
         cambio["variable"]["nCategorias"],
     ) == ("nominal", False, 22)
     assert [m["clave"] for m in cambio["medidasRetiradas"]][:3] == ["suma", "media", "mediana"]
-    assert len(cambio["medidasRetiradas"]) == 16
+    # Las 16 métricas u ordinales de la Tabla 16 y, desde el motor 1.1.0, la asimetría y la curtosis.
+    assert len(cambio["medidasRetiradas"]) == 18
     assert [g["tipo"] for g in cambio["graficosRetirados"]] == ["histograma", "caja", "lineas"]
     assert all(
         "«Puntaje» es nominal" in r["motivo"]

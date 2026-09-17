@@ -81,8 +81,8 @@ SATISFACCION = [
 ]  # fmt: skip
 ORDEN_SATISFACCION = ["Muy baja", "Baja", "Media", "Alta", "Muy alta"]
 
-# Tabla 36: medidas de Puntaje con los convenios por defecto. La asimetría y la
-# curtosis (prioridad C) no están en el catálogo del motor y no se piden.
+# Tabla 36: medidas de Puntaje con los convenios por defecto, también la asimetría y la
+# curtosis, de prioridad C, desde el motor 1.1.0.
 TABLA_36: dict[str, float | list[float]] = {
     "n": 24,
     "n_omitido": 0,
@@ -101,6 +101,8 @@ TABLA_36: dict[str, float | list[float]] = {
     "ric": 15.5,
     "cv": 17.867877,
     "error_tipico": 2.703535,
+    "asimetria": -1.098989,
+    "curtosis": 2.388923,
 }
 
 # Tabla 37: caja de Puntaje, tipo 7 y factor 1.5.

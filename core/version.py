@@ -8,6 +8,6 @@ se recalcularía hoy con un valor distinto (RF-SES-07).
 
 from typing import Final
 
-ENGINE_VERSION: Final[str] = "1.0.0"
+ENGINE_VERSION: Final[str] = "1.1.0"
 
 __all__ = ["ENGINE_VERSION"]

@@ -362,7 +362,7 @@ _ILLUSTRATIONS: Final[Mapping[str, Callable[[], _Illustration]]] = {
     **{key: partial(_chart_example, key) for key in _CHARTS},
     **{
         family: partial(_family_example, family)
-        for family in ("tendencia_central", "dispersion", "posicion")
+        for family in ("tendencia_central", "dispersion", "posicion", "forma")
     },
 }
 """Las ilustraciones que no son la explicación de una sola medida."""
