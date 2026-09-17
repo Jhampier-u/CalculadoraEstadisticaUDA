@@ -169,6 +169,7 @@ decide `color-scheme`: el del sistema por defecto, o el que fija el botón de te
 | sobre-acento | `#FFFFFF` | `#0D1421` | Texto sobre el acento y sobre el aviso |
 | seleccion | `#E3EEFD` · oklch(0.945 0.024 258) | `#21304C` · oklch(0.31 0.055 262) | Fondo de lo elegido: variable, fila, módulo |
 | borde | `#DCE0E6` · oklch(0.905 0.01 262) | `#292E38` · oklch(0.30 0.02 264) | Separadores y contorno de superficies (decorativo) |
+| borde-boton | `#C3C9D3` | `#3B4351` | Contorno de botones con texto (decorativo: el texto identifica el control) |
 | borde-control | `#7A818D` · oklch(0.60 0.02 262) | `#788190` · oklch(0.60 0.025 262) | Contorno de campos y botones (3:1) |
 | foco | `#3967C1` · oklch(0.53 0.15 262) | `#98C0FB` · oklch(0.80 0.095 258) | Indicador de foco |
 | calido | `#F2AF48` · oklch(0.80 0.14 75) | `#EBB353` · oklch(0.80 0.13 78) | Relleno del paso actual y marcas didácticas |
@@ -177,6 +178,7 @@ decide `color-scheme`: el del sistema por defecto, o el que fija el botón de te
 | sobre-calido | `#171E2C` | `#0D1421` | Texto sobre el relleno ámbar |
 | aviso | `#AE2E27` · oklch(0.50 0.165 28) | `#F49383` · oklch(0.76 0.12 30) | Errores, celdas incompatibles, acciones que borran |
 | aviso-fondo | `#FFEEEC` · oklch(0.962 0.018 25) | `#451E1A` · oklch(0.29 0.06 28) | Fondo de los avisos de error |
+| papel | `#FFFFFF` | `#FFFFFF` | El fondo de los gráficos, igual en los dos temas (RF-GRA-06) |
 
 ### Primary
 
@@ -205,7 +207,8 @@ cómo se calcula ni dónde se está, no debería ser ámbar.
 aparecen, en los dos temas. `tests/unit/test_estilos.py` lo comprueba par a par.
 
 **Gráficos aparte.** Las series usan la paleta de Okabe e Ito con contorno (RF-GRA-08), no los colores
-de la interfaz; en pantalla siguen el tema y lo exportado es siempre claro.
+de la interfaz. Se dibujan siempre sobre papel claro (`--color-papel`), también en el tema oscuro: lo
+que se ve en pantalla es exactamente lo que se exporta (RF-GRA-06).
 
 ## 3. Typography
 

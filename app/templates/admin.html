@@ -1,9 +1,10 @@
 {# El panel de administración de contenidos (E-24, RF-SES-11): lo que el administrador puede editar. Aquí no hay ni un dato ni un análisis de ningún usuario (RF-SES-10). #}
 {% extends "base.html" %}
 {% block cuerpo %}
+{% include "fragmentos/cabecera_marca.html" %}
 <main class="admin">
   <div class="zona__cabecera">
-    <h1 class="zona__titulo">{{ t('admin_titulo') }}</h1>
+    <h1 class="pagina__titulo">{{ t('admin_titulo') }}</h1>
     <div class="admin__acciones">
       <a class="enlace-boton" href="/admin/auditoria">{{ t('admin_auditoria') }}</a>
       <form method="post" action="/admin/salir">

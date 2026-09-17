@@ -2,8 +2,9 @@
 {% extends "base.html" %}
 {% block guiones %}<script src="/static/js/enlace.js" defer></script>{% endblock %}
 {% block cuerpo %}
+{% include "fragmentos/cabecera_marca.html" %}
 <main class="cuenta-pagina">
-  <h1 class="zona__titulo">{{ t('cuenta_titulo') }}</h1>
+  <h1 class="pagina__titulo">{{ t('cuenta_titulo') }}</h1>
   <form id="cuenta-verificar" method="post" action="/cuenta/verificar">
     <input type="hidden" name="testigo" value="">
     <p class="vacio__ayuda" role="status">{{ t('cuenta_verificando') }}</p>

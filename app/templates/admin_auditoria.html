@@ -1,9 +1,10 @@
 {# El registro de cambios de contenido (Tabla 22): quién, qué y cuándo. Nada de los usuarios. #}
 {% extends "base.html" %}
 {% block cuerpo %}
+{% include "fragmentos/cabecera_marca.html" %}
 <main class="admin">
   <div class="zona__cabecera">
-    <h1 class="zona__titulo">{{ t('admin_auditoria') }}</h1>
+    <h1 class="pagina__titulo">{{ t('admin_auditoria') }}</h1>
     <a class="enlace-boton" href="/admin">{{ t('admin_volver') }}</a>
   </div>
   {% if cambios %}

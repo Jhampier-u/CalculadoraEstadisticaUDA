@@ -1,8 +1,9 @@
 {# Editar el contenido editorial de una medida (RF-EXP-06): lo que dice, nunca lo que calcula. #}
 {% extends "base.html" %}
 {% block cuerpo %}
+{% include "fragmentos/cabecera_marca.html" %}
 <main class="admin">
-  <h1 class="zona__titulo">{{ medida.name }}</h1>
+  <h1 class="pagina__titulo">{{ medida.name }}</h1>
   {% if mensaje %}
   <p class="aviso-estado" role="status">{{ mensaje }}</p>
   {% endif %}

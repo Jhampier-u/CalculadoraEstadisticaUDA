@@ -45,6 +45,9 @@
   /* Errores, celdas incompatibles y acciones que borran (E-18). */
   --color-aviso: light-dark(#AE2E27, #F49383);
   --color-aviso-fondo: light-dark(#FFEEEC, #451E1A);
+  /* El papel de los gráficos: claro en los dos temas, porque lo que se ve es lo que se exporta
+     (RF-GRA-06). */
+  --color-papel: light-dark(#FFFFFF, #FFFFFF);
 
   /* Lo que flota sobre el contenido: menús, el panel de explicación, el recorrido y el aviso. */
   --sombra-flotante: 0 1px 2px light-dark(#171E2C1F, #00000073),
@@ -2776,6 +2779,7 @@ select.campo__control {
   min-height: 18rem;
   max-height: 32rem;
   overflow: hidden;
+  background: var(--color-papel);
   border-radius: var(--radio-control);
 }
 
@@ -2979,9 +2983,6 @@ select.campo__control {
 /* ─────────────────────────── glosario (E-24, RF-TUT-03) ─────────────────────────── */
 
 .glosario__busqueda {
-  position: sticky;
-  top: calc(var(--alto-cabecera) + var(--espacio-2));
-  z-index: 1;
   display: grid;
   justify-items: start;
   gap: var(--espacio-2);

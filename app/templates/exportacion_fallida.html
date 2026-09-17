@@ -1,6 +1,7 @@
 {# Lo que ve quien pide una exportación que no se ha podido generar (E-23). La barra de exportación envía a una pestaña nueva, así que el lienzo de la pantalla sigue intacto detrás. #}
 {% extends "base.html" %}
 {% block cuerpo %}
+{% include "fragmentos/cabecera_marca.html" %}
 <main class="trabajo">
   <section class="zona" id="zona-exportacion-fallida" aria-labelledby="exportacion-fallida-titulo">
     <h2 class="zona__titulo" id="exportacion-fallida-titulo">{{ t('exportacion_no_generada') }}</h2>

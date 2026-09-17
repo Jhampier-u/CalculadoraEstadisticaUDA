@@ -1,8 +1,9 @@
 {# Editar un paso del recorrido o una entrada del glosario (RF-TUT-05). Cada cambio sube la versión y queda en la auditoría (Tabla 22). #}
 {% extends "base.html" %}
 {% block cuerpo %}
+{% include "fragmentos/cabecera_marca.html" %}
 <main class="admin">
-  <h1 class="zona__titulo">{{ contenido.title }}</h1>
+  <h1 class="pagina__titulo">{{ contenido.title }}</h1>
   <p class="campo__ayuda">{{ t('admin_version', version=contenido.version) }}</p>
   {% if mensaje %}
   <p class="aviso-estado" role="status">{{ mensaje }}</p>

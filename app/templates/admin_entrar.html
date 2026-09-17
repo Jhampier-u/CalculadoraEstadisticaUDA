@@ -1,8 +1,9 @@
 {# La puerta de la administración de contenidos (RF-SES-11, decisión 12 del E-28): una cuenta institucional con el rol de administrador y la clave de administración. Sin alguno de los dos, dice qué falta y cómo se consigue. #}
 {% extends "base.html" %}
 {% block cuerpo %}
+{% include "fragmentos/cabecera_marca.html" %}
 <main class="admin admin--entrar">
-  <h1 class="zona__titulo">{{ t('admin_titulo') }}</h1>
+  <h1 class="pagina__titulo">{{ t('admin_titulo') }}</h1>
   {% if mensaje %}
   <p class="tarjeta__retirada" role="alert">{{ mensaje }}</p>
   {% endif %}

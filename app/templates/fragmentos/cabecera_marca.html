@@ -1,0 +1,16 @@
+{# La cabecera de las páginas de paso y de la administración de contenidos (rediseño): la marca y la vuelta a la calculadora. Sin el tutorial ni el botón de tema, que son de las páginas de uso, y sin formularios, que en estas páginas son solo los suyos. El tema elegido se aplica igual. #}
+<header class="cabecera cabecera--pagina" aria-label="{{ t('titulo') }}">
+  <div class="cabecera__marca">
+    <img class="cabecera__icono" src="/static/img/icono.svg" alt="" width="32" height="32">
+    <div class="cabecera__nombre">
+      <p class="cabecera__titulo">{{ t('titulo') }}</p>
+      <p class="cabecera__institucion">{{ t('institucion') }}</p>
+    </div>
+  </div>
+  <div class="cabecera__acciones">
+    <a class="enlace-cabecera" href="/">
+      <svg class="icono" aria-hidden="true" focusable="false"><use href="/static/img/iconos.svg#volver"></use></svg>
+      <span>{{ t('glosario_volver') }}</span>
+    </a>
+  </div>
+</header>
