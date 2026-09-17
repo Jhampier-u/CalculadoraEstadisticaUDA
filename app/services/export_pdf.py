@@ -50,7 +50,13 @@ from reportlab.platypus import (
 )
 
 from app.resources import text
-from app.services.canvas import CardView, ExplanationView, FigureView, FrequencyTableView
+from app.services.canvas import (
+    CardView,
+    ExplanationView,
+    FigureView,
+    FrequencyTableView,
+    SeriesTableView,
+)
 from app.services.exports import (
     CardExport,
     ExportDocument,
@@ -358,6 +364,36 @@ def _on_paper(png: bytes) -> PILImage.Image:
     return PILImage.alpha_composite(paper, rgba).convert("RGB")
 
 
+def _series(series: SeriesTableView) -> list[Any]:
+    """Los puntos de unas líneas por filas o por otra variable (RNF-ACC-05).
+
+    Solo si la tabla está entera, con la misma cifra de cada punto que la pantalla (RF-OUT-05). Con
+    más puntos de los que lista la pantalla (:data:`app.services.canvas.SERIES_ROWS_SHOWN`), la
+    tabla parcial ocuparía decenas de páginas y alargaría la operación más justa de la Tabla 21: el
+    documento dice cuántos son y dónde están.
+    """
+    if not series.complete:
+        return [
+            _p(
+                text(
+                    "exportacion",
+                    "puntos_sin_tabla",
+                    total=series.total,
+                    maximo=len(series.rows),
+                ),
+                _NOTE,
+            )
+        ]
+    return [
+        _p(series.label, _ITEM),
+        _table(
+            (series.x_heading, series.y_heading),
+            series.rows,
+            (0.5 * _PAGE_WIDTH, 0.5 * _PAGE_WIDTH),
+        ),
+    ]
+
+
 def _figure(figure: FigureView, image: bytes | Picture | None) -> list[Any]:
     parts: list[Any] = [_p(figure.title, _SUBSECTION)]
     if figure.error is not None:
@@ -374,6 +410,8 @@ def _figure(figure: FigureView, image: bytes | Picture | None) -> list[Any]:
     parts += [_p(warning, _NOTE) for warning in figure.warnings]
     if figure.table is not None:
         parts += _frequency_table(figure.table)
+    elif figure.series is not None:
+        parts += _series(figure.series)
     elif figure.box:
         parts += [
             _p(figure.data_label or "", _ITEM),

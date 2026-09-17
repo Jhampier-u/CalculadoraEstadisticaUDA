@@ -738,6 +738,11 @@ explicacion_un_caso = "1 caso"
 # dice cuál y por qué. El título es el del gráfico y el motivo, el del servicio de gráficos.
 lienzo_tarjeta_no_anadida = "No se ha añadido la tarjeta. {motivos} Quite de la selección la variable o el gráfico que no se puede generar y vuelva a calcular."
 lienzo_grafico_no_generado = "No se puede generar «{titulo}». {motivo}"
+# WP-R · La tabla de datos de unas líneas por filas o por otra variable (RNF-ACC-05): sus puntos, en
+# el orden del eje. Con más de 1000, la tabla lista los primeros y lo dice.
+grafico_serie_titulo = "Puntos del gráfico"
+grafico_serie_sin_valor = "Sin valor"
+grafico_serie_abreviada = "Con más de {mostrados} puntos, la tabla muestra los {mostrados} primeros de los {total}, en el orden del eje. Todos los valores están en la rejilla de datos."
 
 [graficos]
 titulo_histograma = "Histograma de {variable}"
@@ -763,9 +768,12 @@ alt_caja_atipicos = "Valores atípicos: {valores}."
 alt_caja_sin_atipicos = "Sin valores atípicos."
 alt_caja_sin_deteccion = "Sin detección de valores atípicos."
 alt_caja_ordinal = "Diagrama de caja de {variable} con {casos} casos: primer cuartil «{q1}», mediana «{mediana}», tercer cuartil «{q3}» y bigotes de «{bigote_inferior}» a «{bigote_superior}», sin vallados ni valores atípicos."
-alt_lineas_filas = "Gráfico de líneas de {variable} con {casos} casos, en el orden de las filas."
-alt_lineas_variable = "Gráfico de líneas de {variable} con {casos} casos, ordenados por {orden}."
+alt_lineas_filas = "Gráfico de líneas de {variable} con {casos} casos, en el orden de las filas. Valores por número de caso: {valores}."
+alt_lineas_variable = "Gráfico de líneas de {variable} con {casos} casos, ordenados por {orden}. Valores por {orden}: {valores}."
 alt_lineas_categorias = "Gráfico de líneas de las frecuencias de {variable}, en el orden de sus categorías: {frecuencias}."
+# WP-R · Cada punto de unas líneas por filas o por otra variable, en su descripción (RNF-ACC-05).
+punto = "{x}: {y}"
+punto_sin_valor = "{x}: sin valor"
 
 [cuenta]
 verificacion_asunto = "Su enlace de acceso a la Calculadora Estadística UDA"
@@ -836,6 +844,9 @@ muestra_fcp = "Factor de corrección por población finita"
 columna_validos = "Válidos"
 columna_omitidos = "Omitidos"
 columna_convenio = "Convenio aplicado"
+# WP-R · Unas líneas con más puntos de los que lista la pantalla (RNF-ACC-05): el documento, que es
+# para imprimir, no lista una parte y dice dónde están todos.
+puntos_sin_tabla = "Sus {total} puntos no se listan en el documento: con más de {maximo}, la tabla no se podría leer. Todos los valores están en la hoja de datos de la exportación a XLSX y en la rejilla de datos."
 
 # ─────────────────────────── tutorial y glosario (E-24) ───────────────────────────
 # El contenido del recorrido y del glosario vive en la base de datos (RF-TUT-05); aquí

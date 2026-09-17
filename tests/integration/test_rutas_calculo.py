@@ -334,6 +334,35 @@ def test_un_grafico_usa_los_datos_guardados_y_no_modifica_nada(
     assert grafico["datos"] == tabla
 
 
+def test_un_grafico_de_lineas_por_filas_trae_como_datos_los_puntos_que_dibuja(
+    aplicacion: TestClient,
+) -> None:
+    """RNF-ACC-05: los datos que sustentan la figura van en ``datos``, como la tabla de frecuencias
+    del histograma o los cuartiles de la caja. En las líneas por filas o por otra variable eran
+    ``null``. Son los valores tal cual, así que no llevan explicación."""
+    conjunto = _crear(aplicacion)
+    peticion = {
+        "conjuntoId": conjunto,
+        "variable": "Puntaje",
+        "tipo": "lineas",
+        "criterioOrden": "indice_fila",
+    }
+    respuesta = aplicacion.post("/api/v1/charts", json=peticion)
+    assert respuesta.status_code == 200, respuesta.text
+    grafico = respuesta.json()
+    (traza,) = grafico["especificacion"]["data"]
+    assert grafico["datos"] == {
+        "tipo": "serie",
+        "criterioOrden": "indice_fila",
+        "variableOrden": None,
+        "x": traza["x"],
+        "y": traza["y"],
+        "nValido": 24,
+        "nOmitido": 0,
+    }
+    assert (grafico["datos"]["x"], grafico["datos"]["y"]) == (list(range(1, 25)), PUNTAJE)
+
+
 def test_la_misma_peticion_de_grafico_cien_veces_da_la_misma_respuesta(
     aplicacion: TestClient,
 ) -> None:

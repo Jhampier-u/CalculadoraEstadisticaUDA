@@ -551,6 +551,9 @@ def test_toda_medida_de_un_analisis_lleva_explicacion_o_el_motivo_de_su_rechazo(
 def test_los_resultados_de_muestreo_y_los_datos_de_un_grafico_llevan_explicacion(
     especificacion: Json,
 ) -> None:
+    """Los datos calculados de un gráfico llevan su explicación. Los puntos de unas líneas por filas
+    o por otra variable, que desde la revisión de RNF-ACC-05 también viajan, son los valores tal
+    cual: no hay cálculo que explicar."""
     muestreo = _operacion(especificacion, "post", "/api/v1/sample-size")["responses"]["200"]
     for variante in _miembros(especificacion, muestreo["content"]["application/json"]["schema"]):
         assert "explicacion" in variante["required"]
@@ -563,9 +566,11 @@ def test_los_resultados_de_muestreo_y_los_datos_de_un_grafico_llevan_explicacion
         "tabla_frecuencias",
         "diagrama_caja",
         "diagrama_caja_ordinal",
+        "serie",
     }
     for variante in variantes:
-        assert "explicacion" in variante["required"]
+        calculados = variante["properties"]["tipo"]["const"] != "serie"
+        assert ("explicacion" in variante["required"]) is calculados, variante["title"]
 
 
 # ─────────────────────────── errores ───────────────────────────

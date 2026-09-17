@@ -918,6 +918,64 @@ def test_una_tarjeta_de_graficos_se_exporta_con_su_tabla_de_datos() -> None:
         assert fila.label in escrito
 
 
+def test_las_lineas_por_filas_se_exportan_con_la_tabla_de_sus_puntos() -> None:
+    """RNF-ACC-05 y RF-OUT-05: el documento lleva la misma tabla que la pantalla, fila a fila."""
+    receta = Recipe(
+        number=1,
+        module="graficos",
+        variables=("Puntaje",),
+        measures=(),
+        charts=("lineas",),
+        line_order="indice_fila",
+    )
+    tarjeta = build_chart_card(
+        receta,
+        TIPIFICADAS,
+        dataset_id=CONJUNTO,
+        dataset_modified_at=MODIFICADO,
+        conventions=Conventions(options=CalculationOptions()),
+        labels={},
+        convention=CalcOptions().describe(),
+    )
+    (figura,) = tarjeta.figures
+    assert figura.series is not None and len(figura.series.rows) == len(B1_PUNTAJE)
+    escrito = _llano(texto(build_pdf(_documento((CardExport(view=tarjeta),)))))
+    cabecera = f"{figura.series.x_heading} {figura.series.y_heading}"
+    filas = " ".join(f"{caso} {valor}" for caso, valor in figura.series.rows)
+    assert f"{figura.series.label} {cabecera} {filas}" in escrito
+
+
+def test_con_mas_de_1000_puntos_el_documento_no_lista_los_puntos_y_dice_donde_estan() -> None:
+    """RNF-ACC-05 y RNF-REN-01. El PDF, que es para imprimir, solo lleva la tabla de los puntos si
+    está entera. Con más de 1000, la pantalla lista los 1000 primeros; en el documento serían 26
+    páginas y 0,19 s más de escritura (medido con 10 000 puntos) en la operación más justa de la
+    Tabla 21, el PDF, con 2273 ms de p95 para 3000. En su lugar dice cuántos son y dónde están."""
+    variables = {"Serie": type_variable("Serie", [float(i % 97) + 0.5 for i in range(1500)])}
+    receta = Recipe(
+        number=1,
+        module="graficos",
+        variables=("Serie",),
+        measures=(),
+        charts=("lineas",),
+        line_order="indice_fila",
+    )
+    tarjeta = build_chart_card(
+        receta,
+        variables,
+        dataset_id=CONJUNTO,
+        dataset_modified_at=MODIFICADO,
+        conventions=Conventions(options=CalculationOptions()),
+        labels={},
+        convention=CalcOptions().describe(),
+    )
+    (figura,) = tarjeta.figures
+    assert figura.series is not None and len(figura.series.rows) == 1000
+    escrito = _llano(texto(build_pdf(_documento((CardExport(view=tarjeta),)))))
+    assert f"{figura.series.x_heading} {figura.series.y_heading}" not in escrito
+    assert "1 0.5 2 1.5 3 2.5" not in escrito
+    assert text("exportacion", "puntos_sin_tabla", total=1500, maximo=1000) in escrito
+
+
 def test_los_ajustes_de_una_figura_viajan_a_la_exportacion() -> None:
     """RF-OUT-05: si la pantalla muestra un título propio, el documento lleva ese."""
     ajustes = FigureSettings(variable="Puntaje", chart="histograma", title="Mi histograma")
