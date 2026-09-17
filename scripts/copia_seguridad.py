@@ -37,6 +37,12 @@ byte, y mismos índices, incluido el TTL de la caducidad.
 Códigos de salida: 0, correcto; 1, la copia o la restauración no se ha podido hacer, con el
 motivo en la salida de errores; 2, órdenes mal escritas.
 
+**El programador da señales de vida** (RNF-FIA-02). Mientras espera la hora de la copia, duerme a
+tramos de 30 segundos y en cada uno comprueba que MongoDB le responde, con sus credenciales, y
+deja un latido; al empezar una copia lo anota. La comprobación de estado del servicio ``copias``
+lee ese latido (``scripts/vigilante.py``): un programador que no late, o al que MongoDB no
+responde, es un servicio enfermo, y persistiendo, se reinicia.
+
 Detalles del formato y del orden de la restauración: ``app/repositories/backup.py``.
 """
 
@@ -48,11 +54,19 @@ import contextlib
 import sys
 import tempfile
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from vigilante import (
+    HEARTBEAT_PATH,
+    HEARTBEAT_SECONDS,
+    Heartbeat,
+    SchedulerState,
+    write_heartbeat,
+)
 
 from app.config import BackupSettings, Settings
 from app.repositories.backup import (
@@ -62,7 +76,7 @@ from app.repositories.backup import (
     restore_backup,
     verify_archive,
 )
-from app.repositories.database import create_client
+from app.repositories.database import create_client, ping
 from app.repositories.documents import to_mongo_precision
 from app.services.backups import (
     CipherError,
@@ -136,11 +150,83 @@ def _passphrase() -> str:
     return copies.passphrase.get_secret_value().strip()
 
 
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def wait_until(
+    moment: datetime,
+    beat: Callable[[], None],
+    *,
+    now: Callable[[], datetime] = _now,
+    sleep: Callable[[float], None] = time.sleep,
+    step: float = HEARTBEAT_SECONDS,
+) -> None:
+    """Espera hasta ``moment`` a tramos de ``step`` segundos, latiendo al empezar cada uno (RNF-FIA-02).
+
+    Un solo sueño de horas no se distingue de un programador colgado. Late también al llegar la
+    hora, justo antes de copiar.
+    """
+    while True:
+        beat()
+        remaining = (moment - now()).total_seconds()
+        if remaining <= 0:
+            return
+        sleep(min(step, remaining))
+
+
+def beat_waiting(
+    path: Path,
+    *,
+    since: float,
+    responds: Callable[[], bool],
+    clock: Callable[[], float] = time.time,
+) -> None:
+    """El latido de la espera: sigue vivo, y si MongoDB le responde."""
+    write_heartbeat(
+        path,
+        Heartbeat(moment=clock(), state=SchedulerState.WAITING, since=since, mongodb=responds()),
+    )
+
+
+def beat_copying(path: Path, *, clock: Callable[[], float] = time.time) -> None:
+    """Empieza una copia: mientras dure no late, y su comprobación lo sabe."""
+    moment = clock()
+    write_heartbeat(
+        path, Heartbeat(moment=moment, state=SchedulerState.COPYING, since=moment, mongodb=True)
+    )
+
+
+async def _ping(settings: Settings) -> None:
+    client = create_client(settings)
+    try:
+        await ping(client, settings.mongo_database)
+    finally:
+        await client.close()
+
+
+def _responds(settings: Settings) -> bool:
+    """Si MongoDB responde a este servicio con sus credenciales, la misma sonda que la aplicación."""
+    try:
+        asyncio.run(_ping(settings))
+    except Exception:  # cualquier fallo de la sonda, plazo incluido, es una base que no responde
+        return False
+    return True
+
+
+def _waiting_beat(settings: Settings, *, since: float) -> Callable[[], None]:
+    def beat() -> None:
+        beat_waiting(HEARTBEAT_PATH, since=since, responds=lambda: _responds(settings))
+
+    return beat
+
+
 def _scheduled(settings: Settings, copies: BackupSettings, passphrase: str) -> int:
     """Una copia cada día a la hora configurada, y fuera las caducadas. No termina nunca.
 
-    Es el servicio ``copias`` de la Tabla 26. La espera es un sueño hasta el próximo momento
-    y no una cuenta de horas: si el contenedor se reinicia, la programación no se descoloca.
+    Es el servicio ``copias`` de la Tabla 26. La espera es hasta el próximo momento y no una cuenta
+    de horas: si el contenedor se reinicia, la programación no se descoloca. Se hace a tramos, con
+    un latido en cada uno, que es lo que mira su comprobación de estado (RNF-FIA-02).
     """
     directory = Path(copies.directory)
     directory.mkdir(parents=True, exist_ok=True)
@@ -152,7 +238,8 @@ def _scheduled(settings: Settings, copies: BackupSettings, passphrase: str) -> i
     while True:
         moment = next_run(datetime.now(UTC), hour=copies.hour)
         print(f"Siguiente copia: {moment:%Y-%m-%d %H:%M} UTC.", flush=True)
-        time.sleep(max(0.0, (moment - datetime.now(UTC)).total_seconds()))
+        wait_until(moment, _waiting_beat(settings, since=time.time()))
+        beat_copying(HEARTBEAT_PATH)
         archive = directory / copy_name(datetime.now(UTC), encrypted=True)
         try:
             manifest = asyncio.run(_backup(settings, archive, passphrase))

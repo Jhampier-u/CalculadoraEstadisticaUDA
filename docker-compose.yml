@@ -18,6 +18,13 @@
 # las pide:
 #
 #   docker compose --profile copias up -d
+#
+# Cada servicio se comprueba a sí mismo y a sus dependencias, y su comprobación es también su
+# vigilante (RNF-FIA-02, E-28): docker compose solo aplica «restart» cuando el proceso termina,
+# y un contenedor «unhealthy» seguiría en marcha. Docker marca el servicio enfermo tras «retries»
+# fallos seguidos; si el siguiente también falla, el vigilante termina su proceso principal y
+# «restart» lo vuelve a arrancar. Solo en producción (Tabla 26). Por eso cada servicio arranca con
+# «init»: el vigilante le envía la señal al init de Docker, que la reenvía.
 
 name: calculadora-estadistica-uda
 
@@ -25,12 +32,17 @@ name: calculadora-estadistica-uda
 # misma imagen con la misma configuración, ejecutando órdenes distintas.
 x-configuracion: &configuracion
   CE_ENTORNO: ${CE_ENTORNO:-produccion}
-  CE_HOST: 0.0.0.0
-  CE_PUERTO: "8000"
+  # La dirección y el puerto en los que escucha la aplicación: los usan su arranque, su
+  # comprobación de estado y el proxy (RNF-POR-02, E-28).
+  CE_HOST: ${CE_HOST:-0.0.0.0}
+  CE_PUERTO: ${CE_PUERTO:-8000}
   CE_URL_BASE: ${CE_URL_BASE:-https://localhost}
   CE_MONGO_URI: ${CE_MONGO_URI:-mongodb://mongo:27017}
   CE_MONGO_BD: ${CE_MONGO_BD:-ce_uda}
-  CE_MONGO_USUARIO: ${CE_MONGO_USUARIO:-}
+  # MongoDB exige usuario y contraseña (RNF-BDD-05, E-28). El usuario no es un secreto. La
+  # contraseña, si no llega del entorno, la genera al azar el arranque de MongoDB y la guarda en su
+  # volumen, del que la leen la aplicación y las copias (CE_DIRECTORIO_CLAVE_MONGO).
+  CE_MONGO_USUARIO: ${CE_MONGO_USUARIO:-calculadora}
   CE_MONGO_CLAVE: ${CE_MONGO_CLAVE:-}
   CE_MONGO_TIMEOUT_MS: ${CE_MONGO_TIMEOUT_MS:-2000}
   CE_MAX_MB_ARCHIVO: ${CE_MAX_MB_ARCHIVO:-10}
@@ -53,6 +65,8 @@ x-configuracion: &configuracion
   # secretos que falten donde se le diga, y nunca en un contenedor que no lo declare
   # (scripts/entrada.sh).
   CE_DIRECTORIO_ESTADO: /estado
+  # Dónde está montada, en solo lectura, la contraseña que genera el arranque de MongoDB.
+  CE_DIRECTORIO_CLAVE_MONGO: /clave-mongo
 
 # RNF-FIA-04: los registros salen por la salida estándar, y de ahí los recoge quien opere
 # el sistema. Sin rotación no acabarían nunca de crecer.
@@ -67,26 +81,45 @@ services:
   proxy:
     image: nginx:1.31.6-alpine3.24
     restart: unless-stopped
+    init: true
     depends_on:
       app:
         condition: service_healthy
+    # Los puertos de la máquina salen del entorno (RNF-POR-02): el 443 y el 80 por defecto.
     ports:
-      - "80:80"
-      - "443:443"
+      - "${CE_PUERTO_HTTP:-80}:80"
+      - "${CE_PUERTO_HTTPS:-443}:443"
     environment:
+      CE_ENTORNO: ${CE_ENTORNO:-produccion}
       CE_SERVIDOR_NOMBRE: ${CE_SERVIDOR_NOMBRE:-localhost}
       CE_MAX_MB_ARCHIVO: ${CE_MAX_MB_ARCHIVO:-10}
+      # El puerto de la aplicación, el mismo que usa ella, y el publicado del HTTPS, al que
+      # redirige el HTTP (nginx/arranque/12-puertos.envsh).
+      CE_PUERTO: ${CE_PUERTO:-8000}
+      CE_PUERTO_HTTPS: ${CE_PUERTO_HTTPS:-443}
+      # El resolutor del contenedor, con el que el proxy vuelve a encontrar a la aplicación.
+      NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1"
     volumes:
       - ./nginx/plantillas:/etc/nginx/templates:ro
-      # Calcula el límite de la subida antes de sustituir las plantillas (RNF-REN-03).
+      # Calculan los puertos y el límite de la subida antes de sustituir las plantillas.
+      - ./nginx/arranque/12-puertos.envsh:/docker-entrypoint.d/12-puertos.envsh:ro
       - ./nginx/arranque/15-limite-de-subida.envsh:/docker-entrypoint.d/15-limite-de-subida.envsh:ro
+      # Las páginas de los errores que escribe el propio proxy, en español (RNF-USA-07).
+      - ./nginx/errores:/usr/share/nginx/errores:ro
+      - ./scripts/vigilante.sh:/ce-uda/vigilante.sh:ro
       - ce-tls:/tls:ro
+    # La imagen trae en conf.d un servidor de serie llamado «localhost», que ganaba por nombre al de
+    # la plantilla: http://localhost/ respondía 404 en lugar de redirigir (RF-COM-01) y registraba
+    # la dirección del cliente (RNF-FIA-04). Con conf.d vacío, solo queda la plantilla (E-28).
+    tmpfs:
+      - /etc/nginx/conf.d
     networks:
       - borde
+    # Que Nginx responde y que la aplicación le responde a él (nginx/plantillas, /estado-del-proxy).
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--output-document=/dev/null", "http://127.0.0.1/estado-del-proxy"]
+      test: ["CMD", "sh", "/ce-uda/vigilante.sh", "--reiniciar-tras", "4", "--gracia", "10", "--limite", "8", "--", "wget", "--quiet", "--output-document=/dev/null", "http://127.0.0.1/estado-del-proxy"]
       interval: 30s
-      timeout: 5s
+      timeout: 10s
       retries: 3
       start_period: 10s
     logging: *registro
@@ -114,18 +147,21 @@ services:
       CE_DIRECTORIO_TLS: /tls
       # Uvicorn solo cree la dirección de origen que le pase 127.0.0.1, y el proxy es otro
       # contenedor: sin esto, todos los usuarios llegarían con la dirección del proxy y el
-      # límite de RF-API-05 sería uno solo para toda la Universidad. Es seguro porque el 8000
+      # límite de RF-API-05 sería uno solo para toda la Universidad. Es seguro porque su puerto
       # no se publica: a la aplicación solo llega el proxy, que escribe la dirección real
       # (RF-COM-02, E-27).
       FORWARDED_ALLOW_IPS: "*"
     volumes:
       - ce-estado:/estado
       - ce-tls:/tls
+      - ce-clave-mongo:/clave-mongo:ro
     networks:
       - borde
       - datos
+    # /api/v1/health, que mira el motor de cálculo y MongoDB, donde dicen CE_HOST y CE_PUERTO. Es
+    # la misma comprobación que la de la imagen.
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=8)"]
+      test: ["CMD", "python", "/aplicacion/scripts/vigilante.py", "aplicacion", "--reiniciar-tras", "4", "--gracia", "45", "--limite", "8"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -141,19 +177,33 @@ services:
   mongo:
     image: mongo:8.0.30
     restart: unless-stopped
-    command: ["mongod", "--bind_ip_all"]
+    init: true
+    # Con autenticación (RNF-BDD-05, E-28). El arranque propio prepara la contraseña y el usuario
+    # de la aplicación antes de pasar al de la imagen, y no arranca sin --auth (mongo/arranque.sh).
+    entrypoint: ["bash", "/ce-uda/mongo/arranque.sh"]
+    command: ["mongod", "--auth", "--bind_ip_all"]
     environment:
-      MONGO_INITDB_DATABASE: ${CE_MONGO_BD:-ce_uda}
+      CE_ENTORNO: ${CE_ENTORNO:-produccion}
+      CE_MONGO_BD: ${CE_MONGO_BD:-ce_uda}
+      CE_MONGO_USUARIO: ${CE_MONGO_USUARIO:-calculadora}
+      CE_MONGO_CLAVE: ${CE_MONGO_CLAVE:-}
+      CE_DIRECTORIO_CLAVE_MONGO: /clave-mongo
     volumes:
       - ce-datos:/data/db
+      # Solo MongoDB la escribe; la aplicación y las copias la montan en solo lectura. MongoDB no
+      # monta el volumen de estado: los secretos de la aplicación no le hacen falta.
+      - ce-clave-mongo:/clave-mongo
+      - ./mongo:/ce-uda/mongo:ro
+      - ./scripts/vigilante.sh:/ce-uda/vigilante.sh:ro
     networks:
       - datos
+    # Que responde y que admite a la aplicación en su base, con sus credenciales (mongo/salud.sh).
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      test: ["CMD", "sh", "/ce-uda/vigilante.sh", "--reiniciar-tras", "6", "--gracia", "30", "--limite", "8", "--", "bash", "/ce-uda/mongo/salud.sh"]
       interval: 30s
       timeout: 10s
       retries: 5
-      start_period: 20s
+      start_period: 30s
     logging: *registro
     deploy:
       resources:
@@ -169,18 +219,25 @@ services:
     image: ce-uda:0.1.0
     profiles: ["copias"]
     restart: unless-stopped
+    # Sin init, el proceso 1 sería Python, que ignora el SIGTERM del vigilante.
+    init: true
     depends_on:
       app:
         condition: service_healthy
     command: ["python", "scripts/copia_seguridad.py", "programar"]
     environment: *configuracion
-    # La comprobación de la imagen pregunta por la aplicación, que aquí no se ejecuta. Este
-    # servicio no atiende peticiones: su señal de vida es que el proceso siga en pie.
+    # La comprobación de la imagen pregunta por la aplicación, que aquí no se ejecuta. La de este
+    # servicio lee el latido de su programador: que sigue vivo y que MongoDB le responde.
     healthcheck:
-      disable: true
+      test: ["CMD", "python", "/aplicacion/scripts/vigilante.py", "copias", "--reiniciar-tras", "4", "--gracia", "60", "--limite", "8"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
     volumes:
       - ce-estado:/estado
       - ce-copias:/copias
+      - ce-clave-mongo:/clave-mongo:ro
     networks:
       - datos
     logging: *registro
@@ -198,7 +255,8 @@ networks:
     internal: true
 
 volumes:
-  ce-datos:   # la base de datos
-  ce-estado:  # los secretos generados en el primer arranque
-  ce-tls:     # el certificado del proxy
-  ce-copias:  # las copias de seguridad cifradas
+  ce-datos:        # la base de datos
+  ce-estado:       # los secretos de la aplicación generados en el primer arranque
+  ce-clave-mongo:  # la contraseña de la aplicación en MongoDB, si no llega del entorno
+  ce-tls:          # el certificado del proxy
+  ce-copias:       # las copias de seguridad cifradas

@@ -19,9 +19,11 @@ router = APIRouter(prefix=API_PREFIX, tags=["Estado"], responses=COMMON_RESPONSE
     response_model=HealthReport,
     summary="Comprobación de estado",
     description=(
-        "Comprueba el motor de cálculo y la base de datos. Responde 200 si todo está "
-        "operativo y 503 si alguna dependencia no lo está, con el estado de cada una. "
-        "Es la comprobación que usa el orquestador para reiniciar el servicio."
+        "Comprueba el motor de cálculo y la base de datos, con las credenciales de la "
+        "aplicación. Responde 200 si todo está operativo y 503 si alguna dependencia no lo "
+        "está, con el estado de cada una. Es la que consulta la comprobación de estado del "
+        "contenedor: tras varios fallos seguidos, el vigilante del contenedor termina la "
+        "aplicación para que se reinicie."
     ),
     responses={
         503: {"model": HealthReport, "description": "Alguna dependencia no está operativa."}

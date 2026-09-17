@@ -3,11 +3,14 @@
 #
 #   docker compose -f docker-compose.yml -f docker-compose.desarrollo.yml up -d
 #
-# La imagen es la misma que en producción; lo único que cambia es la configuración, la orden
-# y que el código del repositorio se monta encima para que la recarga vea los cambios.
+# La imagen es la misma que en producción, y también su orden: lo que cambia es la configuración,
+# por variables de entorno (apartado 6.4, E-28). Con CE_ENTORNO=desarrollo, el arranque de la
+# imagen recarga la aplicación al cambiar el código (scripts/entrada.sh) y los vigilantes no
+# reinician nada (scripts/vigilante.py, scripts/vigilante.sh). El código del repositorio se monta
+# encima para que la recarga vea los cambios.
 #
-# Sin TLS: el proxy no se levanta y la aplicación se publica en el 8000 de la máquina, solo
-# en su dirección local. La pantalla queda en http://127.0.0.1:8000/.
+# Sin TLS: el proxy no se levanta y la aplicación se publica en su puerto (CE_PUERTO, 8000 por
+# defecto) de la máquina, solo en su dirección local. La pantalla queda en http://127.0.0.1:8000/.
 
 services:
   proxy:
@@ -15,26 +18,16 @@ services:
     profiles: ["sin-usar"]
 
   app:
-    command:
-      - uvicorn
-      - app.main:create_app
-      - --factory
-      - --host
-      - 0.0.0.0
-      - --port
-      - "8000"
-      - --no-server-header
-      - --reload
-      - --reload-dir
-      - /aplicacion/app
-      - --reload-dir
-      - /aplicacion/core
     environment:
       CE_ENTORNO: desarrollo
-      CE_URL_BASE: http://127.0.0.1:8000
+      CE_URL_BASE: http://127.0.0.1:${CE_PUERTO:-8000}
       CE_NIVEL_LOG: DEBUG
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${CE_PUERTO:-8000}:${CE_PUERTO:-8000}"
     volumes:
       - ./app:/aplicacion/app:ro
       - ./core:/aplicacion/core:ro
+
+  mongo:
+    environment:
+      CE_ENTORNO: desarrollo
