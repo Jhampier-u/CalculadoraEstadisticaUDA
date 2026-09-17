@@ -231,14 +231,15 @@
   }
 
   // Lo escrito que aún no ha salido: el que devuelve una rejilla vuelta a pintar mientras se
-  // escribía en otra celda.
+  // escribía en otra celda. Un nombre rechazado no: el servidor lo pinta tal cual para que se
+  // corrija, y reenviarlo sin cambios lo volvería a rechazar, una vez tras otra. Sale cuando se cambia.
   function guardarLoEscrito() {
     const actual = rejilla();
     if (actual === null) {
       return;
     }
     for (const entrada of actual.querySelectorAll("input[data-x]")) {
-      if (entrada !== document.activeElement) {
+      if (entrada !== document.activeElement && entrada.dataset.guardado === undefined) {
         guardar(entrada);
       }
     }

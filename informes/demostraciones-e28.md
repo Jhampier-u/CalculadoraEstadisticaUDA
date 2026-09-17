@@ -190,3 +190,16 @@ navegador con esa versión, y el caso 5 comprueba la actual. Y en la demostraci�
 hecha lo borraba a los pocos milisegundos el reintento que la propia pulsación provoca: el aviso de la cola ya
 solo cambia al empezar a fallar o si cambia la causa (`test_un_reintento_que_falla_igual_no_borra_el_aviso_de_la_operacion`).
 Los casos 2 y 3 son con esa corrección.
+
+**Un defecto anterior: el nombre repetido en bucle.** Al repasar después el pegado con confirmación («Sustituir»:
+fila 1 = 90 · 1.9, correcto), renombrar la columna 3 «peso» a «edad», que ya existe, e Intro disparó
+`/fragmentos/rejilla/nombre` → 422 sin parar: unas 790 peticiones en 18 s, hasta que se cortó la red. Con el script
+de antes de WP-R (commit 45d5bd3, servido con una ruta de Playwright) pasa lo mismo: 69 peticiones en un segundo.
+El nombre rechazado vuelve pintado tal cual para corregirlo, su 422 con HTML cuenta como respuesta atendida, y
+tras cada una se reenvía lo escrito sin guardar, en la que entraba ese nombre. Corregido: ese reenvío se salta los
+nombres rechazados (`test_un_nombre_rechazado_no_se_reenvia_solo`). Con la corrección, el mismo renombrado hace
+una petición en 3 s (422, «Ya hay otra columna con este nombre. Cada columna necesita un nombre distinto.», el
+campo sigue con «edad» y marcado como no válido); entrar y salir del campo sin cambiarlo, una más (422); y
+corregirlo a «peso_kg», una (200). Recargada: edad, altura, peso_kg.
+Entorno parado: navegador cerrado, uvicorn detenido, contenedor ce-uda-wpr-mongo parado (--rm) y archivo de
+entorno con las claves borrado.

@@ -787,6 +787,18 @@ def test_un_reintento_que_falla_igual_no_borra_el_aviso_de_la_operacion() -> Non
     assert re.search(sin_red, reintentar)
 
 
+def test_un_nombre_rechazado_no_se_reenvia_solo() -> None:
+    """Un nombre de columna rechazado, como uno repetido, vuelve pintado tal cual para corregirlo, con
+    el nombre guardado en data-guardado, y su respuesta (422 con HTML) cuenta como atendida. Tras cada
+    respuesta atendida se envía lo escrito sin guardar, y ese nombre no se ha guardado: se reenviaba,
+    se rechazaba otra vez y así sin fin, unas 70 peticiones por segundo mientras la página siguiera
+    abierta. Pasaba desde antes de WP-R y se vio en la demostración de RNF-FIA-05. No se reenvía solo:
+    sale cuando se cambia y se deja el campo."""
+    codigo = _sin_comentarios("rejilla.js")
+    cuerpo = _funcion(codigo, "guardarLoEscrito()")
+    assert re.search(r"entrada\.dataset\.guardado === undefined", cuerpo)
+
+
 def test_el_reintento_lleva_la_version_de_su_primer_envio() -> None:
     """Un reintento no escribe dos veces: si el primer envío llegó a guardarse, el servidor ya tiene
     otra versión y responde 409 sin aplicarlo. Para eso el reintento lleva la versión con que se envió
