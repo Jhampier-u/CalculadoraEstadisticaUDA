@@ -1399,11 +1399,14 @@ def test_el_limite_de_enlaces_es_por_direccion(pantalla: Pantalla, buzon: Correo
 def test_los_avisos_del_panel_de_cuenta_se_pintan_aunque_lleguen_con_error() -> None:
     """HTMX no pinta por defecto una respuesta 4xx o 5xx: el aviso de un correo que no es
     institucional (422), el del enlace reciente (429) o el de la base caída (503) no llegaban a
-    verse. El panel de la cuenta los recibe como lo que son, avisos."""
+    verse. El panel de la cuenta los recibe como lo que son, avisos.
+
+    Desde el E-28, también los de una sesión que ya no existe (403), un análisis que no está (404)
+    y unos datos que han cambiado antes de guardar (409): tampoco se veían."""
     raiz = Path(__file__).resolve().parents[2]
     guion = (raiz / "app" / "static" / "js" / "cuenta.js").read_text(encoding="utf-8")
     assert "/fragmentos/cuenta/" in guion
-    for estado in ("422", "429", "503"):
-        assert estado in guion, estado
+    (lista,) = re.findall(r"AVISOS = \[([^\]]*)\]", guion)
+    assert sorted(int(estado) for estado in lista.split(",")) == [403, 404, 409, 422, 429, 503]
     base = (raiz / "app" / "templates" / "base.html").read_text(encoding="utf-8")
     assert 'src="/static/js/cuenta.js"' in base

@@ -637,8 +637,9 @@ def test_el_compose_no_fija_ninguna_clave() -> None:
 # ───────────── los registros del proxy y la dirección de origen (E-27) ─────────────
 
 #: Lo que el formato de registro del proxy no puede escribir nunca. La dirección identifica a
-#: una persona (LOPDP); la ruta y la consulta llevan el enlace de un solo uso de
-#: ``/cuenta/verificar`` y los nombres de las variables de ``/api/v1/datasets/{id}/variables``.
+#: una persona (LOPDP); la ruta lleva los nombres de las variables de
+#: ``/api/v1/datasets/{id}/variables``, y la consulta llevaba, hasta el E-28, el enlace de un solo
+#: uso de ``/cuenta/verificar``.
 DATOS_DEL_USUARIO_EN_NGINX = [
     "$remote_addr",
     "$binary_remote_addr",

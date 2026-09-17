@@ -85,6 +85,7 @@ REJILLA_JS = "/static/js/rejilla.js"
 GRAFICOS_JS = "/static/js/graficos.js"
 PORTAPAPELES_JS = "/static/js/portapapeles.js"
 CUENTA_JS = "/static/js/cuenta.js"
+AVISOS_JS = "/static/js/avisos.js"
 PLOTLY_JS = "/static/js/plotly-4.0.0.min.js"
 HTMX_SHA256 = "cepnGFv6jJjDnTFxfG/OXYUjcPzf0SnbRUN3TTFFwN4="
 """Huella publicada del archivo de htmx.org 2.0.10 que se sirve (dist/htmx.min.js)."""
@@ -435,6 +436,7 @@ def test_estilos_y_htmx_se_sirven_desde_la_propia_aplicacion(
         GRAFICOS_JS,
         PORTAPAPELES_JS,
         CUENTA_JS,
+        AVISOS_JS,
     ]
     assert all("defer" in s.atributos for s in scripts)
     for ruta in (GRAFICOS_JS, PLOTLY_JS):
@@ -680,6 +682,57 @@ def test_el_script_de_la_rejilla_usa_el_mensaje_de_la_respuesta_o_el_de_su_estad
     posiciones = [codigo.find(parte) for parte in orden]
     assert -1 not in posiciones, dict(zip(orden, posiciones, strict=True))
     assert posiciones == sorted(posiciones)
+
+
+# Fuera de la rejilla, un error sin pintar no decía nada: el lienzo, las variables, los convenios, el
+# muestreo o «Mi cuenta» se quedaban igual si el proxy respondía 502 o 504, o si fallaba la red.
+
+
+def test_la_pagina_declara_un_aviso_con_causa_y_accion_para_los_errores_de_fuera_de_la_rejilla(
+    pagina: tuple[Any, Nodo],
+) -> None:
+    """RF-IUS-07 y RNF-USA-07: un mensaje para cada estado, uno para un estado inesperado y uno
+    para la falta de conexión, en una región que se anuncia y que se puede cerrar."""
+    _, raiz = pagina
+    aviso = por_id(raiz, "aviso-pantalla")
+    assert (aviso.get("role"), "hidden" in aviso.atributos) == ("alert", True)
+    declarados = {estado: aviso.get(f"data-mensaje-{estado}") for estado in ESTADOS_DE_ERROR}
+    assert declarados == {estado: _t(f"pantalla_error_{estado}") for estado in ESTADOS_DE_ERROR}
+    assert len(set(declarados.values())) == len(ESTADOS_DE_ERROR)
+    desconocido = str(aviso.get("data-mensaje-error"))
+    assert desconocido == _t("pantalla_error_desconocido", estado="{estado}")
+    sin_conexion = str(aviso.get("data-mensaje-sin-conexion"))
+    assert sin_conexion == _t("pantalla_sin_conexion")
+    for mensaje in (*map(str, declarados.values()), desconocido, sin_conexion):
+        assert re.search(r"[.:;] \S", mensaje), mensaje
+        assert len(mensaje.replace("{estado}", "").split()) >= 10, mensaje
+    (cerrar,) = aviso.buscar(
+        lambda n: n.etiqueta == "button" and "data-cerrar-aviso" in n.atributos
+    )
+    assert (cerrar.get("type"), cerrar.texto()) == ("button", _t("pantalla_aviso_cerrar"))
+    assert aviso.buscar(lambda n: "data-texto-aviso" in n.atributos)
+
+
+def test_el_script_de_los_avisos_atiende_lo_que_no_atiende_la_rejilla() -> None:
+    """Primero el mensaje de la aplicación; si no lo hay, el de su estado; si el estado no tiene uno
+    propio, el de un estado inesperado. Sin conexión, el suyo. La rejilla tiene su propio aviso."""
+    codigo = _sin_comentarios("avisos.js")
+    for pieza in (
+        "htmx:responseError",
+        "htmx:sendError",
+        "htmx:afterRequest",
+        "/fragmentos/rejilla/",
+        "aviso-pantalla",
+        "dataset.mensajeSinConexion",
+        "data-cerrar-aviso",
+    ):
+        assert pieza in codigo, pieza
+    orden = ["cuerpo?.mensaje", "data-mensaje-${", "dataset.mensajeError"]
+    posiciones = [codigo.find(parte) for parte in orden]
+    assert -1 not in posiciones, dict(zip(orden, posiciones, strict=True))
+    assert posiciones == sorted(posiciones)
+    # Los textos los declara la página: el script no lleva ninguno.
+    assert not re.search(r"[\"'`][A-ZÁÉÍÓÚ][a-záéíóúñ]+ [a-záéíóúñ]+", codigo)
 
 
 def test_el_script_de_graficos_dibuja_la_especificacion_del_servidor_tal_cual() -> None:

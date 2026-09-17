@@ -60,6 +60,7 @@
   --capa-cabecera: 10;
   --capa-recorrido: 15;
   --capa-salto: 20;
+  --capa-aviso: 30;
 
   --transicion: 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -656,6 +657,42 @@ select {
 
 /* El signo es visual: el error ya lo dice el texto, así que no se lee (texto alternativo vacío). */
 .aviso-estado--error::before {
+  content: "! " / "";
+}
+
+/* El aviso de los errores de fuera de la rejilla (E-28): abajo y a la vista, se esté donde se esté
+   de la página, con el marco y el signo de un error. */
+.aviso-pantalla {
+  position: fixed;
+  inset-inline: var(--espacio-4);
+  bottom: var(--espacio-4);
+  z-index: var(--capa-aviso);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-3);
+  align-items: center;
+  justify-content: space-between;
+  max-width: 48rem;
+  margin-inline: auto;
+  padding: var(--espacio-3) var(--espacio-4);
+  color: var(--color-aviso);
+  background: var(--color-aviso-fondo);
+  border: 2px solid var(--color-aviso);
+  border-radius: var(--radio-control);
+  box-shadow: var(--sombra-panel);
+  font-weight: 600;
+}
+
+.aviso-pantalla[hidden] {
+  display: none;
+}
+
+.aviso-pantalla__texto {
+  flex: 1 1 20rem;
+  margin: 0;
+}
+
+.aviso-pantalla__texto::before {
   content: "! " / "";
 }
 

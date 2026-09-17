@@ -60,6 +60,7 @@ from app.repositories.users import (
     user_email,
 )
 from app.services.mail import registration_enabled
+from app.services.tutorial import glossary_order
 from app.sessions import (
     ACCOUNT_COOKIE,
     ADMIN_COOKIE,
@@ -366,6 +367,8 @@ async def _panel(request: Request) -> HTMLResponse:
     except ConnectionFailure as error:
         _logger.error("admin_sin_base_de_datos", **exception_summary(error))
         return _unavailable(request)
+    # El glosario, por orden alfabético, como en su página (RF-TUT-03); el recorrido, por sus pasos.
+    contents["glosario"].sort(key=lambda entry: glossary_order(entry.title))
     return _page(
         request,
         "admin.html",
