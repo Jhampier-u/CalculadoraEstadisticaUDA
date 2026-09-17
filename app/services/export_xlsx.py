@@ -93,12 +93,16 @@ def _sheet(book: Workbook, name: str, widths: Sequence[float]) -> Worksheet:
 
 
 def _data_sheets(book: Workbook, document: ExportDocument) -> None:
-    """Una hoja por conjunto de origen, con sus columnas y sus filas (RF-OUT-02)."""
+    """Una hoja por conjunto de origen, con sus columnas y sus filas (RF-OUT-02).
+
+    Cada celda, como la muestra la rejilla, con los números como números y con punto (RF-OUT-05,
+    RNF-I18N-02): antes se escribía tal como se guardó, y «74,5» salía como texto.
+    """
     for source in document.sources:
         name = text("exportacion", "hoja_datos")
         sheet = _sheet(book, name, [_NARROW] * len(source.columns))
         _row(sheet, source.columns, header=True)
-        for row in source.rows:
+        for row in source.shown_rows():
             _row(sheet, row)
 
 

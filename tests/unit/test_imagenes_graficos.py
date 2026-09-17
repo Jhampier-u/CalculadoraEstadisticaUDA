@@ -48,6 +48,7 @@ from app.services.chart_images import (
 )
 from app.services.charts import chart_response
 from core.scales import type_variable
+from imagen_texto import textos_svg
 
 RAIZ = Path(__file__).resolve().parents[2]
 SVG = "{http://www.w3.org/2000/svg}"
@@ -828,6 +829,49 @@ def test_el_histograma_dibujado_usa_los_cinco_intervalos_de_la_tabla_38(
     titulos = [t.text for t in raiz.iter(f"{SVG}text") if "gtitle" in str(t.get("class"))]
     assert titulos[0] == "Histograma de Puntaje"
     assert any(t.text == "n = 24" for t in raiz.iter(f"{SVG}text"))
+
+
+def test_las_cifras_que_dibuja_una_figura_llevan_punto_decimal_y_ninguna_coma() -> None:
+    """RNF-I18N-02, directamente en los textos del SVG que dibuja Plotly: «el punto como separador
+    decimal en la presentación y en las exportaciones».
+
+    Hay dos clases de cifras en una figura: las que escribe el servidor, como la frecuencia relativa
+    de cada sector del pastel, y las que formatea Plotly, como las marcas de los ejes, que siguen los
+    separadores de la figura. Se dibujan las dos, con decimales, y en ningún texto hay una coma
+    entre cifras.
+    """
+    variables = {
+        "Proporción": type_variable("Proporción", (0.12, 0.35, 0.47, 0.58, 0.61)),
+        "Facultad": type_variable(
+            "Facultad", ("Arte", "Arte", "Arte", "Medicina", "Diseño", "Diseño")
+        ),
+    }
+    peticiones = (
+        {"variable": "Proporción", "tipo": "lineas", "criterioOrden": "indice_fila"},
+        {"variable": "Facultad", "tipo": "pastel"},
+    )
+    figuras = [
+        chart_response(
+            ChartRequest.model_validate({"conjuntoId": "6650a1b2c3d4e5f6a7b8c9d0", **peticion}),
+            variables,
+        ).specification
+        for peticion in peticiones
+    ]
+
+    async def dibujar() -> list[bytes]:
+        dibujante = ChartRenderer()
+        try:
+            return [await dibujante.render(figura, ImageFormat.SVG) for figura in figuras]
+        finally:
+            await dibujante.close()
+
+    lineas, pastel = (textos_svg(svg) for svg in asyncio.run(dibujar()))
+    # Las marcas del eje de las proporciones, que formatea Plotly: 0.1, 0.2… con punto.
+    assert [texto for texto in lineas if re.fullmatch(r"0\.\d", texto)]
+    # Las relativas de los sectores, que escribe el servidor: 3/6 = 0.5000, 2/6 = 0.3333, 1/6 = 0.1667.
+    for relativa in ("0.5000", "0.3333", "0.1667"):
+        assert any(relativa in texto for texto in pastel), relativa
+    assert [texto for texto in (*lineas, *pastel) if re.search(r"\d,\d", texto)] == []
 
 
 def test_el_png_mide_10_por_6_25_pulgadas_a_300_ppp_y_lo_declara(

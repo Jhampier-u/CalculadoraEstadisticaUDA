@@ -41,7 +41,9 @@ from app.services.canvas import (
     explanation_view,
     sampling_block,
 )
+from app.services.grid_view import cell_values
 from core.models import CellValue
+from core.scales import Typing, type_variable
 from core.version import ENGINE_VERSION
 
 __all__ = [
@@ -87,7 +89,7 @@ class SourceView:
     """Los datos de origen de una exportación (RF-OUT-01, RF-OUT-02).
 
     El PDF resume el conjunto —cómo se cargó, cuántas filas y qué variables— y el XLSX escribe
-    además sus filas en la hoja de datos.
+    además sus filas en la hoja de datos, como las muestra la rejilla (:meth:`shown_rows`).
     """
 
     name: str
@@ -98,6 +100,27 @@ class SourceView:
 
     columns: tuple[str, ...]
     rows: tuple[tuple[CellValue, ...], ...]
+    """Las filas tal como se guardaron: «74,5» es el texto que se escribió en la rejilla."""
+
+    typings: tuple[Typing, ...] = ()
+    """La tipificación de cada columna, con la que se leen sus celdas; sin ella, las filas se
+    escriben tal como se guardaron."""
+
+    def shown_rows(self) -> Iterator[tuple[CellValue, ...]]:
+        """Las filas como las muestra la rejilla, con los números como números (RF-OUT-05).
+
+        Cada columna se lee con su escala (:func:`app.services.grid_view.cell_values`): «74,5»,
+        guardado como se escribió, es el número 74.5, con punto (RNF-I18N-02). Se leen al
+        escribir la hoja de datos, y solo entonces: el PDF resume el conjunto y no las necesita.
+        """
+        if not self.typings:
+            yield from self.rows
+            return
+        columns = [
+            cell_values(type_variable(name, [row[index] for row in self.rows], typing))
+            for index, (name, typing) in enumerate(zip(self.columns, self.typings, strict=True))
+        ]
+        yield from zip(*columns, strict=True)
 
 
 @dataclass(frozen=True, slots=True)
@@ -263,6 +286,7 @@ def source_view(stored: StoredDataset) -> SourceView:
         ),
         columns=tuple(column.name for column in document.columns),
         rows=tuple(tuple(row) for row in stored.rows),
+        typings=tuple(column.typing() for column in document.columns),
     )
 
 

@@ -74,8 +74,8 @@ from app.services.exports import (
 )
 from app.services.sampling import sampling_result
 from core.catalog import measure_info
-from core.models import CalcOptions, QuantileType, VarianceBasis
-from core.scales import TypedVariable, type_variable
+from core.models import CalcOptions, QuantileType, Scale, VarianceBasis
+from core.scales import TypedVariable, Typing, type_variable
 from core.version import ENGINE_VERSION
 from imagen_texto import metadatos_svg, textos_png
 from pdf_texto import (
@@ -700,6 +700,36 @@ def test_un_texto_que_empieza_por_un_signo_no_se_escribe_como_formula(peligroso:
         assert celda.value == peligroso
         assert celda.data_type == "s"
         assert celda.quotePrefix is True
+
+
+def test_la_hoja_de_datos_escribe_lo_que_muestra_la_rejilla_con_los_numeros_como_numeros() -> None:
+    """RF-OUT-05 y RNF-I18N-02: la rejilla guarda «74,5» tal como se escribió y lo muestra, y lo
+    calcula, como 74.5; la hoja lo escribía como el texto «74,5». Ahora cada celda es lo que muestra
+    la rejilla: un número de una métrica, como número; lo incompatible, tal como se escribió; y una
+    celda en blanco, vacía."""
+    origen = SourceView(
+        name="Notas",
+        origin=text("exportacion", "origen_manual"),
+        row_count=4,
+        variables=(
+            ("Nota", text("pantalla", "escala_metrica")),
+            ("Grupo", text("pantalla", "escala_nominal")),
+        ),
+        columns=("Nota", "Grupo"),
+        rows=(("74,5", "A"), ("62", "B"), ("   ", "=1+1"), ("n/d", None)),
+        typings=(Typing(scale=Scale.METRIC), Typing(scale=Scale.NOMINAL)),
+    )
+    libro = load_workbook(io.BytesIO(build_xlsx(_documento(origenes=(origen,)))))
+    hoja = libro[text("exportacion", "hoja_datos")]
+    assert list(hoja.iter_rows(values_only=True)) == [
+        ("Nota", "Grupo"),
+        (74.5, "A"),
+        (62, "B"),
+        (None, "=1+1"),
+        ("n/d", None),
+    ]
+    assert (hoja["A2"].data_type, hoja["A3"].data_type, hoja["A5"].data_type) == ("n", "n", "s")
+    assert hoja["B4"].quotePrefix is True
 
 
 def test_los_numeros_del_conjunto_siguen_siendo_numeros(libro: Any) -> None:

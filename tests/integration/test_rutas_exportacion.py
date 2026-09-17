@@ -37,10 +37,11 @@ from test_rutas_lienzo import navegador as navegador
 from app.repositories.datasets import DatasetRepository, StoredDataset
 from app.resources import text
 from arbol_html import Nodo, por_id
+from core.catalog import measure_info
 from core.models import CalcOptions, QuantileType, VarianceBasis
 from core.version import ENGINE_VERSION
 from imagen_texto import metadatos_svg, textos_png
-from pdf_texto import imagenes, texto
+from pdf_texto import imagenes, texto, textos
 
 pytestmark = pytest.mark.integration
 
@@ -331,6 +332,86 @@ def test_un_dato_que_parece_formula_no_lo_es_en_el_libro(
         for nombre in archivo.namelist():
             if nombre.startswith("xl/worksheets/"):
                 assert b"<f>" not in archivo.read(nombre), nombre
+
+
+def test_la_hoja_de_datos_lleva_el_numero_que_muestra_la_rejilla_con_punto(
+    pantalla: Pantalla, exportacion: Exportacion
+) -> None:
+    """RF-OUT-05 y RNF-I18N-02: «74,5» escrito en la rejilla se muestra como 74.5, y así se exporta,
+    como número; salía como el texto «74,5»."""
+    pantalla.editar_celda(1, 1, "74,5")
+    assert por_id(pantalla.recargar(), "c-1-1").get("value") == "74.5"
+    pantalla.calcular("descriptivos", ["Puntaje"], ["media"])
+    libro = load_workbook(io.BytesIO(exportacion.pedir("xlsx").content))
+    hoja = libro[_e("hoja_datos")]
+    assert (hoja["A2"].value, hoja["A2"].data_type) == (74.5, "n")
+    assert all(fila[0] is None or isinstance(fila[0], int | float) for fila in hoja.iter_rows(min_row=2, values_only=True))  # fmt: skip
+
+
+def _pares(nodo: Nodo, clase: str) -> list[tuple[str, str]]:
+    """Las filas de una tabla de la tarjeta, como las lee una persona: el nombre y el valor."""
+    return [
+        (fila.buscar(lambda n: n.etiqueta == "th")[0].texto(), valor.texto())
+        for fila in nodo.buscar(lambda n: n.etiqueta == "tr")
+        for valor in fila.buscar(lambda n: clase in str(n.get("class") or "").split())
+    ]
+
+
+def _filas_de_tabla(nodo: Nodo) -> list[list[str]]:
+    (cuerpo,) = nodo.buscar(lambda n: n.etiqueta == "tbody")
+    return [
+        [celda.texto() for celda in fila.buscar(lambda n: n.etiqueta in {"th", "td"})]
+        for fila in cuerpo.buscar(lambda n: n.etiqueta == "tr")
+    ]
+
+
+def _seguidas(escritas: list[str], buscadas: Sequence[str]) -> bool:
+    """Si ``buscadas`` están, enteras y una detrás de otra, entre las cadenas que dibuja el PDF."""
+    return any(
+        escritas[inicio : inicio + len(buscadas)] == list(buscadas)
+        for inicio in range(len(escritas) - len(buscadas) + 1)
+    )
+
+
+@pytest.mark.parametrize("decimales", [1, 5])
+def test_con_1_y_con_5_decimales_cada_cifra_exportada_es_la_de_la_tarjeta(
+    pantalla: Pantalla, exportacion: Exportacion, decimales: int
+) -> None:
+    """RF-OUT-05: «las cifras exportadas deberán respetar el número de decimales configurado y
+    coincidir exactamente con las mostradas en pantalla».
+
+    Cifra a cifra: cada valor de la tarjeta tiene que ser entero una de las cadenas que dibuja el PDF,
+    junto a su nombre, y una celda del libro. Buscarlo como subcadena no detecta decimales de más:
+    «74.1» está dentro de «74.125». Las medidas, la tabla de frecuencias, con su marca de clase, y
+    los datos de un diagrama de caja llevan los decimales del convenio.
+    """
+    pantalla.cambiar_convenio(decimales=str(decimales))
+    pantalla.calcular("descriptivos", ["Puntaje"], list(PRIORIDAD_A))
+    pantalla.calcular("frecuencias", ["Puntaje"])
+    pantalla.calcular("graficos", ["Puntaje"], graficos=["caja"])
+    caja, frecuencias, descriptivos = pantalla.tarjetas
+
+    medidas = _pares(descriptivos, "medidas__numero")
+    assert len(medidas) == len(PRIORIDAD_A)
+    (media,) = [valor for nombre, valor in medidas if nombre == measure_info("media").label]
+    assert media == f"{74.125:.{decimales}f}"
+    tabla = _filas_de_tabla(frecuencias)
+    assert tabla[0][:2] == ["[30, 45)", f"{37.5:.{decimales}f}"]
+    datos_de_la_caja = _pares(caja, "medidas__numero")
+    assert (measure_info("q3").label, f"{83.5:.{decimales}f}") in datos_de_la_caja
+
+    escritas = [linea.strip() for linea in textos(exportacion.pedir("pdf").content)]
+    for par in (*medidas, *datos_de_la_caja):
+        assert _seguidas(escritas, par), par
+    for fila in tabla:
+        assert _seguidas(escritas, fila), fila
+
+    libro = load_workbook(io.BytesIO(exportacion.pedir("xlsx").content))
+    estadisticos = list(libro[_e("hoja_estadisticos")].iter_rows(min_row=2, values_only=True))
+    assert [(fila[1], fila[2]) for fila in estadisticos] == medidas
+    hoja = next(h for h in libro.sheetnames if h.startswith(_e("hoja_frecuencias")))
+    escritas_en_la_hoja = list(libro[hoja].iter_rows(min_row=2, max_row=len(tabla) + 1, values_only=True))  # fmt: skip
+    assert [[str(celda) for celda in fila] for fila in escritas_en_la_hoja] == tabla
 
 
 # ─────────────────────────────── la interfaz de programación ───────────────────────────────

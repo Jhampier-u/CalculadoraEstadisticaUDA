@@ -22,7 +22,15 @@ from app.services.grid import MIN_COLUMNS, MIN_ROWS, PAGE_ROWS, GridContent, def
 from core.models import CellValue
 from core.scales import TypedVariable, category_text
 
-__all__ = ["CellView", "ColumnView", "GridView", "RowView", "cell_text", "grid_view"]
+__all__ = [
+    "CellView",
+    "ColumnView",
+    "GridView",
+    "RowView",
+    "cell_text",
+    "cell_values",
+    "grid_view",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +100,28 @@ class GridView:
 def cell_text(value: CellValue) -> str:
     """El texto de un valor en su celda, con todas sus cifras: 62, 74.5, 1e-07."""
     return "" if value is None else category_text(value)
+
+
+def cell_values(variable: TypedVariable) -> tuple[CellValue, ...]:
+    """Lo que muestra la rejilla en cada celda de una columna, con los números como números.
+
+    Es lo que escribe la hoja de datos del libro exportado (RF-OUT-05, RNF-I18N-02): una celda
+    compatible, el valor con el que se calcula, que en una métrica es el número, así que «74,5» es
+    74.5 y no el texto que se guardó; una incompatible, lo que se escribió, como la enseña la
+    rejilla con su marca; y una en blanco, nada. Un número de una columna categórica sigue siendo
+    un número, aunque la rejilla lo escriba como texto.
+    """
+    incompatible = {problem.position: problem.value for problem in variable.incompatible}
+    return tuple(
+        incompatible[position]
+        if position in incompatible
+        else cell
+        if value is not None and isinstance(cell, int | float)
+        else value
+        for position, (cell, value) in enumerate(
+            zip(variable.cells, variable.variable.values, strict=True)
+        )
+    )
 
 
 def grid_view(
