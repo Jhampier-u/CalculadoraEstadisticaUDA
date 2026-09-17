@@ -11,6 +11,8 @@
     elemento de origen ya no está en la página, y las celdas se vuelven a pintar.
   - Pegado (RF-DAT-04): un bloque con tabuladores o saltos de línea va entero al servidor.
   - No perder lo que se está escribiendo cuando llega la respuesta de una edición anterior.
+  - No perder ninguna edición ante un fallo de red transitorio (RNF-FIA-05): celdas, nombres,
+    escalas y bloques pegados esperan en una cola hasta que el servidor los atiende.
   - Mostrar los errores que no llegan en HTML y los fallos de conexión, con los textos que el
     servidor ha puesto en la página (RNF-I18N-01).
 */
@@ -25,6 +27,10 @@
   };
   const PREFIJO = "/fragmentos/rejilla";
   const RESPUESTAS_CON_HTML = [409, 413, 415, 422, 503];
+  // El proxy sin la aplicación, el servidor ocupado o sin base de datos, y el plazo agotado: lo que
+  // no se ha guardado, o no se sabe si se ha guardado, y se reintenta solo.
+  const REINTENTABLES = [502, 503, 504];
+  const ESPERAS_MS = [2000, 4000, 8000, 16000, 30000];
 
   let activo = null;
   let resguardo = null;
@@ -49,16 +55,156 @@
     return { x: Number(elemento.dataset.x), y: Number(elemento.dataset.y) };
   }
 
-  // ─────────────── enviar ───────────────
+  // ─────────────── la cola de escrituras (RNF-FIA-05) ───────────────
+  //
+  // Cada edición —una celda, un nombre, una escala o un bloque pegado— entra en una cola, en el
+  // orden en que se hizo, y sale de ella cuando el servidor la ha atendido. Si nada ha fallado, se
+  // entrega a HTMX en cuanto se hace: la zona B envía sus peticiones de una en una y por orden
+  // (hx-sync), así que insertar una fila no se adelanta a lo escrito antes. De la cola solo sale la
+  // primera edición; si le llega el turno a otra, vuelve a esperar.
+  //
+  // Si la primera falla por la red o porque el servidor no responde (502, 503 o 504), no se sabe si
+  // llegó a guardarse: se queda, y las demás esperan detrás. Se reintenta al volver la conexión, con
+  // cada edición nueva y, si no, al cabo de unos segundos, cada vez más espaciados. Mientras tanto no
+  // sale ninguna otra acción de la rejilla que escriba —insertar o eliminar filas y columnas, vaciar,
+  // cargar un ejemplo, importar, confirmar un panel—, porque cambiaría de sitio lo que espera: se
+  // pide repetirla cuando se haya guardado.
+  //
+  // Nada se escribe dos veces: el reintento lleva la versión de la rejilla con que se envió la
+  // primera vez. Si entonces llegó a guardarse, el servidor tiene ya otra versión, responde 409 con
+  // lo guardado y no la aplica de nuevo. Las que esperaban no habían salido: salen después, sobre la
+  // versión que haya.
+  //
+  // La cola vive en la memoria de la página y no en el almacenamiento del navegador, donde
+  // quedarían los datos del usuario (RNF-PRI-01). Mientras quede algo en ella, salir de la página
+  // pide confirmación.
 
-  function enviar(ruta, valores, opciones) {
+  const cola = [];
+  const deLaCola = new WeakSet();
+  let fallos = 0;
+  let estadoDelFallo = 0;
+  let temporizador = null;
+  // Desde el primer fallo hasta que la cola se vacía: el aviso que tiene que quedar al final.
+  let tanda = null;
+
+  function escribir(ruta, valores, opciones) {
+    // La misma edición que ya espera, la última sobre ese mismo sitio, no se repite.
+    const anterior = cola.findLast(
+      (escritura) =>
+        escritura.ruta === ruta &&
+        escritura.valores.fila === valores.fila &&
+        escritura.valores.columna === valores.columna,
+    );
+    if (anterior && iguales(anterior.valores, valores)) {
+      return;
+    }
+    deLaCola.add(valores);
+    const escritura = { ruta, valores, opciones: opciones ?? {}, entregada: false };
+    cola.push(escritura);
+    if (fallos > 0) {
+      reintentarYa();
+      avisarPendientes(estadoDelFallo);
+      return;
+    }
+    entregar(escritura);
+  }
+
+  function iguales(unos, otros) {
+    // La versión que lleva una edición para su reintento no la hace otra.
+    const claves = Object.keys(unos).filter((clave) => clave !== "version");
+    return claves.length === Object.keys(otros).length && claves.every((clave) => unos[clave] === otros[clave]);
+  }
+
+  function entregar(escritura) {
     const origen = zona();
     if (origen === null) {
       return;
     }
-    const opcionesCompletas = Object.assign({ source: origen, values: valores, swap: "none" }, opciones);
-    // Un fallo de red rechaza la promesa; ya lo atiende htmx:sendError, que avisa y reintenta.
-    htmx.ajax("POST", ruta, opcionesCompletas).catch(() => {});
+    escritura.entregada = true;
+    const opciones = Object.assign({ source: origen, values: escritura.valores, swap: "none" }, escritura.opciones);
+    // El resultado se atiende en htmx:afterRequest. La promesa no sirve: si la zona tiene otra
+    // petición en marcha, HTMX guarda esta para su turno y la resuelve antes de enviarla.
+    htmx.ajax("POST", escritura.ruta, opciones).catch(() => {});
+  }
+
+  function reintentarYa() {
+    clearTimeout(temporizador);
+    temporizador = null;
+    const primera = cola[0];
+    if (fallos === 0 || primera === undefined || primera.entregada) {
+      return;
+    }
+    if (!navigator.onLine) {
+      // Sin red no se intenta: se reintenta cuando el navegador avisa de que ha vuelto.
+      if (estadoDelFallo !== 0) {
+        estadoDelFallo = 0;
+        avisarPendientes(0);
+      }
+      return;
+    }
+    entregar(primera);
+  }
+
+  function atendida(escritura, detalle) {
+    const estado = detalle.xhr?.status ?? 0;
+    escritura.entregada = false;
+    if (estado === 0 || REINTENTABLES.includes(estado)) {
+      if (!("version" in escritura.valores)) {
+        escritura.valores.version = detalle.requestConfig?.formData?.get("version") ?? "";
+      }
+      // El aviso cambia al empezar a fallar o si cambia la causa. Un reintento que falla igual deja
+      // el que haya, como el de una operación que no se ha hecho y hay que repetir.
+      if (fallos === 0 || estado !== estadoDelFallo) {
+        avisarPendientes(estado);
+      }
+      fallos += 1;
+      estadoDelFallo = estado;
+      tanda ??= { aviso: null };
+      clearTimeout(temporizador);
+      temporizador = setTimeout(reintentarYa, ESPERAS_MS[Math.min(fallos, ESPERAS_MS.length) - 1]);
+      return;
+    }
+    const reintento = fallos > 0;
+    cola.splice(cola.indexOf(escritura), 1);
+    fallos = 0;
+    if (tanda !== null) {
+      if (estado === 409 && reintento) {
+        tanda.aviso = { texto: zona()?.dataset.mensajeReintentoDesactualizada ?? "", error: true };
+        mostrar(tanda.aviso.texto);
+      } else if (estado >= 400) {
+        tanda.aviso = { texto: textoDelAviso(), error: true };
+      }
+      if (cola.length === 0) {
+        cerrarTanda();
+      }
+    }
+    // Las que esperaban salen ahora, en su orden: HTMX las envía cuando termine esta petición.
+    for (const pendiente of cola) {
+      if (!pendiente.entregada) {
+        entregar(pendiente);
+      }
+    }
+  }
+
+  function cerrarTanda() {
+    const origen = zona();
+    if (tanda.aviso !== null) {
+      mostrar(tanda.aviso.texto, tanda.aviso.error);
+    } else if (origen !== null) {
+      mostrar([origen.dataset.mensajePendientesGuardados, textoDelAviso()].filter(Boolean).join(" "), false);
+    }
+    tanda = null;
+  }
+
+  function avisarPendientes(estado, antes = "") {
+    const origen = zona();
+    if (origen === null) {
+      return;
+    }
+    const causa =
+      estado === 0 ? origen.dataset.mensajeSinConexion : origen.getAttribute(`data-mensaje-reintento-${estado}`);
+    const pegado = cola.some((escritura) => escritura.ruta === RUTAS.pegado) ? origen.dataset.mensajePegadoPendiente : "";
+    mostrar([antes, causa, pegado].filter(Boolean).join(" "));
   }
 
   // Lo guardado: lo que pintó el servidor, salvo en un nombre rechazado, que se deja escrito
@@ -78,13 +224,15 @@
     const { x, y } = posicion(entrada);
     entrada.dataset.enviado = entrada.value;
     if (entrada.classList.contains("celda")) {
-      enviar(RUTAS.celda, { fila: y, columna: x, valor: entrada.value });
+      escribir(RUTAS.celda, { fila: y, columna: x, valor: entrada.value });
     } else if (entrada.classList.contains("rejilla__nombre")) {
-      enviar(RUTAS.nombre, { columna: x, nombre: entrada.value });
+      escribir(RUTAS.nombre, { columna: x, nombre: entrada.value });
     }
   }
 
-  function reintentar() {
+  // Lo escrito que aún no ha salido: el que devuelve una rejilla vuelta a pintar mientras se
+  // escribía en otra celda.
+  function guardarLoEscrito() {
     const actual = rejilla();
     if (actual === null) {
       return;
@@ -190,15 +338,19 @@
 
   // ─────────────── mensajes ───────────────
 
-  function mostrar(texto) {
+  function mostrar(texto, error = true) {
     const region = document.getElementById("rejilla-mensaje");
     if (region === null || !texto) {
       return;
     }
     const aviso = document.createElement("span");
-    aviso.className = "aviso-estado aviso-estado--error";
+    aviso.className = error ? "aviso-estado aviso-estado--error" : "aviso-estado";
     aviso.textContent = texto;
     region.replaceChildren(aviso);
+  }
+
+  function textoDelAviso() {
+    return document.getElementById("rejilla-mensaje")?.textContent.trim() ?? "";
   }
 
   function deLaRejilla(detalle) {
@@ -269,7 +421,7 @@
   document.addEventListener("change", (evento) => {
     const desplegable = evento.target;
     if (desplegable instanceof HTMLSelectElement && navegable(desplegable) && desplegable.value) {
-      enviar(RUTAS.escala, { columna: posicion(desplegable).x, escala: desplegable.value });
+      escribir(RUTAS.escala, { columna: posicion(desplegable).x, escala: desplegable.value });
     }
   });
 
@@ -336,7 +488,7 @@
     entrada.value = entrada.defaultValue;
     const { x, y } = posicion(entrada);
     const nombres = entrada.classList.contains("rejilla__nombre");
-    enviar(
+    escribir(
       RUTAS.pegado,
       { fila: nombres ? 1 : y, columna: x, destino: nombres ? "nombres" : "datos", texto },
       { target: "#rejilla", swap: "outerHTML" },
@@ -409,32 +561,69 @@
     }
   });
 
-  document.addEventListener("htmx:afterRequest", (evento) => {
-    if (resguardo !== null) {
-      restituir();
+  // Una petición de la zona B a punto de salir, ya en su turno. De la cola solo sale la primera
+  // edición: la que llega a su turno detrás de una que ha fallado vuelve a esperar. Y mientras se
+  // reintenta, otra acción de la rejilla que escriba no sale: se pide repetirla.
+  document.addEventListener("htmx:beforeRequest", (evento) => {
+    const detalle = evento.detail;
+    const escritura = cola.find((pendiente) => pendiente.valores === detalle?.etc?.values);
+    if (escritura !== undefined) {
+      if (escritura !== cola[0]) {
+        evento.preventDefault();
+        escritura.entregada = false;
+      }
+      return;
     }
-    if (deLaRejilla(evento.detail) && evento.detail.successful) {
-      reintentar();
+    if (fallos > 0 && deLaRejilla(detalle) && detalle.requestConfig?.verb === "post") {
+      evento.preventDefault();
+      reintentarYa();
+      avisarPendientes(estadoDelFallo, zona()?.dataset.mensajeOperacionEnEspera);
     }
   });
 
+  document.addEventListener("htmx:afterRequest", (evento) => {
+    const detalle = evento.detail;
+    if (resguardo !== null) {
+      restituir();
+    }
+    const escritura = cola.find((pendiente) => pendiente.valores === detalle?.etc?.values);
+    if (escritura !== undefined) {
+      atendida(escritura, detalle);
+    }
+    if (deLaRejilla(detalle) && detalle.successful) {
+      guardarLoEscrito();
+    }
+  });
+
+  // Lo que no se ha guardado de la cola lo avisa la cola, que dice además que se reintentará.
   document.addEventListener("htmx:responseError", (evento) => {
     const detalle = evento.detail;
     if (!deLaRejilla(detalle)) {
       return;
     }
+    if (deLaCola.has(detalle.etc?.values) && REINTENTABLES.includes(detalle.xhr.status)) {
+      return;
+    }
     mostrar(mensajeDeError(detalle.xhr));
   });
 
+  // Una acción que no es de la cola, como insertar una fila, no se reintenta: se dice que se repita.
   document.addEventListener("htmx:sendError", (evento) => {
-    if (!deLaRejilla(evento.detail)) {
+    const detalle = evento.detail;
+    if (!deLaRejilla(detalle) || deLaCola.has(detalle.etc?.values)) {
       return;
     }
-    mostrar(zona()?.dataset.mensajeSinConexion ?? "");
-    for (const entrada of document.querySelectorAll("#rejilla [data-enviado]")) {
-      delete entrada.dataset.enviado;
-    }
+    mostrar(zona()?.dataset.mensajeSinConexionOperacion ?? "");
   });
 
-  window.addEventListener("online", reintentar);
+  window.addEventListener("online", () => {
+    reintentarYa();
+    guardarLoEscrito();
+  });
+
+  window.addEventListener("beforeunload", (evento) => {
+    if (cola.length > 0) {
+      evento.preventDefault();
+    }
+  });
 })();

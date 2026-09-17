@@ -684,6 +684,137 @@ def test_el_script_de_la_rejilla_usa_el_mensaje_de_la_respuesta_o_el_de_su_estad
     assert posiciones == sorted(posiciones)
 
 
+# RNF-FIA-05: la rejilla no pierde lo editado ante un fallo de red transitorio. Hasta la revisión de los
+# requisitos B y C solo se reenviaban celdas y nombres, y solo tras un fallo de red: un bloque pegado sin
+# conexión se perdía aunque el aviso dijera «Lo escrito sigue en su celda», un cambio de escala no se
+# reintentaba y tras un 502 o un 504 del proxy no se reintentaba nada. La demostración en el navegador
+# está en informes/demostraciones-e28.md; aquí, lo que se puede leer del script y de la página.
+
+REINTENTABLES = (502, 503, 504)
+
+
+def test_la_rejilla_avisa_de_lo_que_espera_en_su_cola_sin_prometer_lo_que_no_hace(
+    pagina: tuple[Any, Nodo],
+) -> None:
+    """Lo que no se ha guardado lo dice, dice por qué, que no se pierde y qué no hacer mientras tanto:
+    la cola vive en la memoria de la página. Lo que no va en la cola, como insertar una fila, no se
+    reintenta, y su aviso pide repetirlo; tampoco sale mientras se reintenta, y su aviso lo dice."""
+    _, raiz = pagina
+    zona = por_id(raiz, "zona-datos")
+    pendientes = {
+        "sin-conexion": _t("rejilla_sin_conexion"),
+        **{f"reintento-{estado}": _t(f"rejilla_reintento_{estado}") for estado in REINTENTABLES},
+    }
+    for atributo, mensaje in pendientes.items():
+        assert zona.get(f"data-mensaje-{atributo}") == mensaje, atributo
+        assert re.search(r"no (se han guardado todavía|se sabe si)", mensaje), mensaje
+        assert "no cierre ni recargue la página" in mensaje, mensaje
+        assert "sigue en su celda" not in mensaje, mensaje
+    otros = {
+        "sin-conexion-operacion": _t("rejilla_sin_conexion_operacion"),
+        "operacion-en-espera": _t("rejilla_operacion_en_espera"),
+        "reintento-desactualizada": _t("rejilla_reintento_desactualizada"),
+        "pegado-pendiente": _t("rejilla_pegado_pendiente"),
+        "pendientes-guardados": _t("rejilla_pendientes_guardados"),
+    }
+    for atributo, mensaje in otros.items():
+        assert zona.get(f"data-mensaje-{atributo}") == mensaje, atributo
+    explicados = ("sin-conexion-operacion", "operacion-en-espera", "reintento-desactualizada")
+    for mensaje in (*pendientes.values(), *(otros[atributo] for atributo in explicados)):
+        assert re.search(r"[.:;] \S", mensaje), mensaje
+        assert len(mensaje.split()) >= 10, mensaje
+    assert "repít" in otros["sin-conexion-operacion"]
+    assert "no se ha hecho" in otros["operacion-en-espera"]
+    assert "Repítala cuando se hayan guardado" in otros["operacion-en-espera"]
+
+
+def _funcion(codigo: str, firma: str) -> str:
+    (cuerpo,) = re.findall(rf"function {re.escape(firma)} \{{(.*?)\n  \}}", codigo, flags=re.DOTALL)
+    return str(cuerpo)
+
+
+def _manejador(codigo: str, evento: str) -> str:
+    patron = rf'addEventListener\("{re.escape(evento)}", \(evento\) => \{{(.*?)\n  \}}\);'
+    (cuerpo,) = re.findall(patron, codigo, flags=re.DOTALL)
+    return str(cuerpo)
+
+
+def test_celdas_nombres_escalas_y_bloques_pegados_se_guardan_por_la_cola() -> None:
+    """Toda edición de la rejilla pasa por la cola, que es la única que la entrega a HTMX."""
+    codigo = _sin_comentarios("rejilla.js")
+    for ruta in ("celda", "nombre", "escala", "pegado"):
+        assert re.search(rf"escribir\(\s*RUTAS\.{ruta}\b", codigo), ruta
+    assert codigo.count("htmx.ajax(") == 1
+    assert "htmx.ajax(" in _funcion(codigo, "entregar(escritura)")
+
+
+def test_ninguna_accion_de_la_rejilla_se_adelanta_a_lo_escrito_antes() -> None:
+    """Si nada ha fallado, cada edición se entrega a HTMX en cuanto se hace, sin esperar a que se
+    guarde la anterior: la zona B envía sus peticiones de una en una y en el orden en que se hicieron
+    (hx-sync), así que insertar o eliminar una fila no pasa por delante de lo escrito antes, y lo
+    escrito antes no se aplica sobre las posiciones que deja la fila insertada. De la cola solo sale la
+    primera edición: las que llegan a su turno detrás de una que ha fallado vuelven a esperar. Y
+    mientras se reintenta no sale ninguna otra acción de la rejilla que escriba, porque cambiaría de
+    sitio lo que espera. Hasta esta revisión la cola retenía cada edición hasta que se guardaba la
+    anterior, y una fila insertada entretanto se le adelantaba."""
+    codigo = _sin_comentarios("rejilla.js")
+    assert "enCurso" not in codigo
+    escribir = _funcion(codigo, "escribir(ruta, valores, opciones)")
+    entrega = r"if \(fallos > 0\) \{.*\breturn;\s*\}\s*entregar\(escritura\);\s*$"
+    assert re.search(entrega, escribir, re.DOTALL)
+    antes = _manejador(codigo, "htmx:beforeRequest")
+    assert antes.count("evento.preventDefault();") == 2
+    assert re.search(r"escritura !== cola\[0\]", antes)
+    assert re.search(r"fallos > 0 && deLaRejilla\(detalle\) && .*\"post\"", antes)
+    assert "mensajeOperacionEnEspera" in antes
+
+
+def test_un_reintento_que_falla_igual_no_borra_el_aviso_de_la_operacion() -> None:
+    """El aviso de la cola cambia cuando empieza a fallar o cuando cambia la causa, y no con cada
+    reintento. Si no, el reintento que sale al pulsar «Insertar fila» mientras el servidor no responde
+    borra en unos milisegundos el aviso de que la fila no se ha insertado y hay que repetirlo: así se
+    vio en la demostración, antes de esta corrección."""
+    codigo = _sin_comentarios("rejilla.js")
+    atendida = _funcion(codigo, "atendida(escritura, detalle)")
+    cambia = (
+        r"if \(fallos === 0 \|\| estado !== estadoDelFallo\) \{"
+        r"\s*avisarPendientes\(estado\);\s*\}"
+    )
+    assert re.search(cambia, atendida)
+    assert atendida.count("avisarPendientes(") == 1
+    reintentar = _funcion(codigo, "reintentarYa()")
+    sin_red = r"if \(estadoDelFallo !== 0\) \{\s*estadoDelFallo = 0;\s*avisarPendientes\(0\);\s*\}"
+    assert re.search(sin_red, reintentar)
+
+
+def test_el_reintento_lleva_la_version_de_su_primer_envio() -> None:
+    """Un reintento no escribe dos veces: si el primer envío llegó a guardarse, el servidor ya tiene
+    otra versión y responde 409 sin aplicarlo. Para eso el reintento lleva la versión con que se envió
+    la primera vez, no la que muestre la rejilla cuando se reintenta."""
+    codigo = _sin_comentarios("rejilla.js")
+    atendida = _funcion(codigo, "atendida(escritura, detalle)")
+    fijada = r'escritura\.valores\.version = detalle\.requestConfig\?\.formData\?\.get\("version"\)'
+    assert re.search(fijada, atendida)
+    assert re.search(r'if \(!\("version" in escritura\.valores\)\)', atendida)
+
+
+def test_la_cola_reintenta_con_los_estados_que_avisa_la_pantalla_y_no_sale_de_la_memoria() -> None:
+    """Se reintenta al volver la conexión y tras un 502, 503 o 504, los mismos estados cuyo aviso
+    declara la pantalla, con esperas cada vez más largas y acotadas. Nada va al almacenamiento del
+    navegador (RNF-PRI-01), y salir de la página con algo pendiente pide confirmación."""
+    from app.pages.templating import GRID_RETRY_STATUSES
+
+    codigo = _sin_comentarios("rejilla.js")
+    (reintentables,) = re.findall(r"const REINTENTABLES = \[([^\]]*)\]", codigo)
+    assert tuple(int(e) for e in reintentables.split(",")) == REINTENTABLES == GRID_RETRY_STATUSES
+    (esperas,) = re.findall(r"const ESPERAS_MS = \[([^\]]*)\]", codigo)
+    esperas_ms = [int(e) for e in esperas.split(",")]
+    assert esperas_ms == sorted(esperas_ms) and esperas_ms[-1] <= 30_000
+    assert re.search(r'addEventListener\("online"', codigo)
+    assert re.search(r'addEventListener\("beforeunload"', codigo)
+    assert not re.search(r"localStorage|sessionStorage|indexedDB", codigo)
+
+
 # Fuera de la rejilla, un error sin pintar no decía nada: el lienzo, las variables, los convenios, el
 # muestreo o «Mi cuenta» se quedaban igual si el proxy respondía 502 o 504, o si fallaba la red.
 

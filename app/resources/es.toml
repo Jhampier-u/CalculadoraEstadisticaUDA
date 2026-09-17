@@ -447,7 +447,7 @@ rejilla_ejemplo_cargado = "Ejemplo cargado: {ejemplo}."
 rejilla_vaciada = "La rejilla está vacía."
 rejilla_desactualizada = "Los datos han cambiado desde otra pestaña o ventana: esta es su versión actual. Repita el último cambio si todavía hace falta."
 rejilla_sin_base_de_datos = "No se pueden mostrar sus datos porque la base de datos no responde. Siguen guardados: vuelva a cargar la página en unos segundos."
-rejilla_sin_conexion = "No se ha podido guardar el último cambio porque no hay conexión con el servidor. Lo escrito sigue en su celda y se guardará en cuanto vuelva la conexión."
+rejilla_sin_conexion = "No hay conexión con el servidor, así que los últimos cambios de la rejilla no se han guardado todavía. No se pierden: se guardarán solos, en su orden, en cuanto vuelva la conexión. Hasta entonces, no cierre ni recargue la página."
 rejilla_confirmar_titulo = "Confirme la acción"
 rejilla_confirmar_fila = "¿Eliminar la fila {fila}? Se pierden sus valores: {valores}."
 rejilla_confirmar_columna = "¿Eliminar la columna «{columna}»? Se pierden sus valores (celdas con datos: {valores})."
@@ -743,6 +743,18 @@ lienzo_grafico_no_generado = "No se puede generar «{titulo}». {motivo}"
 grafico_serie_titulo = "Puntos del gráfico"
 grafico_serie_sin_valor = "Sin valor"
 grafico_serie_abreviada = "Con más de {mostrados} puntos, la tabla muestra los {mostrados} primeros de los {total}, en el orden del eje. Todos los valores están en la rejilla de datos."
+# WP-R · Lo que dice la rejilla de las ediciones que esperan en su cola tras un fallo de red o del
+# servidor (RNF-FIA-05): que no se han guardado todavía, que no se pierden y que se reintentan solas.
+# Las acciones que no van en la cola, como insertar una fila, no se reintentan: se dice que se repitan.
+# Y mientras se reintenta no salen, porque cambiarían de sitio lo que espera: también se dice.
+rejilla_sin_conexion_operacion = "No se ha podido completar la operación porque no hay conexión con el servidor. Compruebe la conexión y repítala cuando vuelva."
+rejilla_operacion_en_espera = "Esta operación no se ha hecho, porque hay cambios de la rejilla que todavía no se han guardado y podría cambiarlos de sitio. Repítala cuando se hayan guardado."
+rejilla_pegado_pendiente = "El bloque pegado aparecerá en la rejilla cuando se guarde."
+rejilla_reintento_502 = "El servidor de la aplicación no responde, probablemente porque se está reiniciando, así que los últimos cambios de la rejilla no se han guardado todavía. No se pierden: se reintentará guardarlos solos en unos segundos. Hasta entonces, no cierre ni recargue la página."
+rejilla_reintento_503 = "El servidor está ocupado o no responde la base de datos, así que los últimos cambios de la rejilla no se han guardado todavía. No se pierden: se reintentará guardarlos solos en unos segundos. Hasta entonces, no cierre ni recargue la página."
+rejilla_reintento_504 = "El servidor ha tardado demasiado en responder y no se sabe si el último cambio llegó a guardarse. Se reintentará solo en unos segundos, sin guardarlo dos veces, y después los que esperan. Hasta entonces, no cierre ni recargue la página."
+rejilla_reintento_desactualizada = "Al reintentar, lo guardado ya no coincidía con esta pantalla: el cambio se había guardado antes del fallo o los datos se han modificado desde otra pestaña. La rejilla muestra ahora lo guardado: compruebe el último cambio y repítalo si falta."
+rejilla_pendientes_guardados = "Se han guardado los cambios que estaban pendientes."
 
 [graficos]
 titulo_histograma = "Histograma de {variable}"
