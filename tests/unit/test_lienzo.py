@@ -937,7 +937,59 @@ def test_las_lineas_por_otra_variable_se_ordenan_por_ella() -> None:
     assert json.loads(figura.specification) == esperado.specification
     (traza,) = json.loads(figura.specification)["data"]
     assert traza["y"] == list(reversed(anexo_b.B1_PUNTAJE))
+    # Sus datos son los puntos tal cual: tabla sin explicación, porque no se calcula nada.
     assert (figura.table, figura.box, figura.explanation) == (None, (), None)
+    assert figura.series is not None
+    assert (figura.series.x_heading, figura.series.y_heading) == ("Semana", "Puntaje")
+    assert figura.series.rows == tuple(
+        (str(semana), str(puntaje)) for semana, puntaje in zip(traza["x"], traza["y"], strict=True)
+    )
+    assert (figura.series.total, figura.series.note) == (24, None)
+    assert figura.data_label == figura.series.label == _t("grafico_serie_titulo")
+
+
+def test_la_tabla_de_las_lineas_por_filas_dice_los_casos_sin_valor() -> None:
+    """RNF-ACC-05: la tabla tiene una fila por caso, como el eje, y el hueco de la línea es una
+    celda que lo dice, no una vacía que no se distingue de un error."""
+    receta = _receta_grafica(["Satisfacción"], ["lineas"], orden="indice_fila")
+    (figura,) = _tarjeta_grafica(receta).figures
+    assert figura.series is not None
+    assert figura.series.x_heading == text("graficos", "eje_caso")
+    assert figura.series.rows[3:6] == (
+        ("4", "Baja"),
+        ("5", _t("grafico_serie_sin_valor")),
+        ("6", "Alta"),
+    )
+    assert figura.series.total == len(anexo_b.B8_SATISFACCION)
+
+
+def test_con_mas_de_1000_puntos_la_tabla_de_las_lineas_muestra_los_1000_primeros_y_lo_dice() -> (
+    None
+):
+    """RNF-ACC-05 con miles de puntos. Criterio: el de los marcadores del gráfico de líneas
+    (``MARKERS_UP_TO``). Hasta 1000 puntos la figura marca cada uno y la tabla los lista todos; con
+    más, la figura ya no los distingue, y una tabla con todos no se podría leer en la pantalla ni en
+    el PDF, que la repite (10 000 filas, 257 páginas). Se listan los 1000 primeros en el orden del
+    eje, y la nota dice cuántos hay y dónde están todos."""
+    variables = {
+        **_conjunto(),
+        "Serie": type_variable("Serie", [float(i % 97) for i in range(1500)]),
+    }
+    receta = _receta_grafica(["Serie"], ["lineas"], orden="indice_fila")
+    (figura,) = build_chart_card(
+        receta,
+        variables,
+        dataset_id=CONJUNTO_ID,
+        dataset_modified_at=MODIFICADO,
+        conventions=Conventions(CalculationOptions()),
+        labels=ETIQUETAS,
+        convention=CONVENIO,
+    ).figures
+    assert figura.series is not None
+    assert len(figura.series.rows) == 1000
+    assert figura.series.rows[-1] == ("1000", str(999 % 97))
+    assert figura.series.total == 1500
+    assert figura.series.note == _t("grafico_serie_abreviada", mostrados=1000, total=1500)
 
 
 def test_un_grafico_sin_valores_que_representar_no_genera_la_tarjeta() -> None:

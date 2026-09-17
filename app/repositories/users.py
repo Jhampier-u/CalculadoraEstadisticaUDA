@@ -13,6 +13,9 @@ está verificado, el rol y la fecha de alta. Nada más: ni nombre, ni cédula, n
 - **Borrar la cuenta borra todo** (RF-SES-08): sus conjuntos con sus bloques, sus análisis con
   sus instantáneas y la propia cuenta. Lo que queda es la auditoría de contenidos, que nunca
   habla de los usuarios (Tabla 22).
+- **Nada se escribe sin validar** (RNF-BDD-03): cada actualización lee el documento y valida con
+  su modelo el que dejaría antes de escribirlo, también la verificación, el rol, la generación de
+  sesión y el propietario que cambia al entrar.
 """
 
 from __future__ import annotations
@@ -27,12 +30,23 @@ from pymongo.asynchronous.database import AsyncDatabase
 from pymongo.errors import DuplicateKeyError
 
 from app.repositories.collections import ANALYSES, DATASETS, USERS
-from app.repositories.documents import UserDocument
+from app.repositories.documents import (
+    AnalysisBlockDocument,
+    AnalysisDocument,
+    BlockDocument,
+    DatasetDocument,
+    DocumentModel,
+    RowBlockDocument,
+    UserDocument,
+)
 
 Role = Literal["usuario", "administrador"]
 
 ADMINISTRATOR: Final[Role] = "administrador"
 """El rol de la Tabla 22 que abre, con la clave, la administración de contenidos (RF-SES-11)."""
+
+_LINK_FIELDS: Final = ("testigoVerificacion", "verificacionExpira")
+"""Lo que se guarda del enlace pendiente: su huella y su caducidad."""
 
 __all__ = [
     "ADMINISTRATOR",
@@ -119,6 +133,9 @@ async def start_verification(
     otra persona ni anularle cada pocos segundos el que acaba de pedir. El momento del enlace
     anterior se deduce de su caducidad, que siempre es la misma después de pedirlo, y la
     comprobación va en la propia escritura: dos peticiones a la vez no envían dos correos.
+
+    Raises:
+        pydantic.ValidationError: si la cuenta no quedaría válida (RNF-BDD-03). No se escribe nada.
     """
     pending = {"testigoVerificacion": token_hash, "verificacionExpira": expires_at}
     found = await db[USERS].find_one({"correo": email})
@@ -131,6 +148,7 @@ async def start_verification(
         except DuplicateKeyError:  # otra petición lo ha creado a la vez, con su enlace
             return None
         return str(result.inserted_id)
+    UserDocument.updated(found, pending)
     renewed = await db[USERS].update_one(
         {
             "_id": found["_id"],
@@ -166,17 +184,24 @@ async def verify(
 
     El enlace es de un solo uso: la misma escritura que verifica la cuenta lo borra, así que
     dos peticiones con el mismo enlace solo pueden abrir una sesión.
+
+    Raises:
+        pydantic.ValidationError: si la cuenta verificada no sería válida (RNF-BDD-03). No se
+            escribe nada, y el enlace no se gasta.
     """
+    pending = {"testigoVerificacion": token_hash, "verificacionExpira": {"$gt": now}}
+    current = await db[USERS].find_one(pending)
+    if current is None:
+        return None
+    verified = {"verificado": True}
+    UserDocument.updated(current, verified, removed=_LINK_FIELDS)
     found = await db[USERS].find_one_and_update(
-        {"testigoVerificacion": token_hash, "verificacionExpira": {"$gt": now}},
-        {
-            "$set": {"verificado": True},
-            "$unset": {"testigoVerificacion": "", "verificacionExpira": ""},
-        },
+        {"_id": current["_id"], **pending},
+        {"$set": verified, "$unset": dict.fromkeys(_LINK_FIELDS, "")},
     )
     if found is None:
         return None
-    return _account({**found, "verificado": True})
+    return _account({**found, **verified})
 
 
 async def session_generation(db: AsyncDatabase[dict[str, Any]], user: str) -> int | None:
@@ -192,9 +217,18 @@ async def revoke_sessions(db: AsyncDatabase[dict[str, Any]], user: str) -> None:
 
     Sube su generación de sesión: las cookies ya emitidas llevan firmada la anterior y dejan
     de valer en la siguiente petición. Es lo que hace salir, de la cuenta o de la administración.
+
+    Raises:
+        pydantic.ValidationError: si la cuenta no quedaría válida (RNF-BDD-03). No se escribe nada.
     """
-    if ObjectId.is_valid(user):
-        await db[USERS].update_one({"_id": ObjectId(user)}, {"$inc": {"generacionSesion": 1}})
+    if not ObjectId.is_valid(user):
+        return
+    found = await db[USERS].find_one({"_id": ObjectId(user)})
+    if found is None:
+        return
+    generation = UserDocument.from_mongo(found).session_generation
+    UserDocument.updated(found, {"generacionSesion": generation + 1})
+    await db[USERS].update_one({"_id": ObjectId(user)}, {"$inc": {"generacionSesion": 1}})
 
 
 async def assign_role(db: AsyncDatabase[dict[str, Any]], user: str, role: Role) -> None:
@@ -204,9 +238,26 @@ async def assign_role(db: AsyncDatabase[dict[str, Any]], user: str, role: Role) 
     ``CE_ADMIN_CORREO``, se le asigna al entrar y se le retira en cuanto deja de figurar. Ya no
     hay una cuenta de administración compartida, creada con el correo de la configuración y a la
     que se atribuían los cambios de todos los que sabían la clave (E-24).
+
+    Raises:
+        pydantic.ValidationError: si la cuenta no quedaría válida (RNF-BDD-03), como con un rol que
+            no es de la Tabla 22. No se escribe nada.
     """
-    if ObjectId.is_valid(user):
-        await db[USERS].update_one({"_id": ObjectId(user)}, {"$set": {"rol": role}})
+    if not ObjectId.is_valid(user):
+        return
+    found = await db[USERS].find_one({"_id": ObjectId(user)})
+    if found is None:
+        return
+    assigned = {"rol": role}
+    UserDocument.updated(found, assigned)
+    await db[USERS].update_one({"_id": ObjectId(user)}, {"$set": assigned})
+
+
+_OWNED: Final[tuple[tuple[str, type[DocumentModel], type[BlockDocument]], ...]] = (
+    (DATASETS, DatasetDocument, RowBlockDocument),
+    (ANALYSES, AnalysisDocument, AnalysisBlockDocument),
+)
+"""Lo que posee un propietario: cada colección con el modelo de sus metadatos y el de sus bloques."""
 
 
 async def claim(db: AsyncDatabase[dict[str, Any]], *, session: str, account: str) -> int:
@@ -215,13 +266,34 @@ async def claim(db: AsyncDatabase[dict[str, Any]], *, session: str, account: str
     Pasa con su caducidad (decisión 16 del E-28): entrar no conserva nada por sí solo. Una
     cuenta conserva lo que guarda con un nombre, que es lo que lo hace encontrable después
     (RF-SES-05), y lo demás caduca como en la sesión anónima (RF-SES-02).
+
+    Todo o nada (RNF-BDD-03): antes de escribir en ninguna colección se valida cada documento tal
+    como quedaría, y solo pasan los validados. Los bloques se leen sin su contenido, que no cambia
+    (:meth:`app.repositories.documents.BlockDocument.check_update`).
+
+    Raises:
+        pydantic.ValidationError: si algún documento no quedaría válido, como con un propietario
+            que no tiene la forma de una cuenta. No se escribe nada.
     """
+    claimed = {"propietario": account}
+    validated: list[tuple[str, list[ObjectId]]] = []
+    for collection, metadata, block in _OWNED:
+        identifiers: list[ObjectId] = []
+        owned = db[collection].find({"propietario": session}, projection={block.PAYLOAD: False})
+        async for found in owned:
+            if found.get("tipo") == "bloque":
+                block.check_update(found, claimed)
+            else:
+                metadata.updated(found, claimed)
+            identifiers.append(found["_id"])
+        validated.append((collection, identifiers))
     changed = 0
-    for collection in (DATASETS, ANALYSES):
-        result = await db[collection].update_many(
-            {"propietario": session}, {"$set": {"propietario": account}}
-        )
-        changed += result.modified_count
+    for collection, identifiers in validated:
+        if identifiers:
+            result = await db[collection].update_many(
+                {"_id": {"$in": identifiers}, "propietario": session}, {"$set": claimed}
+            )
+            changed += result.modified_count
     return changed
 
 

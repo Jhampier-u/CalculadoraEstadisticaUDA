@@ -41,13 +41,39 @@
     <button class="boton boton--discreto" type="submit" form="zona-exportacion" name="figura" value='{"tarjeta": {{ n }}, "variable": {{ figura.variable | tojson }}, "tipo": "{{ figura.chart }}"}' formaction="/fragmentos/tarjetas/exportar/{{ imagen.value }}" aria-label="{{ t('exportar_figura_nombre', formato=imagen.label, titulo=figura.title) }}">{{ imagen.label }}</button>
     {% endfor %}
   </div>
-  {% if figura.table or figura.box %}
+  {% if figura.table or figura.box or figura.series %}
   <details class="desplegable grafico__datos">
     <summary class="desplegable__resumen">{{ t('grafico_datos') }}</summary>
     {% if figura.table %}
     {% set tabla = figura.table %}
     {% set tabla_id = f ~ '-frecuencias' %}
     {% include "fragmentos/tabla_frecuencias.html" %}
+    {% elif figura.series %}
+    {# Los puntos de unas líneas por filas o por otra variable, una columna por eje (RNF-ACC-05). #}
+    {% set tabla_id = f ~ '-puntos' %}
+    <div class="tabla-marco">
+      <table class="medidas grafico__puntos" id="{{ tabla_id }}"{% if figura.series.note %} aria-describedby="{{ tabla_id }}-nota"{% endif %}>
+        <caption class="frecuencias__titulo">{{ figura.series.label }}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{{ figura.series.x_heading }}</th>
+            <th scope="col">{{ figura.series.y_heading }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for x, y in figura.series.rows %}
+          <tr>
+            <th scope="row">{{ x }}</th>
+            <td>{{ y }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if figura.series.note %}
+    <p class="frecuencias__nota" id="{{ tabla_id }}-nota">{{ figura.series.note }}</p>
+    {% endif %}
+    {% include "fragmentos/copiar_tabla.html" %}
     {% else %}
     {% set tabla_id = f ~ '-caja' %}
     <div class="tabla-marco">

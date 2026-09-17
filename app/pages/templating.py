@@ -18,6 +18,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoes
 from app.resources import text
 
 __all__ = [
+    "GRID_RETRY_STATUSES",
     "HTMX_CONFIG",
     "SCREEN_ERROR_STATUSES",
     "STATIC_DIR",
@@ -54,6 +55,14 @@ de la aplicación. El script de la rejilla usa el de su estado cuando la respues
 mensaje, y el de un estado inesperado para los demás (RF-IUS-07, RNF-USA-07): nunca el código solo.
 """
 
+GRID_RETRY_STATUSES: Final = (502, 503, 504)
+"""Los estados con que la rejilla reintenta sola una edición de su cola (RNF-FIA-05).
+
+El proxy sin la aplicación, el servidor ocupado o sin base de datos, y el plazo agotado. Cada uno
+tiene en la zona B su aviso, que dice que el cambio no se pierde. Los mismos que ``REINTENTABLES``
+en ``app/static/js/rejilla.js``.
+"""
+
 
 def htmx_config() -> str:
     """La configuración de HTMX tal como va en su etiqueta ``meta``."""
@@ -76,3 +85,4 @@ templates = Jinja2Templates(
 )
 templates.env.globals["t"] = t
 templates.env.globals["estados_de_error"] = SCREEN_ERROR_STATUSES
+templates.env.globals["estados_reintentables"] = GRID_RETRY_STATUSES

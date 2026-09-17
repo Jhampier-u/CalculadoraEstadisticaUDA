@@ -57,6 +57,7 @@ from app.repositories.documents import (
     to_mongo_precision,
 )
 from app.repositories.filters import alive, check_owner, object_id_or_none
+from app.repositories.updates import check_block_updates
 from core.models import CellValue
 
 __all__ = ["BLOCK_BYTES", "DatasetRepository", "StoredDataset", "split_into_blocks"]
@@ -337,6 +338,10 @@ class DatasetRepository:
         """Cambia las columnas de un conjunto vigente y prorroga su caducidad (RF-SES-02).
 
         Como :meth:`replace`, nunca las de la copia de los datos de un análisis guardado (CU-11).
+
+        Raises:
+            pydantic.ValidationError: si los metadatos o algún bloque que dejaría no son válidos
+                (RNF-BDD-03). No se escribe nada.
         """
         check_owner(owner)
         working = {"_id": dataset_id, "tipo": "conjunto", "propietario": owner, **_WORKING}
@@ -351,10 +356,11 @@ class DatasetRepository:
                 "expiraEn": expires_at,
             }
         )
+        blocks = {"conjuntoId": dataset_id, "tipo": "bloque"}
+        prorogued = {"expiraEn": updated.expires_at}
+        await check_block_updates(self._datasets, blocks, RowBlockDocument, prorogued)
         # Primero los bloques: nunca deben caducar antes que sus metadatos.
-        await self._datasets.update_many(
-            {"conjuntoId": dataset_id, "tipo": "bloque"}, {"$set": {"expiraEn": updated.expires_at}}
-        )
+        await self._datasets.update_many(blocks, {"$set": prorogued})
         result = await self._datasets.update_one(
             working,
             {
@@ -443,6 +449,10 @@ class DatasetRepository:
 
         Primero a los bloques, que nunca deben caducar antes que sus metadatos. ``False`` si no es
         una copia guardada del propietario.
+
+        Raises:
+            pydantic.ValidationError: si la copia o alguno de sus bloques no quedarían válidos
+                (RNF-BDD-03). No se escribe nada: lo que su modelo no admite no se hace permanente.
         """
         check_owner(owner)
         saved = {
@@ -451,13 +461,15 @@ class DatasetRepository:
             "propietario": owner,
             "guardadoDe": {"$ne": None},
         }
-        if await self._datasets.find_one(saved, projection={"_id": 1}) is None:
+        found = await self._datasets.find_one(saved)
+        if found is None:
             return False
-        await self._datasets.update_many(
-            {"conjuntoId": dataset_id, "tipo": "bloque", "propietario": owner},
-            {"$set": {"expiraEn": None}},
-        )
-        result = await self._datasets.update_one(saved, {"$set": {"expiraEn": None}})
+        kept = {"expiraEn": None}
+        DatasetDocument.updated(found, kept)
+        blocks = {"conjuntoId": dataset_id, "tipo": "bloque", "propietario": owner}
+        await check_block_updates(self._datasets, blocks, RowBlockDocument, kept)
+        await self._datasets.update_many(blocks, {"$set": kept})
+        result = await self._datasets.update_one(saved, {"$set": kept})
         return result.matched_count == 1
 
     async def open_saved(
@@ -520,25 +532,18 @@ class DatasetRepository:
         sustituido, sus bloques ya no están enteros: se borra lo copiado y devuelve ``None``.
 
         Raises:
-            pydantic.ValidationError: si los metadatos resultantes no son válidos (RNF-BDD-03).
+            pydantic.ValidationError: si los metadatos o algún bloque de la copia no son válidos
+                (RNF-BDD-03). No se copia nada.
         """
         metadata = DatasetDocument.model_validate({**source.to_mongo(), **changes})
         copy_id = ObjectId()
+        source_blocks = {"conjuntoId": source_id, "tipo": "bloque", "generacion": source.generation}
+        copied = {"conjuntoId": copy_id, "expiraEn": metadata.expires_at}
+        await check_block_updates(self._datasets, source_blocks, RowBlockDocument, copied)
         pipeline: list[dict[str, Any]] = [
-            {
-                "$match": {
-                    "conjuntoId": source_id,
-                    "tipo": "bloque",
-                    "generacion": source.generation,
-                }
-            },
+            {"$match": source_blocks},
             {"$unset": "_id"},
-            {
-                "$set": {
-                    "conjuntoId": {"$literal": copy_id},
-                    "expiraEn": {"$literal": metadata.expires_at},
-                }
-            },
+            {"$set": {field: {"$literal": value} for field, value in copied.items()}},
             {"$merge": {"into": DATASETS, "whenMatched": "fail", "whenNotMatched": "insert"}},
         ]
         await (await self._datasets.aggregate(pipeline)).to_list()

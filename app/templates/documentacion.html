@@ -7,6 +7,8 @@
   <title>{{ t('documentacion_titulo') }}</title>
   <link rel="icon" href="/static/img/icono.svg" type="image/svg+xml">
   <link rel="stylesheet" href="{{ swagger_css }}">
+  {# Detrás de la de Swagger: corrige sus textos por debajo de 4.5:1 (RNF-ACC-02). #}
+  <link rel="stylesheet" href="{{ contraste_css }}">
   <script src="{{ swagger_js }}" defer></script>
   <script src="/static/js/documentacion.js" defer></script>
 </head>

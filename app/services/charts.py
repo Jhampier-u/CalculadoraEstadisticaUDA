@@ -12,7 +12,8 @@ Plotly calcularía.
   tampoco genera gráfico (CU-06 E1).
 - **Rótulos** (RF-GRA-03, RF-GRA-07): título, ejes y número de casos. El número de casos va en
   el subtítulo, y sigue ahí aunque se cambie el título.
-- **Descripción alternativa** (RF-GRA-09), con los valores ya presentados.
+- **Descripción alternativa** (RF-GRA-09), con los valores ya presentados, y **los datos que
+  sustentan la figura** (RNF-ACC-05): en las líneas por filas o por otra variable, sus puntos.
 - **Paleta** (RF-GRA-08): la de Okabe e Ito, pensada para distinguirse con las formas más
   frecuentes de daltonismo, más un gris. Barras y sectores llevan un borde oscuro con el que
   todos los colores guardan un contraste de al menos 3:1, y dos sectores contiguos nunca
@@ -39,7 +40,8 @@ from typing import Any, Final
 from app.errors import ApiError
 from app.resources import text
 from app.schemas.analyses import BoxPlotResult, FrequencyTableResult, OrdinalBoxPlotResult
-from app.schemas.charts import CORE_LINE_ORDER, Chart, ChartRequest
+from app.schemas.charts import CORE_LINE_ORDER, Chart, ChartRequest, LineSeriesData
+from app.schemas.charts import LineOrder as ApiLineOrder
 from app.schemas.common import CORE_CHART
 from app.schemas.errors import ErrorDetail
 from app.services.results import (
@@ -73,10 +75,19 @@ from core.models import (
     Scale,
     Variable,
 )
-from core.scales import TypedVariable
+from core.scales import TypedVariable, category_text
 from core.version import ENGINE_VERSION
 
-__all__ = ["OUTLINE", "PALETTE", "chart_id", "chart_response", "frequency_listing", "sector_colors"]
+__all__ = [
+    "MARKERS_UP_TO",
+    "OUTLINE",
+    "PALETTE",
+    "chart_id",
+    "chart_response",
+    "frequency_listing",
+    "point_listing",
+    "sector_colors",
+]
 
 PALETTE: Final = (
     "#0072B2",  # azul
@@ -106,7 +117,7 @@ _TITLES: Final = {
 
 _FREQUENCY_HOVER: Final = "%{x}<br>fᵢ = %{y}<br>hᵢ = %{customdata}<extra></extra>"
 
-ChartData = FrequencyTableResult | BoxPlotResult | OrdinalBoxPlotResult
+ChartData = FrequencyTableResult | BoxPlotResult | OrdinalBoxPlotResult | LineSeriesData
 
 
 def sector_colors(count: int) -> list[str]:
@@ -201,6 +212,29 @@ def frequency_listing(labels: Sequence[str], counts: Sequence[int]) -> str:
         "enumeracion_abreviada",
         lista="; ".join(items[:MAX_ENUMERATED]),
         resto=len(items) - MAX_ENUMERATED,
+    )
+
+
+def point_listing(xs: Sequence[Scalar], ys: Sequence[Scalar | None]) -> str:
+    """«1: 62; 2: 71; 3: sin valor; …», abreviado a partir de 20, como las frecuencias (RF-EXP-03).
+
+    Los valores se escriben como en la rejilla, con todas sus cifras: son los datos, no un
+    resultado que se presente con los decimales del convenio. Solo se escriben los puntos que se
+    enumeran: con 100 000, veinte.
+    """
+    items = [
+        text("graficos", "punto_sin_valor", x=category_text(x))
+        if y is None
+        else text("graficos", "punto", x=category_text(x), y=category_text(y))
+        for x, y in zip(xs[:MAX_ENUMERATED], ys[:MAX_ENUMERATED], strict=True)
+    ]
+    if len(xs) <= MAX_ENUMERATED:
+        return "; ".join(items)
+    return text(
+        "graficos",
+        "enumeracion_abreviada",
+        lista="; ".join(items),
+        resto=len(xs) - MAX_ENUMERATED,
     )
 
 
@@ -595,17 +629,28 @@ def _lines(context: _Context) -> _Drawing:
     if context.line_order is LineOrder.ROW_INDEX:
         if variable.valid_n == 0:
             raise _not_computable(variable, NO_VALID_DATA)
-        xs: list[Scalar | None] = list(range(1, len(variable.values) + 1))
-        ys: list[Scalar | None] = list(variable.values)
+        cases: list[Scalar] = list(range(1, len(variable.values) + 1))
+        values: list[Scalar | None] = list(variable.values)
         return _Drawing(
-            traces=[_line_trace(xs, ys)],
+            traces=[_line_trace(cases, values)],
             x_label=text("graficos", "eje_caso"),
             y_label=_axis_label(variable),
             case_count=variable.valid_n,
             alt_text=text(
-                "graficos", "alt_lineas_filas", variable=variable.name, casos=variable.valid_n
+                "graficos",
+                "alt_lineas_filas",
+                variable=variable.name,
+                casos=variable.valid_n,
+                valores=point_listing(cases, values),
             ),
-            data=None,
+            data=LineSeriesData(
+                line_order=ApiLineOrder.ROW_INDEX,
+                order_variable=None,
+                x=cases,
+                y=values,
+                valid_n=variable.valid_n,
+                missing_n=variable.missing_n,
+            ),
             layout={"xaxis": {}, "yaxis": _value_axis(variable), "showlegend": False},
         )
 
@@ -619,8 +664,10 @@ def _lines(context: _Context) -> _Drawing:
     if not pairs:
         raise _not_computable(variable, NO_VALID_DATA)
     pairs.sort(key=_order_key(order))
+    xs: list[Scalar] = [x for x, _ in pairs]
+    ys: list[Scalar | None] = [y for _, y in pairs]
     return _Drawing(
-        traces=[_line_trace([x for x, _ in pairs], [y for _, y in pairs])],
+        traces=[_line_trace(xs, ys)],
         x_label=_axis_label(order),
         y_label=_axis_label(variable),
         case_count=len(pairs),
@@ -630,8 +677,16 @@ def _lines(context: _Context) -> _Drawing:
             variable=variable.name,
             casos=len(pairs),
             orden=order.name,
+            valores=point_listing(xs, ys),
         ),
-        data=None,
+        data=LineSeriesData(
+            line_order=ApiLineOrder.VARIABLE,
+            order_variable=order.name,
+            x=xs,
+            y=ys,
+            valid_n=len(pairs),
+            missing_n=len(variable.values) - len(pairs),
+        ),
         layout={"xaxis": _value_axis(order), "yaxis": _value_axis(variable), "showlegend": False},
     )
 

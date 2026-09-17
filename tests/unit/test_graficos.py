@@ -22,7 +22,7 @@ import plotly.io as pio
 import pytest
 
 from app.errors import ApiError
-from app.schemas.charts import Chart, ChartRequest
+from app.schemas.charts import Chart, ChartRequest, LineSeriesData
 from app.services import charts
 from app.services.charts import OUTLINE, PALETTE, chart_id, chart_response, sector_colors
 from app.services.results import (
@@ -302,7 +302,7 @@ def test_las_lineas_por_indice_de_fila_dejan_un_hueco_en_cada_ausente() -> None:
     assert traza["y"][4] is None and traza["y"][:4] == ["Alta", "Media", "Muy alta", "Baja"]
     assert traza["connectgaps"] is False
     assert grafico.specification["layout"]["yaxis"]["categoryarray"] == list(ORDEN)
-    assert (grafico.x_label, grafico.case_count, grafico.data) == ("Número de caso", 12, None)
+    assert (grafico.x_label, grafico.case_count) == ("Número de caso", 12)
 
 
 def test_las_lineas_por_otra_variable_se_ordenan_por_ella_sin_los_casos_incompletos() -> None:
@@ -312,7 +312,56 @@ def test_las_lineas_por_otra_variable_se_ordenan_por_ella_sin_los_casos_incomple
     (traza,) = _trazas(grafico)
     assert (traza["x"], traza["y"]) == ([2020, 2022], [3, 5])
     assert (grafico.x_label, grafico.y_label, grafico.case_count) == ("Año", "Ventas", 2)
-    assert grafico.alt_text == "Gráfico de líneas de Ventas con 2 casos, ordenados por Año."
+
+
+def test_las_lineas_por_indice_de_fila_llevan_como_datos_los_puntos_que_dibujan() -> None:
+    """RNF-ACC-05: la tabla de datos que sustenta el gráfico. Hasta la revisión de los requisitos
+    B y C estas líneas no traían datos, y su descripción no daba ningún valor. Son los valores tal
+    cual, con el hueco de cada ausente: no se calcula nada, así que no llevan explicación."""
+    grafico = _grafico(variable="Satisfacción", tipo="lineas", criterioOrden="indice_fila")
+    (traza,) = _trazas(grafico)
+    assert isinstance(grafico.data, LineSeriesData)
+    valores = [*SATISFACCION.variable.values]
+    assert valores[4] is None
+    assert grafico.data.model_dump(by_alias=True) == {
+        "tipo": "serie",
+        "criterioOrden": "indice_fila",
+        "variableOrden": None,
+        "x": list(range(1, 14)),
+        "y": valores,
+        "nValido": 12,
+        "nOmitido": 1,
+    }
+    assert (grafico.data.x, grafico.data.y) == (traza["x"], traza["y"])
+    assert grafico.alt_text == (
+        "Gráfico de líneas de Satisfacción con 12 casos, en el orden de las filas. Valores por "
+        "número de caso: 1: Alta; 2: Media; 3: Muy alta; 4: Baja; 5: sin valor; 6: Alta; "
+        "7: Muy baja; 8: Media; 9: Alta; 10: Baja; 11: Muy alta; 12: Media; 13: Alta."
+    )
+
+
+def test_las_lineas_por_otra_variable_llevan_como_datos_los_pares_que_dibujan() -> None:
+    """RNF-ACC-05: en el orden del eje y sin los casos a los que les falta alguno de los dos
+    valores, que se cuentan como omitidos."""
+    grafico = _grafico(
+        variable="Ventas", tipo="lineas", criterioOrden="variable", variableOrden="Año"
+    )
+    (traza,) = _trazas(grafico)
+    assert isinstance(grafico.data, LineSeriesData)
+    assert grafico.data.model_dump(by_alias=True) == {
+        "tipo": "serie",
+        "criterioOrden": "variable",
+        "variableOrden": "Año",
+        "x": [2020, 2022],
+        "y": [3, 5],
+        "nValido": 2,
+        "nOmitido": 3,
+    }
+    assert (grafico.data.x, grafico.data.y) == (traza["x"], traza["y"])
+    assert grafico.alt_text == (
+        "Gráfico de líneas de Ventas con 2 casos, ordenados por Año. Valores por Año: 2020: 3; "
+        "2022: 5."
+    )
 
 
 def test_las_lineas_por_el_orden_de_categorias_dibujan_la_tabla_43() -> None:
@@ -323,7 +372,7 @@ def test_las_lineas_por_el_orden_de_categorias_dibujan_la_tabla_43() -> None:
     assert grafico.y_label == "Frecuencia absoluta"
 
 
-def _lineas_de(n: int, **campos: Any) -> dict[str, Any]:
+def _grafico_de_lineas(n: int, **campos: Any) -> Chart:
     serie = type_variable("Serie", tuple(float(i % 97) for i in range(n)))
     orden = type_variable("Orden", tuple(range(n)))
     peticion = ChartRequest.model_validate(
@@ -331,7 +380,11 @@ def _lineas_de(n: int, **campos: Any) -> dict[str, Any]:
     )
     grafico = chart_response(peticion, {"Serie": serie, "Orden": orden})
     go.Figure(grafico.specification)
-    (traza,) = _trazas(grafico)
+    return grafico
+
+
+def _lineas_de(n: int, **campos: Any) -> dict[str, Any]:
+    (traza,) = _trazas(_grafico_de_lineas(n, **campos))
     return traza
 
 
@@ -352,6 +405,28 @@ def test_con_mas_de_1000_puntos_las_lineas_se_dibujan_sin_marcadores(
     assert mas["mode"] == "lines"
     assert "marker" not in mas
     assert mas["line"] == hasta["line"]
+
+
+@pytest.mark.parametrize(
+    ("campos", "primero"),
+    [
+        ({"criterioOrden": "indice_fila"}, "Valores por número de caso: 1: 0; 2: 1;"),
+        ({"criterioOrden": "variable", "variableOrden": "Orden"}, "Valores por Orden: 0: 0; 1: 1;"),
+    ],
+    ids=["indice_fila", "otra_variable"],
+)
+def test_con_miles_de_puntos_los_datos_los_llevan_todos_y_la_descripcion_se_abrevia(
+    campos: dict[str, Any], primero: str
+) -> None:
+    """RNF-ACC-05 con muchos datos, como las demás descripciones: se enumeran los 20 primeros y se
+    dice cuántos más hay (RF-EXP-03). Los datos de la interfaz de programación no se recortan."""
+    grafico = _grafico_de_lineas(1001, **campos)
+    (traza,) = _trazas(grafico)
+    assert isinstance(grafico.data, LineSeriesData)
+    assert (grafico.data.x, grafico.data.y) == (traza["x"], traza["y"])
+    assert len(grafico.data.x) == 1001
+    assert primero in grafico.alt_text
+    assert grafico.alt_text.endswith(": 19 y 981 más.")
 
 
 # ─────────────────────────────── nada que el navegador calcule ───────────────────────────────

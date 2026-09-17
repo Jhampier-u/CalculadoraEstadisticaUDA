@@ -6,7 +6,9 @@ y CU-06.
 La especificación de la figura se construye en el servidor, y la vista del navegador
 y la imagen exportada derivan de ella (RF-GRA-06). Los datos que la sustentan viajan
 con ella, con su explicación: el histograma lleva la misma tabla de frecuencias que
-se pediría por separado (RF-GRA-04), y la caja, los mismos cuartiles y vallados.
+se pediría por separado (RF-GRA-04), y la caja, los mismos cuartiles y vallados. Las
+líneas por filas o por otra variable llevan los puntos que dibujan (RNF-ACC-05), que
+son los datos tal cual y no tienen cálculo que explicar.
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from enum import StrEnum
 from types import MappingProxyType
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, StrictBool, ValidationInfo, field_validator, model_validator
 
@@ -33,7 +35,15 @@ from app.schemas.common import (
 )
 from core.models import LineOrder as CoreLineOrder
 
-__all__ = ["CORE_LINE_ORDER", "Chart", "ChartData", "ChartRequest", "ImageFormat", "LineOrder"]
+__all__ = [
+    "CORE_LINE_ORDER",
+    "Chart",
+    "ChartData",
+    "ChartRequest",
+    "ImageFormat",
+    "LineOrder",
+    "LineSeriesData",
+]
 
 
 class LineOrder(StrEnum):
@@ -171,8 +181,43 @@ class ChartRequest(RequestModel):
         return renderings
 
 
+class LineSeriesData(ResponseModel):
+    """Los puntos de un gráfico de líneas por el orden de las filas o por otra variable (RNF-ACC-05).
+
+    Son los datos tal cual, en el orden del eje: el mismo ``x`` y el mismo ``y`` que dibuja la
+    figura. Por eso no llevan explicación, a diferencia de la tabla de frecuencias o de la caja.
+    """
+
+    kind: Literal["serie"] = Field(default="serie", alias="tipo")
+    line_order: Literal[LineOrder.ROW_INDEX, LineOrder.VARIABLE] = Field(alias="criterioOrden")
+    order_variable: str | None = Field(
+        alias="variableOrden",
+        description="La variable que ordena el eje; null en el orden de las filas.",
+    )
+    x: list[int | float | str] = Field(
+        description=(
+            "Cada punto en el eje horizontal: su número de caso, o el valor de la variable que "
+            "ordena el eje, número o categoría, de menor a mayor."
+        )
+    )
+    y: list[int | float | str | None] = Field(
+        description=(
+            "El valor de la variable en cada punto: número o categoría. En el orden de las filas, "
+            "null en un caso sin valor, que deja un hueco en la línea."
+        )
+    )
+    valid_n: int = Field(alias="nValido", description="Puntos con valor: los casos representados.")
+    missing_n: int = Field(
+        alias="nOmitido",
+        description=(
+            "Casos sin valor. Por otra variable, los que no tienen alguno de los dos valores, que "
+            "no se dibujan."
+        ),
+    )
+
+
 ChartData = Annotated[
-    FrequencyTableResult | BoxPlotResult | OrdinalBoxPlotResult,
+    FrequencyTableResult | BoxPlotResult | OrdinalBoxPlotResult | LineSeriesData,
     Field(discriminator="kind"),
 ]
 
@@ -200,10 +245,10 @@ class Chart(ResponseModel):
     data: ChartData | None = Field(
         alias="datos",
         description=(
-            "Datos que sustentan la figura, con su explicación: la tabla de frecuencias en "
-            "histogramas, barras, pastel y líneas por el orden de las categorías, y la caja en "
-            "el diagrama de caja; null en las líneas por filas o por otra variable, que dibujan "
-            "los datos tal cual."
+            "Datos que sustentan la figura (RNF-ACC-05): la tabla de frecuencias en histogramas, "
+            "barras, pastel y líneas por el orden de las categorías, y la caja en el diagrama de "
+            "caja, con su explicación; en las líneas por filas o por otra variable, los puntos "
+            "que dibujan, que son los datos tal cual y no llevan explicación."
         ),
     )
     convention: str = Field(

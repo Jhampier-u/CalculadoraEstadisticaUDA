@@ -30,6 +30,7 @@ from pymongo.errors import BulkWriteError, DuplicateKeyError
 from app.repositories.collections import ANALYSES
 from app.repositories.documents import AnalysisBlockDocument, AnalysisDocument
 from app.repositories.filters import alive, check_owner, object_id_or_none
+from app.repositories.updates import check_block_updates
 
 __all__ = ["BLOCK_BYTES", "AnalysisRepository", "SavedAnalysis", "StoredSnapshot"]
 
@@ -198,20 +199,27 @@ class AnalysisRepository:
         después los metadatos, que pierden la suya; y por último la pierden los bloques. Un
         guardado interrumpido nunca deja bloques que caduquen antes que sus metadatos, ni bloques
         sin caducidad de un análisis que no se ha guardado, y repetirlo lo completa.
+
+        Raises:
+            pydantic.ValidationError: si los metadatos o algún bloque que dejaría no son válidos
+                (RNF-BDD-03), como con un nombre en blanco. No se escribe nada.
         """
         check_owner(owner)
         oid = object_id_or_none(analysis_id)
         if oid is None or not owner.startswith("usuario:"):
             return None
         current = {"_id": oid, "tipo": "analisis", "propietario": owner, **alive(now)}
-        if await self._analyses.find_one(current, projection={"_id": 1}) is None:
+        existing = await self._analyses.find_one(current)
+        if existing is None:
             return None
+        kept = {"nombre": name, "expiraEn": None, "conjuntoId": dataset_id}
+        AnalysisDocument.updated(existing, kept)
         blocks = {"analisisId": oid, "tipo": "bloque", "propietario": owner}
+        moved = {"conjuntoId": dataset_id, "expiraEn": None}
+        await check_block_updates(self._analyses, blocks, AnalysisBlockDocument, moved)
         await self._analyses.update_many(blocks, {"$set": {"conjuntoId": dataset_id}})
         found = await self._analyses.find_one_and_update(
-            current,
-            {"$set": {"nombre": name, "expiraEn": None, "conjuntoId": dataset_id}},
-            return_document=ReturnDocument.AFTER,
+            current, {"$set": kept}, return_document=ReturnDocument.AFTER
         )
         if found is None:
             return None

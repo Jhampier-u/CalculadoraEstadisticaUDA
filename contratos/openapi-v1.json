@@ -6696,6 +6696,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/OrdinalBoxPlotResult"
+                  },
+                  {
+                    "$ref": "#/components/schemas/LineSeriesData"
                   }
                 ],
                 "discriminator": {
@@ -6703,6 +6706,7 @@
                   "mapping": {
                     "diagrama_caja": "#/components/schemas/BoxPlotResult",
                     "diagrama_caja_ordinal": "#/components/schemas/OrdinalBoxPlotResult",
+                    "serie": "#/components/schemas/LineSeriesData",
                     "tabla_frecuencias": "#/components/schemas/FrequencyTableResult"
                   }
                 }
@@ -6712,7 +6716,7 @@
               }
             ],
             "title": "Datos",
-            "description": "Datos que sustentan la figura, con su explicación: la tabla de frecuencias en histogramas, barras, pastel y líneas por el orden de las categorías, y la caja en el diagrama de caja; null en las líneas por filas o por otra variable, que dibujan los datos tal cual."
+            "description": "Datos que sustentan la figura (RNF-ACC-05): la tabla de frecuencias en histogramas, barras, pastel y líneas por el orden de las categorías, y la caja en el diagrama de caja, con su explicación; en las líneas por filas o por otra variable, los puntos que dibujan, que son los datos tal cual y no llevan explicación."
           },
           "convenio": {
             "type": "string",
@@ -8002,6 +8006,98 @@
         ],
         "title": "LineOrder",
         "description": "Qué ordena el eje de un gráfico de líneas (Tabla 18, CU-06 3a)."
+      },
+      "LineSeriesData": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "const": "serie",
+            "title": "Tipo",
+            "default": "serie"
+          },
+          "criterioOrden": {
+            "type": "string",
+            "enum": [
+              "indice_fila",
+              "variable"
+            ],
+            "title": "Criterioorden"
+          },
+          "variableOrden": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variableorden",
+            "description": "La variable que ordena el eje; null en el orden de las filas."
+          },
+          "x": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "X",
+            "description": "Cada punto en el eje horizontal: su número de caso, o el valor de la variable que ordena el eje, número o categoría, de menor a mayor."
+          },
+          "y": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Y",
+            "description": "El valor de la variable en cada punto: número o categoría. En el orden de las filas, null en un caso sin valor, que deja un hueco en la línea."
+          },
+          "nValido": {
+            "type": "integer",
+            "title": "Nvalido",
+            "description": "Puntos con valor: los casos representados."
+          },
+          "nOmitido": {
+            "type": "integer",
+            "title": "Nomitido",
+            "description": "Casos sin valor. Por otra variable, los que no tienen alguno de los dos valores, que no se dibujan."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tipo",
+          "criterioOrden",
+          "variableOrden",
+          "x",
+          "y",
+          "nValido",
+          "nOmitido"
+        ],
+        "title": "LineSeriesData",
+        "description": "Los puntos de un gráfico de líneas por el orden de las filas o por otra variable (RNF-ACC-05).\n\nSon los datos tal cual, en el orden del eje: el mismo ``x`` y el mismo ``y`` que dibuja la\nfigura. Por eso no llevan explicación, a diferencia de la tabla de frecuencias o de la caja."
       },
       "ManualIntervals": {
         "properties": {

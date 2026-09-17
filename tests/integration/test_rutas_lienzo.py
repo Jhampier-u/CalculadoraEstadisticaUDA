@@ -76,6 +76,9 @@ Json = dict[str, Any]
 
 PRIORIDAD_A = ("media", "mediana", "moda", "varianza", "desv_tipica", "minimo", "maximo", "rango", "q1", "q2", "q3")  # fmt: skip
 
+# Tabla 35, casos 1 a 24: el puntaje de cada estudiante, en el orden de las filas.
+PUNTAJE = [62, 71, 68, 85, 74, 79, 91, 68, 32, 77, 83, 68, 90, 72, 64, 88, 76, 81, 70, 95, 59, 73, 86, 67]  # fmt: skip
+
 # Tabla 36, con el convenio por defecto: muestral (n − 1) y cuartiles de tipo 7.
 TABLA_36: dict[str, float | list[float]] = {
     "media": 74.125000, "mediana": 73.500000, "moda": [68], "varianza": 175.418478,
@@ -1370,8 +1373,41 @@ def test_las_lineas_se_ordenan_por_lo_que_se_eligio(pantalla: Pantalla) -> None:
         "variable",
         "Puntaje",
     )
-    # Las líneas por otra variable dibujan los datos tal cual: no hay tabla ni explicación.
-    assert figura.buscar(lambda n: n.etiqueta == "table") == []
+    # Las líneas por otra variable dibujan los datos tal cual: su tabla son los puntos, en el orden
+    # del eje (RNF-ACC-05), y no hay explicación, porque no se calcula nada.
+    (traza,) = servicio["especificacion"]["data"]
+    assert (servicio["datos"]["x"], servicio["datos"]["y"]) == (traza["x"], traza["y"])
+    assert _filas(figura) == [[str(valor), str(valor)] for valor in sorted(PUNTAJE)]
+    assert figura.buscar(lambda n: n.get("popovertarget") is not None) == []
+
+
+def test_las_lineas_por_filas_llevan_la_tabla_de_sus_puntos_y_una_descripcion_con_sus_valores(
+    pantalla: Pantalla,
+) -> None:
+    """RNF-ACC-05. Las líneas por el orden de las filas o por otra variable no tenían tabla de datos,
+    y su descripción no daba ningún valor: solo el número de casos."""
+    pantalla.calcular("graficos", ["Puntaje"], graficos=["lineas"], orden="indice_fila")
+    (tarjeta,) = pantalla.tarjetas
+    figura = _figura(tarjeta, "Puntaje", "lineas")
+    servicio = pantalla.grafico(variable="Puntaje", tipo="lineas", criterioOrden="indice_fila")
+    datos = servicio["datos"]
+    (traza,) = servicio["especificacion"]["data"]
+    assert (datos["tipo"], datos["x"], datos["y"]) == ("serie", traza["x"], traza["y"])
+
+    (tabla,) = figura.buscar(lambda n: n.etiqueta == "table")
+    (titulo,) = tabla.buscar(lambda n: n.etiqueta == "caption")
+    assert titulo.texto() == _t("grafico_serie_titulo")
+    cabeceras = [c.texto() for c in tabla.buscar(lambda n: n.etiqueta == "th" and n.get("scope") == "col")]  # fmt: skip
+    assert cabeceras == [servicio["etiquetaEjeX"], servicio["etiquetaEjeY"]]
+    assert _filas(figura) == [[str(caso), str(valor)] for caso, valor in enumerate(PUNTAJE, 1)]
+    (copiar,) = figura.buscar(lambda n: n.get("data-copiar") is not None)
+    assert copiar.get("data-copiar") == tabla.get("id")
+
+    descripcion = por_id(tarjeta, str(_lienzo(figura).get("aria-describedby"))).texto()
+    assert descripcion == servicio["descripcionAlternativa"]
+    # Como las demás descripciones, abreviada a partir de 20 y diciendo cuántos más hay (RF-EXP-03).
+    enumerados = "; ".join(f"{caso}: {valor}" for caso, valor in enumerate(PUNTAJE[:20], 1))
+    assert descripcion.endswith(f"Valores por número de caso: {enumerados} y 4 más.")
     assert figura.buscar(lambda n: n.get("popovertarget") is not None) == []
 
 

@@ -123,3 +123,83 @@ No se descargaron exportaciones en el navegador: las cifras de PDF y XLSX con 1 
 PNG y SVG (convenio e identificador), Freedman-Diaconis con tipo 6 y el histograma sin valores los cubren las pruebas
 citadas en scratchpad/e28/informe-wp4.md.
 Entorno parado: uvicorn detenido y contenedor ce-uda-demo-wp4 parado (--rm).
+
+## RNF-FIA-05 · La rejilla no pierde lo editado ante un fallo de red — 17-sep-2026, rama worktree-agent-a62277e4ca6352fc5 (WP-R, sobre faf97d6)
+
+uvicorn local por HTTP (8052) + MongoDB efímero (27052, contenedor ce-uda-wpr-mongo), claves aleatorias nuevas;
+Chromium de Playwright. La aplicación sola no envía la política de seguridad de contenidos: se añadió a la página
+la de la plantilla de Nginx con una ruta de Playwright, y la consola no registró ninguna infracción ni excepción,
+solo los errores de red y de estado esperados. Sin red es `context.setOffline(true)`: `navigator.onLine` pasa a
+falso y las peticiones fallan con net::ERR_INTERNET_DISCONNECTED. Los bloques se pegaron como en RF-DAT-04, con un
+`ClipboardEvent("paste")` en el campo enfocado, sin tocar el portapapeles del sistema. La red se anotó con los
+eventos de petición y respuesta de Playwright, con los cuatro últimos caracteres de la versión que lleva cada
+envío; que salir de la página pida confirmación se comprobó disparando `beforeunload` y mirando si queda
+cancelado, sin abrir el diálogo. Sesión anónima nueva, script final cargado sin caché, y página recargada al
+final de cada caso.
+
+1. **Pegar un bloque sin red.** Sin red, en el nombre de la columna 1, un bloque con el encabezado edad · altura
+   y 4 filas. El envío falla al momento y no se repite mientras no haya red. Aviso: «No hay conexión con el
+   servidor, así que los últimos cambios de la rejilla no se han guardado todavía. No se pierden: se guardarán
+   solos, en su orden, en cuanto vuelva la conexión. Hasta entonces, no cierre ni recargue la página. El bloque
+   pegado aparecerá en la rejilla cuando se guarde.» La rejilla sigue vacía y salir pide confirmación. A los 6 s
+   vuelve la red y el pegado sale en el acto → 200; aviso «Se han guardado los cambios que estaban pendientes.
+   Bloque pegado: 4 × 2.», y salir ya no pide confirmación. Recargada: edad 23, 31, 27, 45 y altura 1.7, 1.82,
+   1.65, 1.77, las dos métricas.
+2. **Cambiar una escala sin red.** Sin red: escala de «edad» métrica → nominal (falla al momento); celda fila 5 ·
+   edad = 38 (espera en la cola, no sale); y «Insertar fila» con la fila 2 activa, que no sale y antepone al
+   aviso «Esta operación no se ha hecho, porque hay cambios de la rejilla que todavía no se han guardado y podría
+   cambiarlos de sitio. Repítala cuando se hayan guardado.», que sigue ahí 5 s después. Vuelve la red: la escala,
+   con la versión de su primer envío (…d09e), → 200, y después la celda, con la versión que deja la escala
+   (…d0a0), → 200; aviso «Se han guardado los cambios que estaban pendientes.». Recargada: edad nominal, 38 en la
+   fila 5 y ninguna fila insertada.
+3. **502 simulado.** `page.route` sobre `/fragmentos/rejilla/celda` con `route.fulfill({status: 502})` y el cuerpo
+   JSON que devuelve el proxy sin la aplicación. Celda fila 5 · altura = 1.80 → 502; aviso «El servidor de la
+   aplicación no responde, probablemente porque se está reiniciando, así que los últimos cambios de la rejilla no
+   se han guardado todavía. No se pierden: se reintentará guardarlos solos en unos segundos. Hasta entonces, no
+   cierre ni recargue la página.» Reintentos: a los 2 s; al escribir fila 6 · edad = 29 (2,8 s; el 29 espera); y
+   al pulsar «Insertar fila» (3,5 s; la fila no se inserta y su aviso se queda). Todos → 502, con la misma
+   versión (…d0a2), y ninguno llegó a la aplicación. Se quita la ruta a los 6,3 s; el siguiente reintento sale
+   a los 19,6 s (esperas de 2, 4, 8 y 16 s) → 200, y detrás el 29 → 200; aviso de cambios guardados. Recargada:
+   fila 5 = 38 · 1.8, fila 6 = 29 y ninguna fila insertada.
+4. **Respuesta perdida: sin escribir dos veces.** Una ruta deja llegar el primer `/fragmentos/rejilla/pegado` a
+   la aplicación (`route.fetch`: 200, se guarda) y devuelve al navegador un 504. Bloque con el encabezado peso y
+   6 filas en el nombre de la columna 3; aviso «El servidor ha tardado demasiado en responder y no se sabe si el
+   último cambio llegó a guardarse. Se reintentará solo en unos segundos, sin guardarlo dos veces, y después los
+   que esperan. […]». El reintento sale a los 2 s con la misma versión (…d0a6) y la aplicación responde 409 con
+   lo guardado, sin aplicarlo otra vez: la columna peso aparece una sola vez (70, 82, 65, 77, 68, 74) y el aviso
+   dice «Al reintentar, lo guardado ya no coincidía con esta pantalla: el
+   cambio se había guardado antes del fallo o los datos se han modificado desde otra pestaña. La rejilla muestra
+   ahora lo guardado: compruebe el último cambio y repítalo si falta.». Recargada: igual.
+5. **El orden, con un servidor lento.** Una ruta retrasa 1,5 s cada `/fragmentos/rejilla/celda`. Fila 3 · altura
+   = 1.66 y Tab; en la fila 4 · altura se escribe 1.78 y, sin salir de la celda, «Insertar fila» con la fila 4
+   activa. Las peticiones salen en el orden en que se hicieron, cada una con la versión que deja la anterior:
+   1.66 → 200 (1,58 s), 1.78 → 200 (3,11 s) e insertar → 200 (3,15 s). Pantalla y recarga: fila 3 = 27 · 1.66 ·
+   65; fila 4 vacía («Fila insertada encima de la fila 4.»); fila 5 = 45 · 1.78 · 77: el 1.78 se guardó antes de
+   insertar y bajó con su fila.
+6. **Una acción que no va en la cola, sin red.** Sin nada pendiente y sin red, «Insertar fila»: falla al momento,
+   aviso «No se ha podido completar la operación porque no hay conexión con el servidor. Compruebe la conexión y
+   repítala cuando vuelva.», salir no pide confirmación y al volver la red no se reintenta. Recargada: sin fila
+   nueva.
+
+Dos correcciones salieron de esta tarea antes de dar por buena la demostración. La primera versión de la cola
+retenía cada edición hasta que se guardaba la anterior; revisada contra HTMX 2.0.10, que libera el turno de la
+zona B después de `htmx:afterRequest`, una acción pulsada con dos ediciones en camino se adelantaba a la segunda
+y esta se aplicaba sobre las posiciones ya movidas. Se vio por análisis y con la prueba
+`test_ninguna_accion_de_la_rejilla_se_adelanta_a_lo_escrito_antes`, que fallaba con ella; no se reprodujo en el
+navegador con esa versión, y el caso 5 comprueba la actual. Y en la demostración, el aviso de «Insertar fila» no
+hecha lo borraba a los pocos milisegundos el reintento que la propia pulsación provoca: el aviso de la cola ya
+solo cambia al empezar a fallar o si cambia la causa (`test_un_reintento_que_falla_igual_no_borra_el_aviso_de_la_operacion`).
+Los casos 2 y 3 son con esa corrección.
+
+**Un defecto anterior: el nombre repetido en bucle.** Al repasar después el pegado con confirmación («Sustituir»:
+fila 1 = 90 · 1.9, correcto), renombrar la columna 3 «peso» a «edad», que ya existe, e Intro disparó
+`/fragmentos/rejilla/nombre` → 422 sin parar: unas 790 peticiones en 18 s, hasta que se cortó la red. Con el script
+de antes de WP-R (commit 45d5bd3, servido con una ruta de Playwright) pasa lo mismo: 69 peticiones en un segundo.
+El nombre rechazado vuelve pintado tal cual para corregirlo, su 422 con HTML cuenta como respuesta atendida, y
+tras cada una se reenvía lo escrito sin guardar, en la que entraba ese nombre. Corregido: ese reenvío se salta los
+nombres rechazados (`test_un_nombre_rechazado_no_se_reenvia_solo`). Con la corrección, el mismo renombrado hace
+una petición en 3 s (422, «Ya hay otra columna con este nombre. Cada columna necesita un nombre distinto.», el
+campo sigue con «edad» y marcado como no válido); entrar y salir del campo sin cambiarlo, una más (422); y
+corregirlo a «peso_kg», una (200). Recargada: edad, altura, peso_kg.
+Entorno parado: navegador cerrado, uvicorn detenido, contenedor ce-uda-wpr-mongo parado (--rm) y archivo de
+entorno con las claves borrado.

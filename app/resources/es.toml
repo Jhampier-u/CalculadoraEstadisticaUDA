@@ -447,7 +447,7 @@ rejilla_ejemplo_cargado = "Ejemplo cargado: {ejemplo}."
 rejilla_vaciada = "La rejilla está vacía."
 rejilla_desactualizada = "Los datos han cambiado desde otra pestaña o ventana: esta es su versión actual. Repita el último cambio si todavía hace falta."
 rejilla_sin_base_de_datos = "No se pueden mostrar sus datos porque la base de datos no responde. Siguen guardados: vuelva a cargar la página en unos segundos."
-rejilla_sin_conexion = "No se ha podido guardar el último cambio porque no hay conexión con el servidor. Lo escrito sigue en su celda y se guardará en cuanto vuelva la conexión."
+rejilla_sin_conexion = "No hay conexión con el servidor, así que los últimos cambios de la rejilla no se han guardado todavía. No se pierden: se guardarán solos, en su orden, en cuanto vuelva la conexión. Hasta entonces, no cierre ni recargue la página."
 rejilla_confirmar_titulo = "Confirme la acción"
 rejilla_confirmar_fila = "¿Eliminar la fila {fila}? Se pierden sus valores: {valores}."
 rejilla_confirmar_columna = "¿Eliminar la columna «{columna}»? Se pierden sus valores (celdas con datos: {valores})."
@@ -741,6 +741,23 @@ lienzo_grafico_no_generado = "No se puede generar «{titulo}». {motivo}"
 # WP-N · La familia de la asimetría y la curtosis en el selector (Anexo A.7: «medidas complementarias de
 # forma»).
 medidas_forma = "Forma"
+# WP-R · La tabla de datos de unas líneas por filas o por otra variable (RNF-ACC-05): sus puntos, en
+# el orden del eje. Con más de 1000, la tabla lista los primeros y lo dice.
+grafico_serie_titulo = "Puntos del gráfico"
+grafico_serie_sin_valor = "Sin valor"
+grafico_serie_abreviada = "Con más de {mostrados} puntos, la tabla muestra los {mostrados} primeros de los {total}, en el orden del eje. Todos los valores están en la rejilla de datos."
+# WP-R · Lo que dice la rejilla de las ediciones que esperan en su cola tras un fallo de red o del
+# servidor (RNF-FIA-05): que no se han guardado todavía, que no se pierden y que se reintentan solas.
+# Las acciones que no van en la cola, como insertar una fila, no se reintentan: se dice que se repitan.
+# Y mientras se reintenta no salen, porque cambiarían de sitio lo que espera: también se dice.
+rejilla_sin_conexion_operacion = "No se ha podido completar la operación porque no hay conexión con el servidor. Compruebe la conexión y repítala cuando vuelva."
+rejilla_operacion_en_espera = "Esta operación no se ha hecho, porque hay cambios de la rejilla que todavía no se han guardado y podría cambiarlos de sitio. Repítala cuando se hayan guardado."
+rejilla_pegado_pendiente = "El bloque pegado aparecerá en la rejilla cuando se guarde."
+rejilla_reintento_502 = "El servidor de la aplicación no responde, probablemente porque se está reiniciando, así que los últimos cambios de la rejilla no se han guardado todavía. No se pierden: se reintentará guardarlos solos en unos segundos. Hasta entonces, no cierre ni recargue la página."
+rejilla_reintento_503 = "El servidor está ocupado o no responde la base de datos, así que los últimos cambios de la rejilla no se han guardado todavía. No se pierden: se reintentará guardarlos solos en unos segundos. Hasta entonces, no cierre ni recargue la página."
+rejilla_reintento_504 = "El servidor ha tardado demasiado en responder y no se sabe si el último cambio llegó a guardarse. Se reintentará solo en unos segundos, sin guardarlo dos veces, y después los que esperan. Hasta entonces, no cierre ni recargue la página."
+rejilla_reintento_desactualizada = "Al reintentar, lo guardado ya no coincidía con esta pantalla: el cambio se había guardado antes del fallo o los datos se han modificado desde otra pestaña. La rejilla muestra ahora lo guardado: compruebe el último cambio y repítalo si falta."
+rejilla_pendientes_guardados = "Se han guardado los cambios que estaban pendientes."
 
 [graficos]
 titulo_histograma = "Histograma de {variable}"
@@ -766,9 +783,12 @@ alt_caja_atipicos = "Valores atípicos: {valores}."
 alt_caja_sin_atipicos = "Sin valores atípicos."
 alt_caja_sin_deteccion = "Sin detección de valores atípicos."
 alt_caja_ordinal = "Diagrama de caja de {variable} con {casos} casos: primer cuartil «{q1}», mediana «{mediana}», tercer cuartil «{q3}» y bigotes de «{bigote_inferior}» a «{bigote_superior}», sin vallados ni valores atípicos."
-alt_lineas_filas = "Gráfico de líneas de {variable} con {casos} casos, en el orden de las filas."
-alt_lineas_variable = "Gráfico de líneas de {variable} con {casos} casos, ordenados por {orden}."
+alt_lineas_filas = "Gráfico de líneas de {variable} con {casos} casos, en el orden de las filas. Valores por número de caso: {valores}."
+alt_lineas_variable = "Gráfico de líneas de {variable} con {casos} casos, ordenados por {orden}. Valores por {orden}: {valores}."
 alt_lineas_categorias = "Gráfico de líneas de las frecuencias de {variable}, en el orden de sus categorías: {frecuencias}."
+# WP-R · Cada punto de unas líneas por filas o por otra variable, en su descripción (RNF-ACC-05).
+punto = "{x}: {y}"
+punto_sin_valor = "{x}: sin valor"
 
 [cuenta]
 verificacion_asunto = "Su enlace de acceso a la Calculadora Estadística UDA"
@@ -839,6 +859,9 @@ muestra_fcp = "Factor de corrección por población finita"
 columna_validos = "Válidos"
 columna_omitidos = "Omitidos"
 columna_convenio = "Convenio aplicado"
+# WP-R · Unas líneas con más puntos de los que lista la pantalla (RNF-ACC-05): el documento, que es
+# para imprimir, no lista una parte y dice dónde están todos.
+puntos_sin_tabla = "Sus {total} puntos no se listan en el documento: con más de {maximo}, la tabla no se podría leer. Todos los valores están en la hoja de datos de la exportación a XLSX y en la rejilla de datos."
 
 # ─────────────────────────── tutorial y glosario (E-24) ───────────────────────────
 # El contenido del recorrido y del glosario vive en la base de datos (RF-TUT-05); aquí

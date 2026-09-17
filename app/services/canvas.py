@@ -66,7 +66,7 @@ from app.schemas.analyses import (
     OrdinalBoxPlotResult,
     VariableAnalysis,
 )
-from app.schemas.charts import Chart, ChartRequest, LineOrder
+from app.schemas.charts import Chart, ChartRequest, LineOrder, LineSeriesData
 from app.schemas.common import (
     RESOURCE_ID_PATTERN,
     ChartKind,
@@ -78,7 +78,7 @@ from app.schemas.common import (
 )
 from app.schemas.sampling import MarginOfErrorResult, SampleSizeRequest, SampleSizeResult
 from app.services.catalog import Editorial
-from app.services.charts import chart_id, chart_response, frequency_listing
+from app.services.charts import MARKERS_UP_TO, chart_id, chart_response, frequency_listing
 from app.services.conventions import Conventions
 from app.services.formulas import formula_mathml
 from app.services.presentation import present_number
@@ -95,6 +95,7 @@ from core.version import ENGINE_VERSION
 __all__ = [
     "CARD_MODULES",
     "LABEL_MAX_LENGTH",
+    "SERIES_ROWS_SHOWN",
     "Z_DECIMALS",
     "CanvasError",
     "CardModule",
@@ -113,6 +114,7 @@ __all__ = [
     "ResultState",
     "SamplingBlock",
     "SamplingRow",
+    "SeriesTableView",
     "VariableBlock",
     "build_card",
     "build_chart_card",
@@ -995,6 +997,46 @@ def _ordering(
 
 
 @dataclass(frozen=True, slots=True)
+class SeriesTableView:
+    """La tabla de datos de unas líneas por filas o por otra variable: sus puntos (RNF-ACC-05).
+
+    Una columna por eje, titulada como él, y una fila por punto, en el orden del eje. Los valores se
+    escriben como en la rejilla, con todas sus cifras: son los datos, no un resultado.
+    """
+
+    label: str
+    x_heading: str
+    y_heading: str
+    rows: tuple[tuple[str, str], ...]
+    """Los puntos que se muestran: todos, o los :data:`SERIES_ROWS_SHOWN` primeros."""
+
+    total: int
+    """Los puntos del gráfico."""
+
+    note: str | None
+    """Si no se muestran todos, lo dice, con cuántos hay; ``None`` si se muestran todos."""
+
+    @property
+    def complete(self) -> bool:
+        """Si la tabla lista todos los puntos del gráfico."""
+        return len(self.rows) == self.total
+
+
+SERIES_ROWS_SHOWN: Final = MARKERS_UP_TO
+"""Puntos de unas líneas que lista su tabla de datos en la pantalla (RNF-ACC-05).
+
+El criterio es el de los marcadores del gráfico de líneas, que decidió el usuario tras medir: hasta
+1000 puntos la figura marca cada uno, y la tabla los lista todos. Con más, la figura ya no los
+distingue, y una tabla con todos no se lee: se listan los 1000 primeros en el orden del eje, y la
+nota dice cuántos hay y dónde están todos. La interfaz de programación los da todos.
+
+El PDF solo lleva la tabla entera (:mod:`app.services.export_pdf`): 1000 filas son 26 páginas y
+0,19 s más de escritura, y 10 000 serían 257 páginas y 4,4 s, en la operación más justa de la
+Tabla 21. Con más puntos, dice cuántos son y dónde están.
+"""
+
+
+@dataclass(frozen=True, slots=True)
 class FigureView:
     """Un gráfico de una tarjeta de gráficos (E-21, CU-06).
 
@@ -1018,8 +1060,12 @@ class FigureView:
     box: tuple[tuple[str, str], ...] = ()
     """Lo que dibuja un diagrama de caja, con sus valores ya presentados (RF-GRA-05)."""
 
+    series: SeriesTableView | None = None
+    """Los puntos que dibujan unas líneas por filas o por otra variable (RNF-ACC-05)."""
+
     data_label: str | None = None
-    """El nombre de lo que se dibuja, la tabla de frecuencias o el diagrama de caja, en el catálogo."""
+    """El nombre de lo que se dibuja: la tabla de frecuencias o el diagrama de caja, en el catálogo,
+    o los puntos de unas líneas."""
 
     explanation: ExplanationView | None = None
     offers_others: bool = False
@@ -1119,6 +1165,28 @@ def _box_rows(
     return tuple(rows)
 
 
+def _series_table(data: LineSeriesData, chart: Chart) -> SeriesTableView:
+    """La tabla de los puntos de unas líneas: una columna por eje, titulada como él (RNF-ACC-05).
+
+    Un caso sin valor, que deja un hueco en la línea, lo dice en su celda.
+    """
+    total = len(data.x)
+    missing = text("pantalla", "grafico_serie_sin_valor")
+    shown = zip(data.x[:SERIES_ROWS_SHOWN], data.y[:SERIES_ROWS_SHOWN], strict=True)
+    return SeriesTableView(
+        label=text("pantalla", "grafico_serie_titulo"),
+        x_heading=chart.x_label,
+        y_heading=chart.y_label,
+        rows=tuple(
+            (category_text(x), missing if y is None else category_text(y)) for x, y in shown
+        ),
+        total=total,
+        note=None
+        if total <= SERIES_ROWS_SHOWN
+        else text("pantalla", "grafico_serie_abreviada", mostrados=SERIES_ROWS_SHOWN, total=total),
+    )
+
+
 def _figure(
     settings: FigureSettings,
     chart: Chart,
@@ -1132,13 +1200,24 @@ def _figure(
     data = chart.data
     table = None
     box: tuple[tuple[str, str], ...] = ()
-    result: str | None = None
-    if isinstance(data, FrequencyTableResult):
-        table = _frequency_table(data, 0, decimals, labels, metric=metric)
-        result = _table_result(data)
+    series = None
+    data_label: str | None = None
+    explanation: ExplanationView | None = None
+    if isinstance(data, LineSeriesData):
+        # Los puntos de unas líneas son los datos tal cual: no hay cálculo que explicar.
+        series = _series_table(data, chart)
+        data_label = series.label
     elif data is not None:
-        box = _box_rows(data, labels)
-        result = _box_result(box)
+        if isinstance(data, FrequencyTableResult):
+            table = _frequency_table(data, 0, decimals, labels, metric=metric)
+            result = _table_result(data)
+        else:
+            box = _box_rows(data, labels)
+            result = _box_result(box)
+        data_label = _label(data.key, None, labels)
+        explanation = _explanation(
+            data.explanation, result, key=data.key, order=None, editorial=editorial
+        )
     pie = settings.chart == ChartKind.PIE
     return FigureView(
         settings=settings,
@@ -1153,10 +1232,9 @@ def _figure(
         warnings=tuple(chart.warnings),
         table=table,
         box=box,
-        data_label=None if data is None else _label(data.key, None, labels),
-        explanation=None
-        if data is None
-        else _explanation(data.explanation, result, key=data.key, order=None, editorial=editorial),
+        series=series,
+        data_label=data_label,
+        explanation=explanation,
         offers_others=(
             pie
             and not settings.group_others
