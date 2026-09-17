@@ -8,6 +8,8 @@ da el motivo que escribe la matriz de compatibilidad del núcleo.
 - **Sin estado en el servidor.** Cada petición lleva lo que está elegido, y la respuesta es la
   zona D con lo que se ofrece para esa selección. Lo que ya no se admite se retira y se anuncia
   en la región de estado de la zona, que no se sustituye.
+- **En el cuerpo, no en la dirección.** Lo elegido lleva los nombres de las variables, que son datos
+  del usuario: viaja por ``POST``, nunca en la consulta (ASVS 4.0.3 V8.3.1, salvedad S-2 del E-28).
 - **Sigue a los datos.** La rejilla lanza el evento ``datos-cambiados`` cuando guarda un cambio,
   y la zona D se vuelve a pintar con lo que tenga elegido, cuando la escritura se detiene.
 - **Nombres del catálogo.** Las medidas se llaman como en ``GET /api/v1/catalog``, que el
@@ -28,7 +30,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Final
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Form, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -77,8 +79,8 @@ _LEGENDS: Final = {
 }
 
 
-class SelectionQuery(BaseModel):
-    """Lo que la zona D tiene elegido, tal como lo envía HTMX."""
+class SelectionForm(BaseModel):
+    """Lo que la zona D tiene elegido, tal como lo envía HTMX en el cuerpo."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -126,7 +128,7 @@ class SelectionQuery(BaseModel):
         )
 
 
-class ReasonQuery(SelectionQuery):
+class ReasonForm(SelectionForm):
     """Qué se consulta: una medida o un gráfico que la selección no admite."""
 
     measure: str | None = Field(default=None, alias="medida")
@@ -175,7 +177,7 @@ def screen_selection_data(typed: Sequence[TypedVariable], *, available: bool) ->
     return SelectionData(typed=list(typed))
 
 
-def _needs_labels(query: SelectionQuery) -> bool:
+def _needs_labels(query: SelectionForm) -> bool:
     return query.module == "descriptivos" and bool(query.variables)
 
 
@@ -207,9 +209,9 @@ def selection_context(
     }
 
 
-@router.get("", response_class=HTMLResponse)
+@router.post("", response_class=HTMLResponse)
 async def variables_fragment(
-    request: Request, query: Annotated[SelectionQuery, Query()]
+    request: Request, query: Annotated[SelectionForm, Form()]
 ) -> HTMLResponse:
     """La zona D para el módulo y la selección. Los resultados del lienzo no se tocan (Tabla 13)."""
     if query.module == "muestra":
@@ -220,16 +222,16 @@ async def variables_fragment(
     return templates.TemplateResponse(request, "fragmentos/variables_respuesta.html", context)
 
 
-@router.get("/motivo", response_class=HTMLResponse)
-async def reason_fragment(request: Request, query: Annotated[ReasonQuery, Query()]) -> HTMLResponse:
+@router.post("/motivo", response_class=HTMLResponse)
+async def reason_fragment(request: Request, query: Annotated[ReasonForm, Form()]) -> HTMLResponse:
     """Por qué no se ofrece una medida o un gráfico para la selección (RF-IUS-04, CU-04 5a)."""
     if (query.measure is None) == (query.chart is None):
         raise RequestValidationError(
-            [{"type": "missing", "loc": ("query", "medida"), "msg": "", "input": None}]
+            [{"type": "missing", "loc": ("body", "medida"), "msg": "", "input": None}]
         )
     if query.measure is not None and query.measure not in MEASURE_GROUPS:
         raise RequestValidationError(
-            [{"type": "enum", "loc": ("query", "medida"), "msg": "", "input": None}]
+            [{"type": "enum", "loc": ("body", "medida"), "msg": "", "input": None}]
         )
     data = await selection_data(request, labels=query.measure is not None)
     if query.measure is not None:

@@ -77,7 +77,7 @@ def navegador(mongo_uri: str, nombre_base: str) -> Iterator[TestClient]:
 
 
 def _zona_d(cliente: TestClient, **seleccion: Any) -> tuple[Any, Nodo]:
-    respuesta = cliente.get("/fragmentos/variables", params=seleccion, headers=HX)
+    respuesta = cliente.post("/fragmentos/variables", data=seleccion, headers=HX)
     assert respuesta.status_code == 200, respuesta.text
     return respuesta, analizar(respuesta.text)
 
@@ -101,7 +101,7 @@ def _consultables(raiz: Nodo, campo: str) -> list[str]:
         for n in raiz.buscar(
             lambda n: (
                 n.etiqueta == "button"
-                and n.get("hx-get") == "/fragmentos/variables/motivo"
+                and n.get("hx-post") == "/fragmentos/variables/motivo"
                 and f'"{campo}"' in str(n.get("hx-vals"))
             )
         )
@@ -126,9 +126,9 @@ def test_criterio_de_cierre_con_facultad_la_media_no_se_ofrece_y_su_consulta_exp
     assert raiz.buscar(lambda n: n.get("disabled") is not None and n.etiqueta == "input") == []
     assert "media" in _consultables(raiz, "medida")
 
-    consulta = navegador.get(
+    consulta = navegador.post(
         "/fragmentos/variables/motivo",
-        params={"modulo": "descriptivos", "variables": "Facultad", "medida": "media"},
+        data={"modulo": "descriptivos", "variables": "Facultad", "medida": "media"},
         headers=HX,
     )
     assert consulta.status_code == 200, consulta.text
@@ -202,9 +202,9 @@ def test_con_puntaje_y_facultad_solo_se_ofrece_lo_que_admiten_las_dos(
 ) -> None:
     _, raiz = _zona_d(navegador, modulo="descriptivos", variables=["Puntaje", "Facultad"])
     assert set(_casillas(raiz, "medidas")) == {"n", "n_omitido", "moda", "tabla_frecuencias"}
-    consulta = navegador.get(
+    consulta = navegador.post(
         "/fragmentos/variables/motivo",
-        params={"modulo": "descriptivos", "variables": ["Puntaje", "Facultad"], "medida": "media"},
+        data={"modulo": "descriptivos", "variables": ["Puntaje", "Facultad"], "medida": "media"},
         headers=HX,
     )
     texto = analizar(consulta.text).texto()
@@ -345,9 +345,9 @@ def test_en_graficos_facultad_no_ofrece_el_histograma_y_su_consulta_lo_explica(
     _, raiz = _zona_d(navegador, modulo="graficos", variables="Facultad")
     assert set(_casillas(raiz, "graficos")) == {"barras", "pastel"}
     assert _consultables(raiz, "grafico") == ["histograma", "caja", "lineas"]
-    consulta = navegador.get(
+    consulta = navegador.post(
         "/fragmentos/variables/motivo",
-        params={"modulo": "graficos", "variables": "Facultad", "grafico": "histograma"},
+        data={"modulo": "graficos", "variables": "Facultad", "grafico": "histograma"},
         headers=HX,
     )
     assert "El histograma exige escala métrica" in analizar(consulta.text).texto()
@@ -470,9 +470,9 @@ def test_las_lineas_piden_que_ordena_su_eje_y_por_que_variable(navegador: TestCl
 
 def test_una_consulta_de_algo_que_no_existe_se_rechaza(navegador: TestClient) -> None:
     for parametros in ({"medida": "curtosis"}, {"grafico": "radar"}, {}):
-        respuesta = navegador.get(
+        respuesta = navegador.post(
             "/fragmentos/variables/motivo",
-            params={"modulo": "descriptivos", "variables": "Facultad", **parametros},
+            data={"modulo": "descriptivos", "variables": "Facultad", **parametros},
             headers=HX,
         )
         assert respuesta.status_code == 422, parametros

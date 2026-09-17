@@ -1093,7 +1093,7 @@ def test_la_zona_d_ofrece_calcular_solo_cuando_hay_algo_que_calcular(pantalla: P
     """CU-04 pasos 5 y 6: la selección añade la tarjeta con una acción explícita."""
 
     def zona_d(**seleccion: Any) -> tuple[Nodo, list[Nodo]]:
-        respuesta = pantalla.cliente.get("/fragmentos/variables", params=seleccion, headers=HX)
+        respuesta = pantalla.cliente.post("/fragmentos/variables", data=seleccion, headers=HX)
         assert respuesta.status_code == 200, respuesta.text
         raiz = analizar(respuesta.text)
         return raiz, raiz.buscar(

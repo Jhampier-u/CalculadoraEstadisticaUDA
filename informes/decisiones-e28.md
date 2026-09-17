@@ -168,7 +168,8 @@ autenticación de las cuentas sería ampliar el alcance (errata E-17).
 
 - El testigo del enlace de acceso va en el fragmento (`#testigo=…`), que el navegador no envía, y
   la página lo manda en el cuerpo de un `POST`.
-- Los dos fragmentos de lectura que llevan nombres de variables en la consulta pasan a `POST`.
+- Los dos fragmentos de la zona D que llevan nombres de variables en la consulta
+  (`/fragmentos/variables` y `/fragmentos/variables/motivo`) pasan a `POST`.
 - `PATCH /api/v1/datasets/{id}/variables/{nombre}` se queda: el nombre va en la ruta, no en la
   consulta, y la ruta la fija la Tabla 14.
 

@@ -219,7 +219,7 @@ def test_la_barra_de_modulos_ofrece_los_cuatro_modulos_con_seleccion_exclusiva(
     ]
     (formulario,) = zona.buscar(lambda n: n.etiqueta == "form")
     assert (
-        formulario.get("hx-get"),
+        formulario.get("hx-post"),
         formulario.get("hx-trigger"),
         formulario.get("hx-target"),
         formulario.get("hx-include"),
@@ -241,7 +241,7 @@ def test_la_zona_d_sigue_a_los_datos_y_anuncia_lo_que_se_retira_de_la_seleccion(
     zona = por_id(raiz, ZONAS["D"])
     contenido = por_id(raiz, "variables-contenido")
     assert (
-        contenido.get("hx-get"),
+        contenido.get("hx-post"),
         contenido.get("hx-trigger"),
         contenido.get("hx-include"),
     ) == (
@@ -574,14 +574,14 @@ def test_sin_base_de_datos_la_pantalla_se_sirve_y_dice_que_no_puede_mostrar_los_
         assert _t("variables_sin_base_de_datos") in por_id(raiz, ZONAS["D"]).texto()
 
         # La zona D tampoco puede decir qué se ofrece ni por qué no: lo dice, sin inventarlo.
-        seleccion = cliente.get(
-            "/fragmentos/variables", params={"modulo": "descriptivos", "variables": "Facultad"}
+        seleccion = cliente.post(
+            "/fragmentos/variables", data={"modulo": "descriptivos", "variables": "Facultad"}
         )
         assert seleccion.status_code == 200
         assert _t("variables_sin_base_de_datos") in analizar(seleccion.text).texto()
-        motivo = cliente.get(
+        motivo = cliente.post(
             "/fragmentos/variables/motivo",
-            params={"modulo": "descriptivos", "variables": "Facultad", "medida": "media"},
+            data={"modulo": "descriptivos", "variables": "Facultad", "medida": "media"},
         )
         assert motivo.status_code == 200
         esperado = f"{measure_info('media').label} {_t('variables_sin_base_de_datos')}"
@@ -760,8 +760,8 @@ def test_cambiar_de_modulo_devuelve_solo_el_fragmento_del_selector(
     cliente: TestClient, modulo: str
 ) -> None:
     """RF-IUS-01: una parte de la pantalla, sin recargarla. Los resultados no se tocan."""
-    respuesta = cliente.get(
-        "/fragmentos/variables", params={"modulo": modulo}, headers={"HX-Request": "true"}
+    respuesta = cliente.post(
+        "/fragmentos/variables", data={"modulo": modulo}, headers={"HX-Request": "true"}
     )
     assert respuesta.status_code == 200
     assert respuesta.headers["content-type"] == "text/html; charset=utf-8"
@@ -776,7 +776,23 @@ def test_cambiar_de_modulo_devuelve_solo_el_fragmento_del_selector(
 
 
 def test_un_modulo_que_no_existe_se_rechaza(cliente: TestClient) -> None:
-    assert cliente.get("/fragmentos/variables", params={"modulo": "regresion"}).status_code == 422
+    assert cliente.post("/fragmentos/variables", data={"modulo": "regresion"}).status_code == 422
+
+
+def test_la_seleccion_de_la_zona_d_viaja_en_el_cuerpo_y_no_en_la_direccion(
+    cliente: TestClient,
+) -> None:
+    """ASVS 4.0.3 V8.3.1 (salvedad S-2 del E-28): los nombres de las variables son datos del usuario
+    y no van en la consulta. Hasta el E-28 la zona D los enviaba por GET, y quedaban en la dirección
+    de cada petición."""
+    for ruta in ("/fragmentos/variables", "/fragmentos/variables/motivo"):
+        consulta = {"modulo": "descriptivos", "variables": "Puntaje", "medida": "media"}
+        assert cliente.get(ruta, params=consulta).status_code == 405, ruta
+    for archivo in sorted((RAIZ / "app" / "templates").rglob("*.html")):
+        texto = archivo.read_text(encoding="utf-8")
+        assert 'hx-get="/fragmentos/variables' not in texto, archivo.name
+        for etiqueta in re.findall(r"<[^>]*\bhx-get=[^>]*>", texto):
+            assert "#seleccion" not in etiqueta, (archivo.name, etiqueta)
 
 
 def test_cambiar_un_convenio_devuelve_el_resumen_que_da_el_nucleo(cliente: TestClient) -> None:

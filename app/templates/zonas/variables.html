@@ -3,7 +3,7 @@
 <section class="zona zona--variables" id="zona-variables" aria-labelledby="variables-titulo">
   <h2 class="zona__titulo" id="variables-titulo">{{ t('variables') }}</h2>
   <p class="seleccion__estado" id="seleccion-estado" role="status"></p>
-  <div class="variables" id="variables-contenido" hx-get="/fragmentos/variables" hx-trigger="datos-cambiados from:body delay:600ms" hx-sync="this:replace" hx-include="#seleccion, #zona-modulos input[name='modulo']:checked">
+  <div class="variables" id="variables-contenido" hx-post="/fragmentos/variables" hx-trigger="datos-cambiados from:body delay:600ms" hx-sync="this:replace" hx-include="#seleccion, #zona-modulos input[name='modulo']:checked">
     {% include "fragmentos/variables.html" %}
   </div>
 </section>

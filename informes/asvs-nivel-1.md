@@ -38,20 +38,20 @@ demuestra.
 | V5 Validación, saneamiento y codificación | 27 | 23 | 0 | 4 | 0 | 0 |
 | V6 Criptografía almacenada | 1 | 1 | 0 | 0 | 0 | 0 |
 | V7 Errores y registro | 1 | 1 | 0 | 0 | 0 | 0 |
-| V8 Protección de datos | 7 | 4 | 2 | 0 | 1 | 0 |
+| V8 Protección de datos | 7 | 4 | 3 | 0 | 0 | 0 |
 | V9 Comunicaciones | 3 | 2 | 0 | 0 | 0 | 1 |
 | V10 Código malicioso | 3 | 1 | 0 | 1 | 0 | 1 |
 | V11 Lógica de negocio | 5 | 5 | 0 | 0 | 0 | 0 |
 | V12 Archivos y recursos | 10 | 7 | 2 | 1 | 0 | 0 |
 | V13 API y servicios web | 6 | 4 | 1 | 1 | 0 | 0 |
 | V14 Configuración | 15 | 11 | 3 | 1 | 0 | 0 |
-| **Total** | **125** | **79** | **16** | **25** | **1** | **4** |
+| **Total** | **125** | **79** | **17** | **25** | **0** | **4** |
 
 **No queda ningún incumplimiento conocido sin corregir.** El 16 de septiembre de 2026 se
-decidieron las salvedades (ver [Salvedades](#salvedades)): S-1 se acepta con sus medidas, y en S-2
-el testigo del enlace ya no viaja en la dirección. Queda una salvedad abierta, la de los dos
-fragmentos de lectura que pasan a `POST`, y cuatro comprobaciones que solo se pueden hacer sobre el
-despliegue real. Hasta que se resuelvan, el criterio 8 no se puede dar por cerrado.
+decidieron las salvedades (ver [Salvedades](#salvedades)): S-1 se acepta con sus medidas, y S-2 se
+corrige: ni el testigo del enlace ni los nombres de las variables viajan ya en la consulta. No queda
+ninguna salvedad abierta; quedan cuatro comprobaciones que solo se pueden hacer sobre el despliegue
+real. Hasta que se hagan, el criterio 8 no se puede dar por cerrado.
 
 ## V1 Arquitectura, diseño y modelado de amenazas
 
@@ -174,7 +174,7 @@ administración (decisión 12). Por eso la mayor parte de V2.1 y V2.5 no aplica.
 | 8.2.1 | Cabeceras que impiden guardar datos delicados en la caché del navegador | Sí | Cumple | `Cache-Control: no-store` salvo `/static` (`test_nada_de_la_aplicacion_se_guarda_en_el_navegador`, sin servicios) |
 | 8.2.2 | Nada delicado en el almacenamiento del navegador | Sí | Cumple | Ni `localStorage`, ni `sessionStorage`, ni IndexedDB (inspección de `app/static/js/`); HTMX sin historial (`test_htmx_se_configura_sin_evaluar_codigo_ni_guardar_la_pantalla`); las cookies solo llevan testigos |
 | 8.2.3 | Los datos autenticados se retiran del navegador al terminar la sesión | Sí | Corregido E-28 | Salir solo repintaba el panel: la rejilla y el lienzo de la cuenta seguían a la vista. Ahora `HX-Redirect: /` (`test_salir_vuelve_a_cargar_la_pantalla_entera_como_anonima`); borrar la cuenta sustituye la página entera (`test_borrar_la_cuenta_retira_de_la_pantalla_todo_lo_de_la_cuenta`) |
-| 8.3.1 | Datos delicados en el cuerpo o en cabeceras, nunca en la consulta | Sí | Salvedad | Los datos del usuario viajan en el cuerpo. **El testigo del enlace de acceso**, que iba en la consulta, va desde el E-28 en el fragmento y se envía en el cuerpo de un `POST` (`test_el_testigo_del_enlace_no_viaja_en_la_direccion`, `test_el_script_del_enlace_lee_el_fragmento_lo_borra_de_la_direccion_y_lo_envia`). Queda la excepción de los nombres de variables en dos fragmentos de lectura. Ver [S-2](#s-2-lo-que-viaja-en-la-dirección-v831) |
+| 8.3.1 | Datos delicados en el cuerpo o en cabeceras, nunca en la consulta | Sí | Corregido E-28 | Dos excepciones, corregidas. **El testigo del enlace de acceso**, que iba en la consulta, va en el fragmento y se envía en el cuerpo de un `POST` (`test_el_testigo_del_enlace_no_viaja_en_la_direccion`, `test_el_script_del_enlace_lee_el_fragmento_lo_borra_de_la_direccion_y_lo_envia`). **Los nombres de las variables** que la zona D enviaba por GET a `/fragmentos/variables` y `/fragmentos/variables/motivo` viajan por `POST` (`test_la_seleccion_de_la_zona_d_viaja_en_el_cuerpo_y_no_en_la_direccion`, sin servicios). Ver [S-2](#s-2-lo-que-viaja-en-la-dirección-v831) |
 | 8.3.2 | El usuario puede borrar o exportar sus datos | Sí | Cumple | `test_criterio_de_cierre_borrar_la_cuenta_no_deja_rastro_en_tres_acciones`, `test_criterio_de_cierre_el_titular_se_lleva_todos_sus_datos`, `test_sin_nada_guardado_la_descarga_sigue_siendo_valida` |
 | 8.3.3 | Lenguaje claro sobre los datos personales y consentimiento antes de usarlos | Sí: el correo de una cuenta | Corregido E-28 | Había aviso de privacidad, pero nada en el formulario donde se da el correo. Ahora dice qué se guarda y enlaza el aviso, y pedir el enlace es el consentimiento (`test_quien_pide_el_enlace_lee_antes_que_se_guarda_de_su_correo`); el aviso dice que la auditoría guarda el correo de quien administra |
 | 8.3.4 | Datos delicados identificados y con una política | Sí | Cumple | Aviso de privacidad (`test_el_aviso_dice_que_se_conserva_cuanto_tiempo_y_con_que_finalidad`); auditoría del E-27 ([`auditoria-seguridad-privacidad.md`](auditoria-seguridad-privacidad.md)) |
@@ -279,16 +279,18 @@ dicen que el enlace solo abre la sesión en el navegador desde el que se pidió.
   navegador no envía al servidor ni deja en ningún registro; la página lo lee con
   `app/static/js/enlace.js`, lo borra de la dirección y lo envía en el cuerpo de un `POST`. Un
   testigo en la consulta ya no abre nada ni se gasta.
-- **Los nombres de las variables.** Van en la consulta de dos fragmentos de lectura
-  (`GET /fragmentos/variables` y `GET /fragmentos/tarjetas/explicacion`) y en la ruta de
-  `PATCH /api/v1/datasets/{id}/variables/{nombre}`, que fija la Tabla 14. No son datos de las
-  celdas, van cifrados y no se registran en ningún sitio: la aplicación anota la plantilla de la
-  ruta y el proxy no anota la dirección.
+- **Los nombres de las variables.** Iban en la consulta de dos fragmentos de la zona D
+  (`GET /fragmentos/variables` y `GET /fragmentos/variables/motivo`, que llevan lo elegido).
+  **Corregido:** los dos son `POST`, y lo elegido viaja en el cuerpo; por GET responden 405. El
+  panel de explicación (`/fragmentos/tarjetas/explicacion`), que la primera versión de esta matriz
+  citaba, solo lleva el identificador del análisis y dos posiciones numéricas, no nombres. Queda el
+  nombre en la ruta de `PATCH /api/v1/datasets/{id}/variables/{nombre}`, que fija la Tabla 14: va
+  en la ruta, no en la consulta, que es lo que el control nombra, cifrado y sin registrarse en ningún
+  sitio (la aplicación anota la plantilla de la ruta y el proxy no anota la dirección).
 
-**Decisión (16 de septiembre de 2026).** Los dos fragmentos de lectura pasan a `POST`, cuando se
-integren los cambios del panel de explicación del E-28, que tocan uno de ellos. La ruta de la
-Tabla 14 se queda como está: el nombre va en la ruta, no en la consulta, que es lo que el control
-nombra, y la fija la ERS.
+**Decisión (16 de septiembre de 2026), aplicada.** Los dos fragmentos pasan a `POST`. La ruta de
+la Tabla 14 se queda como está: el nombre va en la ruta, no en la consulta, que es lo que el
+control nombra, y la fija la ERS.
 
 ## Pendientes del despliegue
 

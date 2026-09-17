@@ -83,7 +83,7 @@ def _t(clave: str, **valores: object) -> str:
 
 
 def _zona_d(cliente: TestClient, **campos: Any) -> tuple[Any, Nodo]:
-    respuesta = cliente.get("/fragmentos/variables", params={"modulo": "muestra", **campos}, headers=HX)  # fmt: skip
+    respuesta = cliente.post("/fragmentos/variables", data={"modulo": "muestra", **campos}, headers=HX)  # fmt: skip
     assert respuesta.status_code == 200, respuesta.text
     return respuesta, analizar(respuesta.text)
 
@@ -147,7 +147,7 @@ def test_el_modulo_ofrece_su_formulario_sin_datos_ni_sesion(cliente: TestClient)
     formulario = _formulario(raiz)
     assert (
         formulario.etiqueta,
-        formulario.get("hx-get"),
+        formulario.get("hx-post"),
         formulario.get("hx-trigger"),
         formulario.get("hx-target"),
         formulario.get("hx-sync"),
@@ -382,8 +382,8 @@ def test_lo_escrito_se_conserva_al_cambiar_de_modulo_aunque_no_haya_datos(
     módulos no tiene selección que pintar, pero guarda lo escrito en el muestreo."""
     _, raiz = _zona_d(cliente, margenError="0.05", nivelConfianza="99", tamanoPoblacion="8500")
     enviado = _enviado(_formulario(raiz))
-    otro = cliente.get(
-        "/fragmentos/variables", params={**enviado, "modulo": "descriptivos"}, headers=HX
+    otro = cliente.post(
+        "/fragmentos/variables", data={**enviado, "modulo": "descriptivos"}, headers=HX
     )
     assert otro.status_code == 200
     raiz_otro = analizar(otro.text)
@@ -424,7 +424,7 @@ def test_sin_base_de_datos_calcular_no_anade_la_tarjeta_y_lo_dice_como_en_los_de
 
 def test_un_campo_con_un_valor_que_no_existe_se_rechaza(cliente: TestClient) -> None:
     for campos in ({"calculo": "censo"}, {"parametro": "mediana"}, {"nivelConfianza": "97"}):
-        respuesta = cliente.get(
-            "/fragmentos/variables", params={"modulo": "muestra", **campos}, headers=HX
+        respuesta = cliente.post(
+            "/fragmentos/variables", data={"modulo": "muestra", **campos}, headers=HX
         )
         assert respuesta.status_code == 422, campos

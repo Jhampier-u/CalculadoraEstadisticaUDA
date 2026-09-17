@@ -90,8 +90,8 @@ class Muestreo:
 
     def formulario(self, **escrito: Any) -> Nodo:
         """La zona D con lo escrito, como la pide HTMX a cada cambio del formulario."""
-        respuesta = self.pantalla.cliente.get(
-            "/fragmentos/variables", params={"modulo": "muestra", **escrito}, headers=HX
+        respuesta = self.pantalla.cliente.post(
+            "/fragmentos/variables", data={"modulo": "muestra", **escrito}, headers=HX
         )
         assert respuesta.status_code == 200, respuesta.text
         return por_id(analizar(respuesta.text), "seleccion")
@@ -586,18 +586,18 @@ def test_cambiar_de_modulo_conserva_la_seleccion_y_lo_escrito(
     """Tabla 13, zona C: pasar por el tamaño de muestra no pierde las variables ni las medidas
     elegidas, y volver a él no pierde lo escrito."""
     pantalla.cargar_ejemplo("anexo_b1")
-    descriptivos = pantalla.cliente.get(
+    descriptivos = pantalla.cliente.post(
         "/fragmentos/variables",
-        params={"modulo": "descriptivos", "variables": "Puntaje", "medidas": ["media", "moda"]},
+        data={"modulo": "descriptivos", "variables": "Puntaje", "medidas": ["media", "moda"]},
         headers=HX,
     )
     seleccion = por_id(analizar(descriptivos.text), "seleccion")
     formulario = muestreo.formulario(**_enviado(seleccion))
     formulario = muestreo.formulario(**{**_enviado(formulario), "margenError": "0.05"})
     assert formulario.buscar(lambda n: n.get("name") == "variables" and n.get("type") == "hidden")
-    vuelta = pantalla.cliente.get(
+    vuelta = pantalla.cliente.post(
         "/fragmentos/variables",
-        params={**_enviado(formulario), "modulo": "descriptivos"},
+        data={**_enviado(formulario), "modulo": "descriptivos"},
         headers=HX,
     )
     raiz = analizar(vuelta.text)

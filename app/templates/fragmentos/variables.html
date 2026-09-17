@@ -14,7 +14,7 @@
 </form>
 {% endif %}
 {% else %}
-<form class="seleccion" id="seleccion" hx-get="/fragmentos/variables" hx-trigger="change" hx-target="#variables-contenido" hx-sync="#variables-contenido:replace" hx-include="#zona-modulos input[name='modulo']:checked">
+<form class="seleccion" id="seleccion" hx-post="/fragmentos/variables" hx-trigger="change" hx-target="#variables-contenido" hx-sync="#variables-contenido:replace" hx-include="#zona-modulos input[name='modulo']:checked">
   {% for grupo in seleccion.groups %}
   <fieldset class="grupo seleccion__grupo">
     <legend class="grupo__leyenda">{{ leyendas[grupo.scale] }}</legend>
@@ -150,7 +150,7 @@
     <ul class="no-disponibles__lista">
       {% for opcion in no_disponibles %}
       <li>
-        <button class="no-disponibles__consulta" type="button" hx-get="/fragmentos/variables/motivo" hx-vals='{"{{ consulta }}": "{{ opcion.key }}"}' hx-include="#seleccion, #zona-modulos input[name='modulo']:checked" hx-target="#seleccion-motivo">{{ opcion.label }}</button>
+        <button class="no-disponibles__consulta" type="button" hx-post="/fragmentos/variables/motivo" hx-vals='{"{{ consulta }}": "{{ opcion.key }}"}' hx-include="#seleccion, #zona-modulos input[name='modulo']:checked" hx-target="#seleccion-motivo">{{ opcion.label }}</button>
       </li>
       {% endfor %}
     </ul>

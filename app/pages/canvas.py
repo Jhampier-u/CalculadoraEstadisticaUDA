@@ -49,7 +49,7 @@ from app.logging_config import exception_summary, get_logger
 from app.pages.grid import existing_owner
 from app.pages.screen import ConventionForm, conventions_in_force, export_formats, image_formats
 from app.pages.templating import htmx_config, t, templates
-from app.pages.variables import SelectionQuery
+from app.pages.variables import SelectionForm
 from app.repositories.analyses import AnalysisRepository
 from app.repositories.catalog import load_catalog
 from app.repositories.datasets import DatasetRepository, StoredDataset
@@ -101,7 +101,7 @@ _PERCENTILE: Final = "percentil"
 Database = AsyncDatabase[dict[str, Any]]
 
 
-class CardForm(ConventionForm, SelectionQuery):
+class CardForm(ConventionForm, SelectionForm):
     """Lo que envía el botón «Calcular» de la zona D: la selección, el convenio y el lienzo."""
 
     model_config = ConfigDict(extra="ignore")

@@ -1,7 +1,7 @@
 {# La zona D con el módulo «Tamaño de muestra» (CU-07): el formulario, sin variables ni datos (RF-MUE-09). Sus campos son los de POST /api/v1/sample-size, y cada cambio vuelve a pedir la zona con lo escrito: lo que no vale se dice junto a su campo, con el mensaje de la interfaz (RF-IUS-07), y lo que falta se pide. «Calcular» solo se ofrece cuando no falta nada. #}
 {% set m = seleccion.sampling %}
 <p class="variables__vacio">{{ vacio }}</p>
-<form class="seleccion muestreo" id="seleccion" hx-get="/fragmentos/variables" hx-trigger="change" hx-target="#variables-contenido" hx-sync="#variables-contenido:replace" hx-include="#zona-modulos input[name='modulo']:checked">
+<form class="seleccion muestreo" id="seleccion" hx-post="/fragmentos/variables" hx-trigger="change" hx-target="#variables-contenido" hx-sync="#variables-contenido:replace" hx-include="#zona-modulos input[name='modulo']:checked">
   <fieldset class="grupo seleccion__grupo">
     <legend class="grupo__leyenda">{{ t('muestra_calculo') }}</legend>
     <div class="grupo__opciones">
