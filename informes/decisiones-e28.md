@@ -151,6 +151,27 @@ con que se calculó cada uno, hasta que el usuario los borra.
 - El aviso de privacidad dice exactamente eso.
 - La descarga de datos (portabilidad) incluye todo lo que se conserva en ese momento, guardado o no.
 
+## Las salvedades de la matriz ASVS
+
+La matriz de ASVS 4.0.3 de nivel 1 ([`asvs-nivel-1.md`](asvs-nivel-1.md)) dejó dos salvedades por
+decidir. Se decidieron el mismo día, con el mismo criterio.
+
+### S-1. El correo como único autenticador de una cuenta (V2.2.2)
+
+Se acepta, con las medidas que limitan su riesgo, como admite V2.2.2: enlace de 256 bits, de un
+solo uso, que caduca a los 10 minutos, solo vale en el navegador que lo pidió y no se puede pedir
+más de una vez por minuto para la misma dirección. Se añade que el formulario y el correo lo
+digan. La administración, que es lo delicado, pide además la clave (decisión 12). Cambiar la
+autenticación de las cuentas sería ampliar el alcance (errata E-17).
+
+### S-2. Lo que viaja en la dirección (V8.3.1)
+
+- El testigo del enlace de acceso va en el fragmento (`#testigo=…`), que el navegador no envía, y
+  la página lo manda en el cuerpo de un `POST`.
+- Los dos fragmentos de lectura que llevan nombres de variables en la consulta pasan a `POST`.
+- `PATCH /api/v1/datasets/{id}/variables/{nombre}` se queda: el nombre va en la ruta, no en la
+  consulta, y la ruta la fija la Tabla 14.
+
 ## Erratas y precisiones propuestas para la ERS
 
 | Nº | Apartado | Propuesta |
@@ -166,3 +187,4 @@ con que se calculó cada uno, hasta que el usuario los borra.
 | E-12 | RF-SES-11 | La administración exige cuenta institucional con rol y clave de administración. |
 | E-13 | 4.1.2 | «La interfaz de usuario usa los mismos servicios que la interfaz de programación; no existe una ruta de cálculo privilegiada.» |
 | E-16 | RNF-PRI-03, CU-11 | Lo que se conserva de una cuenta sin guardar caduca a las 24 horas; guardar un análisis conserva una copia de los datos con que se calculó. |
+| E-17 | RF-SES-04, RNF-SEG-01 | Anotar que el correo institucional es el único autenticador de una cuenta, aceptado por ASVS 4.0.3 V2.2.2 con las medidas que limitan su riesgo: un solo uso, 10 minutos, solo en el navegador que lo pidió y el testigo fuera de la dirección. |

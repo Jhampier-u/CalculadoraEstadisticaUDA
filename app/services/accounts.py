@@ -98,8 +98,8 @@ class SavedView:
     """Si se calculó con otra versión del motor que la vigente (RF-SES-07)."""
 
     last_of_dataset: bool = False
-    """Si es el único análisis guardado de su conjunto: borrarlo le devuelve al conjunto la
-    caducidad, y la confirmación lo dice (decisión 16 y RNF-USA-03, E-28)."""
+    """Si es el único análisis guardado con sus datos: borrarlo borra también la copia de sus
+    datos, y la confirmación lo dice (decisión 16, CU-11 y RNF-USA-03, E-28)."""
 
 
 def saved_views(analyses: list[SavedAnalysis], *, engine_version: str) -> tuple[SavedView, ...]:

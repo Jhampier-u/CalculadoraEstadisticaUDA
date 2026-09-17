@@ -304,7 +304,9 @@ cuenta_titulo = "Mi cuenta"
 cuenta_sesion_de = "Sesión de"
 cuenta_mi_cuenta = "Mi cuenta"
 cuenta_entrar = "Entrar o registrarse"
-cuenta_entrar_ayuda = "Le enviamos un enlace de un solo uso. No hace falta contraseña."
+cuenta_entrar_ayuda = "Le enviamos un enlace de un solo uso, que caduca a los pocos minutos y solo abre la sesión en este navegador. No hace falta contraseña."
+cuenta_verificando = "Abriendo su sesión…"
+cuenta_verificar_sin_javascript = "Para entrar con el enlace hace falta que el navegador tenga activado JavaScript. Actívelo y vuelva a abrir el enlace del correo."
 cuenta_correo = "Correo institucional"
 cuenta_enviar_enlace = "Enviarme el enlace"
 cuenta_revise_su_correo = "Le hemos enviado un enlace. Revise su correo institucional."
@@ -729,7 +731,7 @@ alt_lineas_categorias = "Gráfico de líneas de las frecuencias de {variable}, e
 verificacion_asunto = "Su enlace de acceso a la Calculadora Estadística UDA"
 verificacion_cuerpo = """Ha pedido entrar en la Calculadora Estadística de la Universidad del Azuay.
 
-Abra este enlace para acceder; vale una sola vez y caduca en {minutos} minutos:
+Abra este enlace para acceder, en el mismo navegador desde el que lo pidió; vale una sola vez, solo en ese navegador, y caduca en {minutos} minutos:
 
 {enlace}
 

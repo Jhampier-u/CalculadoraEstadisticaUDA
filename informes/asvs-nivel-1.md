@@ -32,7 +32,7 @@ demuestra.
 | Capítulo | Controles de nivel 1 | Cumple | Corregido E-28 | No aplica | Salvedad | Pendiente |
 |---|---:|---:|---:|---:|---:|---:|
 | V1 Arquitectura | 0 | — | — | — | — | — |
-| V2 Autenticación | 27 | 4 | 3 | 17 | 2 | 1 |
+| V2 Autenticación | 27 | 6 | 3 | 17 | 0 | 1 |
 | V3 Gestión de sesiones | 12 | 9 | 3 | 0 | 0 | 0 |
 | V4 Control de acceso | 8 | 5 | 2 | 0 | 0 | 1 |
 | V5 Validación, saneamiento y codificación | 27 | 23 | 0 | 4 | 0 | 0 |
@@ -45,10 +45,12 @@ demuestra.
 | V12 Archivos y recursos | 10 | 7 | 2 | 1 | 0 | 0 |
 | V13 API y servicios web | 6 | 4 | 1 | 1 | 0 | 0 |
 | V14 Configuración | 15 | 11 | 3 | 1 | 0 | 0 |
-| **Total** | **125** | **77** | **16** | **25** | **3** | **4** |
+| **Total** | **125** | **79** | **16** | **25** | **1** | **4** |
 
-**No queda ningún incumplimiento conocido sin corregir.** Quedan tres salvedades que tiene que
-decidir el responsable del proyecto y cuatro comprobaciones que solo se pueden hacer sobre el
+**No queda ningún incumplimiento conocido sin corregir.** El 16 de septiembre de 2026 se
+decidieron las salvedades (ver [Salvedades](#salvedades)): S-1 se acepta con sus medidas, y en S-2
+el testigo del enlace ya no viaja en la dirección. Queda una salvedad abierta, la de los dos
+fragmentos de lectura que pasan a `POST`, y cuatro comprobaciones que solo se pueden hacer sobre el
 despliegue real. Hasta que se resuelvan, el criterio 8 no se puede dar por cerrado.
 
 ## V1 Arquitectura, diseño y modelado de amenazas
@@ -76,7 +78,7 @@ administración (decisión 12). Por eso la mayor parte de V2.1 y V2.5 no aplica.
 | 2.1.11 | Permitir pegar y los gestores de contraseñas | No | No aplica | Ídem. El campo de la clave es `type="password"` con `autocomplete="current-password"` y no bloquea el pegado (`app/templates/admin_entrar.html`) |
 | 2.1.12 | Poder ver la contraseña enmascarada | No | No aplica | Ídem |
 | 2.2.1 | Controles contra la automatización: no más de 100 intentos fallidos por hora sobre una cuenta | Sí | Corregido E-28 | Límite por dirección de origen (`test_el_limite_de_peticiones_se_aplica_por_direccion_de_origen`, sin servicios); un enlace por dirección de correo cada 60 s (`test_no_se_puede_pedir_otro_enlace_para_la_misma_direccion_antes_de_un_minuto`). **Faltaba** el límite por cuenta de la clave de administración: 10 fallos por hora (`KeyAttempts` en `app/pages/admin.py`; `test_la_clave_no_se_puede_probar_sin_freno`) |
-| 2.2.2 | Autenticadores débiles, como el correo, solo como verificación secundaria, o con medidas que limiten el riesgo | Sí | Salvedad | El correo es el único factor de una cuenta, por diseño de RF-SES-04. Medidas: enlace de 256 bits, un solo uso, 10 minutos, válido solo en el navegador que lo pidió, un envío por minuto por dirección. Ver [S-1](#s-1-el-correo-como-autenticador-v222-v271) |
+| 2.2.2 | Autenticadores débiles, como el correo, solo como verificación secundaria, o con medidas que limiten el riesgo | Sí | Cumple | El correo es el único factor de una cuenta, por diseño de RF-SES-04, y el control lo admite con medidas que limiten el riesgo: enlace de 256 bits, un solo uso, 10 minutos, válido solo en el navegador que lo pidió, un envío por minuto por dirección y el testigo fuera de la dirección (8.3.1). El formulario y el correo dicen que solo vale en ese navegador (`test_el_correo_y_el_formulario_dicen_que_el_enlace_solo_vale_en_este_navegador`). Decisión en [S-1](#s-1-el-correo-como-autenticador-v222-v271) |
 | 2.2.3 | Avisar al usuario de cambios en sus datos de autenticación | No: no hay credenciales que cambiar ni restablecer, y el correo de una cuenta no se puede modificar | No aplica | `app/repositories/users.py`: ninguna función cambia el correo |
 | 2.3.1 | Códigos de activación generados al azar, de al menos 6 caracteres, que caduquen pronto y no se conviertan en contraseña | Sí: el enlace de acceso | Cumple | `secrets.token_urlsafe(32)`, solo se guarda su huella (`app/services/accounts.py`); un solo uso (`test_el_enlace_de_un_solo_uso_abre_la_sesion`); caduca a los 10 minutos (`test_el_enlace_de_acceso_caduca_a_los_diez_minutos`) |
 | 2.5.1 | El secreto inicial o de recuperación no se envía en claro | Sí: el enlace | Cumple | El enlace no es una contraseña: vale una vez, 10 minutos y solo en el navegador que lo pidió (`test_un_enlace_abierto_en_otro_navegador_no_entra_ni_se_lleva_el_trabajo_de_nadie`). El correo sale cifrado con `smtp+starttls://` o `smtps://` (`test_el_mensaje_se_entrega_cifrando_la_conexion_y_autenticandose`); `smtp://` sin cifrar queda para un servidor local, y elegirlo es del despliegue |
@@ -85,7 +87,7 @@ administración (decisión 12). Por eso la mayor parte de V2.1 y V2.5 no aplica.
 | 2.5.4 | Sin cuentas compartidas ni predeterminadas | Sí | Corregido E-28 | Hasta el E-28 existía la cuenta de administración compartida, creada con `CE_ADMIN_CORREO` y usada por todos los que sabían la clave (`admin_user`, eliminada). Ahora cada administrador entra con su cuenta y la auditoría guarda su correo (`test_la_auditoria_guarda_el_correo_de_quien_cambia`, `test_la_administracion_queda_ligada_a_la_cuenta_que_la_abrio`) |
 | 2.5.5 | Avisar cuando cambia un factor de autenticación | No: no hay factores que cambiar | No aplica | La clave de administración es configuración del despliegue |
 | 2.5.6 | Recuperación con un mecanismo seguro | No: no hay nada que recuperar; cada acceso es un enlace nuevo | No aplica | — |
-| 2.7.1 | No ofrecer por defecto autenticadores fuera de banda en claro, como SMS o teléfono; ofrecer antes otros más fuertes | Sí, por analogía: el enlace llega por correo | Salvedad | ASVS 4.0.3 no admite el correo como autenticador fuera de banda. Ver [S-1](#s-1-el-correo-como-autenticador-v222-v271) |
+| 2.7.1 | No ofrecer por defecto autenticadores fuera de banda en claro, como SMS o teléfono; ofrecer antes otros más fuertes | Sí, por analogía: el enlace llega por correo | Cumple | No se ofrecen SMS ni llamadas. El correo, que ASVS 4.0.3 no cuenta como autenticador fuera de banda, es un autenticador débil que se acepta con las medidas de 2.2.2. Decisión en [S-1](#s-1-el-correo-como-autenticador-v222-v271) |
 | 2.7.2 | El código fuera de banda caduca a los 10 minutos | Sí, por analogía | Corregido E-28 | Valía 30 minutos. `VERIFICATION_MINUTES = 10` (`app/services/accounts.py`); `test_el_enlace_de_acceso_caduca_a_los_diez_minutos`, `test_el_enlace_de_acceso_vale_antes_de_los_diez_minutos` |
 | 2.7.3 | El código vale una vez y solo para la petición original | Sí, por analogía | Cumple | `test_el_enlace_de_un_solo_uso_abre_la_sesion`; `test_un_enlace_abierto_en_otro_navegador_no_entra_ni_se_lleva_el_trabajo_de_nadie`; `test_pedir_el_enlace_dos_veces_invalida_el_anterior` |
 | 2.7.4 | El canal fuera de banda es seguro e independiente | Sí, por analogía | Pendiente | El canal es el correo institucional, cifrado hasta el servidor de la Universidad si se configura `smtp+starttls://` o `smtps://` (`app/services/mail.py`). Que ese servidor entregue cifrado al buzón no se puede comprobar desde el repositorio: hay que confirmarlo con quien opera el correo |
@@ -172,7 +174,7 @@ administración (decisión 12). Por eso la mayor parte de V2.1 y V2.5 no aplica.
 | 8.2.1 | Cabeceras que impiden guardar datos delicados en la caché del navegador | Sí | Cumple | `Cache-Control: no-store` salvo `/static` (`test_nada_de_la_aplicacion_se_guarda_en_el_navegador`, sin servicios) |
 | 8.2.2 | Nada delicado en el almacenamiento del navegador | Sí | Cumple | Ni `localStorage`, ni `sessionStorage`, ni IndexedDB (inspección de `app/static/js/`); HTMX sin historial (`test_htmx_se_configura_sin_evaluar_codigo_ni_guardar_la_pantalla`); las cookies solo llevan testigos |
 | 8.2.3 | Los datos autenticados se retiran del navegador al terminar la sesión | Sí | Corregido E-28 | Salir solo repintaba el panel: la rejilla y el lienzo de la cuenta seguían a la vista. Ahora `HX-Redirect: /` (`test_salir_vuelve_a_cargar_la_pantalla_entera_como_anonima`); borrar la cuenta sustituye la página entera (`test_borrar_la_cuenta_retira_de_la_pantalla_todo_lo_de_la_cuenta`) |
-| 8.3.1 | Datos delicados en el cuerpo o en cabeceras, nunca en la consulta | Sí | Salvedad | Los datos del usuario viajan en el cuerpo. Excepciones: el testigo del enlace de acceso, que tiene que ir en la dirección del correo, y los nombres de variables en dos fragmentos de lectura y en la ruta de la Tabla 14. Ver [S-2](#s-2-lo-que-viaja-en-la-dirección-v831) |
+| 8.3.1 | Datos delicados en el cuerpo o en cabeceras, nunca en la consulta | Sí | Salvedad | Los datos del usuario viajan en el cuerpo. **El testigo del enlace de acceso**, que iba en la consulta, va desde el E-28 en el fragmento y se envía en el cuerpo de un `POST` (`test_el_testigo_del_enlace_no_viaja_en_la_direccion`, `test_el_script_del_enlace_lee_el_fragmento_lo_borra_de_la_direccion_y_lo_envia`). Queda la excepción de los nombres de variables en dos fragmentos de lectura. Ver [S-2](#s-2-lo-que-viaja-en-la-dirección-v831) |
 | 8.3.2 | El usuario puede borrar o exportar sus datos | Sí | Cumple | `test_criterio_de_cierre_borrar_la_cuenta_no_deja_rastro_en_tres_acciones`, `test_criterio_de_cierre_el_titular_se_lleva_todos_sus_datos`, `test_sin_nada_guardado_la_descarga_sigue_siendo_valida` |
 | 8.3.3 | Lenguaje claro sobre los datos personales y consentimiento antes de usarlos | Sí: el correo de una cuenta | Corregido E-28 | Había aviso de privacidad, pero nada en el formulario donde se da el correo. Ahora dice qué se guarda y enlaza el aviso, y pedir el enlace es el consentimiento (`test_quien_pide_el_enlace_lee_antes_que_se_guarda_de_su_correo`); el aviso dice que la auditoría guarda el correo de quien administra |
 | 8.3.4 | Datos delicados identificados y con una política | Sí | Cumple | Aviso de privacidad (`test_el_aviso_dice_que_se_conserva_cuanto_tiempo_y_con_que_finalidad`); auditoría del E-27 ([`auditoria-seguridad-privacidad.md`](auditoria-seguridad-privacidad.md)) |
@@ -264,23 +266,29 @@ quien lee la base de datos no puede fabricarlo. Lo que protege una cuenta son lo
 dueño, y el uso completo no la necesita (PR-4). La administración, que es lo delicado, pide además
 la clave (V4.3.1).
 
-**Decisión pendiente.** O se acepta el riesgo con esas medidas, y se anota en la ERS, o se cambia la
-autenticación de las cuentas (por ejemplo, con WebAuthn), que es un cambio de alcance.
+**Decisión (16 de septiembre de 2026).** Se acepta el riesgo con esas medidas, que es lo que V2.2.2
+admite, y se propone anotarlo en la ERS (errata E-17 de [`decisiones-e28.md`](decisiones-e28.md)).
+Cambiar la autenticación de las cuentas, por ejemplo con WebAuthn, sería ampliar el alcance. Se
+añaden dos medidas: el testigo deja de viajar en la dirección (S-2), y el formulario y el correo
+dicen que el enlace solo abre la sesión en el navegador desde el que se pidió.
 
 ### S-2. Lo que viaja en la dirección (V8.3.1)
 
-- **El testigo del enlace de acceso** (`/cuenta/verificar?testigo=…`). Tiene que ir en la dirección,
-  porque es un enlace de un correo. No se registra en el proxy ni en la aplicación (E-27), la página
-  redirige al instante, vale una vez y solo en el navegador que lo pidió: una copia en el historial
-  o en un registro ajeno ya no abre nada.
+- **El testigo del enlace de acceso.** Iba en la consulta (`/cuenta/verificar?testigo=…`), y la
+  petición GET lo usaba. **Corregido:** el enlace lo lleva en el fragmento (`#testigo=…`), que el
+  navegador no envía al servidor ni deja en ningún registro; la página lo lee con
+  `app/static/js/enlace.js`, lo borra de la dirección y lo envía en el cuerpo de un `POST`. Un
+  testigo en la consulta ya no abre nada ni se gasta.
 - **Los nombres de las variables.** Van en la consulta de dos fragmentos de lectura
   (`GET /fragmentos/variables` y `GET /fragmentos/tarjetas/explicacion`) y en la ruta de
   `PATCH /api/v1/datasets/{id}/variables/{nombre}`, que fija la Tabla 14. No son datos de las
   celdas, van cifrados y no se registran en ningún sitio: la aplicación anota la plantilla de la
   ruta y el proxy no anota la dirección.
 
-**Decisión pendiente.** Aceptar las dos excepciones tal como están mitigadas, o pasar los fragmentos
-de lectura a `POST`, que cambia la pantalla y sus pruebas.
+**Decisión (16 de septiembre de 2026).** Los dos fragmentos de lectura pasan a `POST`, cuando se
+integren los cambios del panel de explicación del E-28, que tocan uno de ellos. La ruta de la
+Tabla 14 se queda como está: el nombre va en la ruta, no en la consulta, que es lo que el control
+nombra, y la fija la ERS.
 
 ## Pendientes del despliegue
 

@@ -24,7 +24,7 @@ from datetime import timedelta
 from typing import Annotated, Any
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Form, Query, Request, Response
+from fastapi import APIRouter, Form, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from pymongo.asynchronous.database import AsyncDatabase
@@ -135,7 +135,9 @@ class DeleteForm(BaseModel):
     confirmed: bool = Field(default=False, alias="confirmado")
 
 
-class TokenQuery(BaseModel):
+class TokenForm(BaseModel):
+    """El testigo del enlace de acceso, en el cuerpo: nunca en la dirección (ASVS 4.0.3 V8.3.1)."""
+
     model_config = ConfigDict(extra="ignore")
 
     token: str = Field(default="", alias="testigo", max_length=100)
@@ -194,7 +196,9 @@ async def request_link(request: Request, form: Annotated[EmailForm, Form()]) -> 
         return await _account_panel(
             request, t("cuenta_enlace_reciente", segundos=LINK_RESEND_SECONDS), status=429
         )
-    link = f"{str(settings.base_url).rstrip('/')}/cuenta/verificar?testigo={token}"
+    # En el fragmento: el navegador no lo envía al servidor ni lo deja en ningún registro, y la
+    # página lo manda en el cuerpo (ASVS 4.0.3 V8.3.1, salvedad S-2 del E-28).
+    link = f"{str(settings.base_url).rstrip('/')}/cuenta/verificar#testigo={token}"
     subject, body = verification_message(link)
     try:
         await run_in_threadpool(send_message, settings, to=email, subject=subject, body=body)
@@ -214,10 +218,24 @@ async def request_link(request: Request, form: Annotated[EmailForm, Form()]) -> 
 
 
 @router.get("/cuenta/verificar", response_class=HTMLResponse)
-async def use_link(request: Request, query: Annotated[TokenQuery, Query()]) -> Response:
+async def link_page(request: Request) -> Response:
+    """La página a la que lleva el enlace del correo: envía su testigo en el cuerpo de un POST.
+
+    El testigo va en el fragmento del enlace (``#testigo=…``), que el navegador no manda al
+    servidor: lo lee el script de la página, lo borra de la dirección y lo envía con el formulario
+    (ASVS 4.0.3 V8.3.1, salvedad S-2 del E-28). Hasta el E-28 iba en la consulta, y esta misma
+    petición lo usaba; un testigo en la consulta ya no abre nada, ni se gasta.
+    """
+    return templates.TemplateResponse(
+        request, "cuenta_verificar.html", {"htmx_config": htmx_config()}
+    )
+
+
+@router.post("/cuenta/verificar", response_class=HTMLResponse)
+async def use_link(request: Request, form: Annotated[TokenForm, Form()]) -> Response:
     """Usa el enlace: abre la sesión de la cuenta y se lleva consigo el trabajo en curso."""
     settings = settings_of(request)
-    digest = verification_hash(query.token)
+    digest = verification_hash(form.token)
     message = t("cuenta_enlace_no_valido")
     try:
         database = await database_of(request)
