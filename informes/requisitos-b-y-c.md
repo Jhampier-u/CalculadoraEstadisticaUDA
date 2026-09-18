@@ -46,13 +46,13 @@ OpenAPI y las páginas de error de Nginx todavía en el código.
 
   | Qué | Resultado |
   |---|---|
-  | `pytest -m "not validation and not integration"` | **3486 passed**, 641 deselected, 75.54 s |
-  | `pytest -m integration` (MongoDB, Nginx y vigilantes en contenedores efímeros) | **518 passed**, 3609 deselected, 8 min 20 s |
-  | `pytest -m validation` | **123 passed**, 4004 deselected, 16.77 s |
+  | `pytest -m "not validation and not integration"` | **3488 passed**, 641 deselected, 97.05 s |
+  | `pytest -m integration` (MongoDB, Nginx y vigilantes en contenedores efímeros) | **518 passed**, 3611 deselected, 8 min 59 s |
+  | `pytest -m validation` | **123 passed**, 4006 deselected, 24.55 s |
   | `ruff check .` · `ruff format --check .` · `mypy` | «All checks passed!» · «238 files already formatted» · «no issues found in 207 source files» |
   | `pytest tests/unit --cov=core --cov-branch` | **2823 passed**; núcleo **99,92 % de líneas y 99,41 % de ramas** |
 
-  **Pasan las 4127 pruebas del repositorio.** Se ejecutaron además sondas de solo lectura del núcleo:
+  **Pasan las 4129 pruebas del repositorio.** Se ejecutaron además sondas de solo lectura del núcleo:
   las advertencias de RF-CAL-10 sobre el Puntaje del Anexo B.1 y el glosario que se siembra.
 - **Qué no se ha ejecutado:** las demostraciones en el navegador, que están recogidas en
   [`demostraciones-e28.md`](demostraciones-e28.md) y en los informes de los paquetes, y el análisis de
