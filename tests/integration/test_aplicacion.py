@@ -9,10 +9,12 @@ Escritas antes que la implementación.
 
 from __future__ import annotations
 
+import gc
 import json
 import socket
 import sys
 import threading
+import warnings
 from collections.abc import Iterator
 from typing import Any
 
@@ -160,6 +162,78 @@ def test_health_devuelve_503_si_una_dependencia_falla() -> None:
     assert "ConnectionError" not in respuesta.text
 
 
+def _recoger_socket_huerfano(puerto: int) -> None:
+    """Cierra en el acto el socket que el cliente de MongoDB puede dejar a medias contra ese
+    servidor, para que su aviso no caiga sobre otra prueba.
+
+    `AsyncMongoClient` vigila el servidor con una tarea de asyncio propia. Si el plazo de
+    `CE_MONGO_TIMEOUT_MS` (200 ms en las pruebas) vence mientras esa tarea conecta —cosa que
+    pasa en una máquina cargada, como la de la integración continua—, el socket se queda sin
+    cerrar cuando el bucle de eventos termina, y solo el recolector puede liberarlo. Al
+    hacerlo avisa, la batería convierte los avisos en errores (`filterwarnings = ["error"]`)
+    y el error cae sobre la prueba que tocara en ese momento: así falló la primera ejecución
+    de la integración continua, el 18 de septiembre de 2026, en la preparación de la prueba
+    siguiente a las tres que usan este servidor.
+
+    Se calla solo el aviso de los sockets conectados a ESTE servidor; cualquier otro sigue
+    siendo un error, porque taparlos todos escondería una fuga de verdad.
+    """
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore",
+            message=rf"unclosed .*'127\.0\.0\.1', {puerto}\)",
+            category=ResourceWarning,
+        )
+        gc.collect()
+        gc.collect()
+
+
+def _socket_huerfano(puerto: int) -> None:
+    """Deja un socket conectado a ese puerto sin cerrar y sin más dueño que un ciclo.
+
+    Es lo que hace el monitor del cliente de MongoDB cuando el bucle de eventos termina
+    mientras conecta: solo el recolector puede liberarlo, y al hacerlo avisa.
+    """
+    ciclo: list[object] = []
+    ciclo.append(ciclo)
+    ciclo.append(socket.create_connection(("127.0.0.1", puerto)))
+    del ciclo
+
+
+def test_el_socket_que_el_cliente_de_mongodb_deja_a_medias_se_recoge_en_su_prueba() -> None:
+    """RNF-MAN-03: la batería convierte los avisos en errores, así que un socket sin cerrar
+    revienta la preparación de cualquier prueba posterior, no la que lo provocó. La fixture
+    lo recoge al terminar, y el aviso no sale de ahí."""
+    servidor = socket.create_server(("127.0.0.1", 0))
+    puerto = servidor.getsockname()[1]
+    try:
+        _socket_huerfano(puerto)
+        with warnings.catch_warnings(record=True) as avisos:
+            warnings.simplefilter("always")
+            _recoger_socket_huerfano(puerto)
+        assert [str(a.message) for a in avisos if issubclass(a.category, ResourceWarning)] == []
+    finally:
+        servidor.close()
+
+
+def test_un_socket_sin_cerrar_de_otro_sitio_sigue_siendo_un_error() -> None:
+    """La recogida se calla solo lo de su propio servidor: si callara todo, taparía una fuga
+    de verdad en el código de la aplicación."""
+    servidor = socket.create_server(("127.0.0.1", 0))
+    otro = socket.create_server(("127.0.0.1", 0))
+    try:
+        _socket_huerfano(otro.getsockname()[1])
+        with warnings.catch_warnings(record=True) as avisos:
+            warnings.simplefilter("always")
+            _recoger_socket_huerfano(servidor.getsockname()[1])
+        fugas = [str(a.message) for a in avisos if issubclass(a.category, ResourceWarning)]
+        assert len(fugas) == 1, fugas
+        assert "unclosed" in fugas[0]
+    finally:
+        servidor.close()
+        otro.close()
+
+
 @pytest.fixture
 def mongo_que_no_responde() -> Iterator[str]:
     """URI de un servidor local que acepta cada conexión y la cierra sin responder.
@@ -189,7 +263,9 @@ def mongo_que_no_responde() -> Iterator[str]:
     finally:
         parar.set()
         hilo.join()
+        puerto = servidor.getsockname()[1]
         servidor.close()
+        _recoger_socket_huerfano(puerto)
 
 
 def test_una_mongodb_que_no_responde_se_declara_caida_sin_filtrar_su_direccion(
