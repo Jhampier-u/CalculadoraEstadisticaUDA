@@ -365,8 +365,10 @@ Cifrado del E-26 (AES-256 con sello HMAC-SHA256, 29 pruebas). Corregido el halla
 - **Quien pida un enlace para la dirección de otra persona puede anularle el suyo una vez por
   minuto**, si coinciden. El freno del hallazgo 13 lo limita; evitarlo del todo exigiría guardar
   varios enlaces pendientes por dirección.
-- **La comprobación continua no se ha ejecutado en GitHub:** el repositorio no tiene remoto. Sus
-  pasos son las tareas que sí se han ejecutado aquí.
+- ~~**La comprobación continua no se ha ejecutado en GitHub:** el repositorio no tiene remoto. Sus
+  pasos son las tareas que sí se han ejecutado aquí.~~ **Resuelto el 18 de septiembre de 2026:** el
+  repositorio se publicó y el flujo «comprobación» pasó en verde sobre `2624d53`, con sus cinco pasos
+  (RNF-SEG-07 y RNF-MAN-03).
 - **`style-src 'unsafe-inline'`** sigue siendo necesario para plotly.js (decisión del E-26).
 
 ## Verificación ejecutada

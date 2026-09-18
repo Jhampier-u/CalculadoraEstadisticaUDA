@@ -1071,11 +1071,11 @@ hacer por sí solo: la prueba con cinco usuarios y dos comprobaciones de ASVS co
 el DNS de la Universidad.
 
 Los requisitos B y C van aparte, en
-[`informes/requisitos-b-y-c.md`](informes/requisitos-b-y-c.md), puesto al día el 17 de septiembre de
-2026: **54 implementados, 4 parciales, ninguno sin implementar y 4 sin verificar**, de 62. Los cuatro
-parciales son RF-IUS-05 (solo la zona D), RNF-SEG-07 y RNF-MAN-03 (el repositorio no tiene remoto ni
-integración continua en marcha) y RNF-I18N-01 (quedan la documentación de OpenAPI y las páginas de
-error de Nginx).
+[`informes/requisitos-b-y-c.md`](informes/requisitos-b-y-c.md), puesto al día el 18 de septiembre de
+2026: **57 implementados, 1 parcial, ninguno sin implementar y 4 sin verificar**, de 62. El único
+parcial es RNF-I18N-01 (quedan la documentación de OpenAPI y las páginas de error de Nginx), y no
+depende del código de la aplicación: RF-IUS-05 se cerró con el indicador de la zona D, y RNF-SEG-07 y
+RNF-MAN-03 al publicarse el repositorio y pasar en verde la comprobación continua.
 
 Lo acompañan:
 

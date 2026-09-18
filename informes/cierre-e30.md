@@ -289,16 +289,16 @@ RF-IUS-05 cerrado; las cifras son las de esa última tanda.
 
 | Qué | Resultado |
 |---|---|
-| `pytest -m "not validation and not integration"` | **3488 passed**, 641 deselected, 97.05 s |
-| `pytest -m integration`, contra MongoDB, Nginx y los vigilantes en contenedores efímeros | **518 passed**, 3611 deselected, 8 min 59 s |
-| `pytest -m validation` | **123 passed**, 4006 deselected, 24.55 s |
+| `pytest -m "not validation and not integration"` | **3489 passed**, 641 deselected, 86.92 s |
+| `pytest -m integration`, contra MongoDB, Nginx y los vigilantes en contenedores efímeros | **518 passed**, 3612 deselected, 8 min 59 s. La última tanda local es de `0a200ff`, porque Docker Desktop quedó parado después; sobre `2624d53` la pasó **el ejecutor de la comprobación continua**, en verde |
+| `pytest -m validation` | **123 passed**, 4007 deselected, 13.91 s |
 | `ruff check .` | «All checks passed!» |
 | `ruff format --check .` | «238 files already formatted» |
 | `mypy` | «Success: no issues found in 207 source files» |
 | `pytest tests/unit --cov=core --cov-branch` | **2823 passed** in 35.62 s; núcleo 99,92 % de líneas y 99,41 % de ramas |
 | `pytest -m "not validation" --cov=app --cov=core --cov-branch` | **4002 passed** in 568.84 s; `app` al 96,20 % |
 
-**Pasan las 4129 pruebas del repositorio**: 3488 sin servicios, 518 de integración y 123 de
+**Pasan las 4130 pruebas del repositorio**: 3489 sin servicios, 518 de integración y 123 de
 validación. Eran 3446 en el cierre.
 
 **El despliegue y las medidas se repitieron esa misma tarde** con la imagen **1.1.0**, construida sin
@@ -339,7 +339,7 @@ sobre el código final de entonces, con las dos correcciones del apartado 4.
 | 23:28 | `pytest tests/unit --cov=core --cov-branch` | 2295 passed; núcleo 100,00 % de líneas y 99,80 % de ramas |
 
 En el cierre pasaban las 3446 pruebas del repositorio: 2876 sin servicios, 462 de integración y 108 de
-validación. Hoy son **4129** (apartado 3.1).
+validación. Hoy son **4130** (apartado 3.1).
 
 **Sobre la imagen `ce-uda:1.0.0`, construida sin caché** ([`despliegue-limpio.md`](despliegue-limpio.md))
 
@@ -427,15 +427,15 @@ anterior a la fase de corrección.
 
 | Estado | Requisitos (54 B y 1 C) | Medidas de la Tabla 16 (5 B y 2 C) | Total | En el cierre |
 |---|---:|---:|---:|---:|
-| Implementado | 48 | 7 | **55** | 38 |
-| Parcial | 3 | 0 | **3** | 17 |
+| Implementado | 50 | 7 | **57** | 38 |
+| Parcial | 1 | 0 | **1** | 17 |
 | No implementado | 0 | 0 | **0** | 3 |
 | Sin verificar | 4 | 0 | **4** | 4 |
 
 **No queda nada sin implementar**, ni de prioridad B ni de prioridad C. Lo que el cierre daba por no
 implementado —la asimetría, la curtosis y RF-MUE-10— está hecho, y con ello desaparece la salvedad del
-criterio 3. De los 54 requisitos B quedan 3 implementados solo en parte —ninguno por el código de la
-aplicación— y 4 que no se pueden verificar desde el repositorio.
+criterio 3. De los 54 requisitos B queda **uno** implementado solo en parte —RNF-I18N-01, y no por el
+código de la aplicación— y 4 que no se pueden verificar desde el repositorio.
 
 ### Sin implementar
 
@@ -447,19 +447,19 @@ aplicación— y 4 que no se pueden verificar desde el repositorio.
 | Asimetría (Tabla 16, C) | Coeficiente de asimetría g₁ (Anexo A.7) | Hecha en el motor 1.1.0, con su validación de niveles 2 y 3. Devuelve la −1.098989 de la Tabla 36 |
 | Curtosis (Tabla 16, C) | Coeficiente de curtosis g₂ (Anexo A.7) | Igual. Devuelve la 2.388923 de la Tabla 36 |
 
-### Implementados en parte (prioridad B): 3
+### Implementados en parte (prioridad B): 1
 
-Ninguno de los tres depende ya del código de la aplicación.
+El único que queda tampoco depende del código de la aplicación.
 
 | Requisito | Qué falta |
 |---|---|
-| RNF-SEG-07 · vulnerabilidades en cada integración | El análisis y el flujo de integración continua existen, pero el repositorio sigue sin remoto, así que nunca se han ejecutado en una integración. No depende del código |
-| RNF-MAN-03 · análisis estático en la integración continua | `ruff`, `ruff format` y `mypy` pasan hoy sin un solo aviso, pero tampoco en una integración continua en marcha. No depende del código |
 | RNF-I18N-01 · textos externalizados | El núcleo lee sus textos de `core/es.toml`, y el glosario y el recorrido de sus `.toml`. Quedan las descripciones y los ejemplos de la documentación de OpenAPI, que FastAPI publica desde el código, y las páginas de error de Nginx, que sirve el proxy cuando la aplicación no responde |
 
-**Las catorce filas restantes se cerraron** después del cierre: RF-TIP-05, RF-TIP-06, RF-CAL-10,
+**Las dieciséis filas restantes se cerraron** después del cierre: RF-TIP-05, RF-TIP-06, RF-CAL-10,
 RF-GRA-08, RF-EXP-06, RF-TUT-04, RF-SES-05, RNF-BDD-03, RNF-FIA-05, RNF-MAN-06, RNF-POR-03,
-RNF-ACC-02, RNF-ACC-05 y RF-IUS-05, la última: le faltaba el indicador de la zona D, que se vuelve a
+RNF-ACC-02, RNF-ACC-05, **RNF-SEG-07** y **RNF-MAN-03** —los dos, el 18 de septiembre, al publicarse
+el repositorio y pasar en verde la comprobación continua sobre `2624d53`: el análisis de
+vulnerabilidades y la revisión estática ya ocurren «en cada integración»— y RF-IUS-05, la última: le faltaba el indicador de la zona D, que se vuelve a
 pintar entera —leyendo el conjunto— cada vez que cambian los datos, el módulo o la selección. Ahora lo
 declara la propia zona, con el texto «Actualizando lo que se puede calcular…» en su cabecera, fuera de
 lo que sustituyen las respuestas, y lo heredan todas sus peticiones. Sin indicador quedan solo
@@ -495,6 +495,5 @@ aplicación hace y lo que la especificación dice:
 | Repetir el despliegue y las medidas de rendimiento **en el servidor de la Universidad** | Confirmar los criterios 5 y 6 en el entorno real. Con el código que se entrega ya están confirmados aquí, con la imagen 1.1.0 | Quien opera el servicio |
 | La prueba con cinco personas, sobre la interfaz rediseñada | Criterio 7 y RNF-USA-01 | El responsable del proyecto |
 | V2.7.4 y V10.3.3 de ASVS | Criterio 8 y RNF-SEG-01 | Quienes operan el correo y el DNS de la Universidad |
-| Crear el repositorio remoto y poner en marcha la integración continua | Publicar el código y cerrar RNF-SEG-07 y RNF-MAN-03 | El responsable, con sus credenciales |
 | Cubrir los tres puntos del núcleo que quedaron sin prueba, o dejar dicho por qué no | Volver al 100 % de líneas del criterio 4 | El equipo de desarrollo |
 | Levantar el acta de la demostración de RF-SES-05 en el navegador | Completar su verificación D | El equipo de desarrollo |

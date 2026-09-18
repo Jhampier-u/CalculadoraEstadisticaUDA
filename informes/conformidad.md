@@ -420,8 +420,9 @@ validación numérica («los tres niveles pasan», motor 1.0.0) y 452 de integra
 de líneas y al 99,80 % de ramas; el resto, con todas las pruebas salvo la validación, al 96,23 %.
 
 **Baterías del 17 de septiembre**, repetidas enteras por la tarde con el código de la entrega, el
-motor **1.1.0** y todo lo integrado después: **3488** pruebas sin servicios (97,05 s), **518** de
-integración (8 min 59 s) y **123** de validación numérica (24,55 s), todas en verde; `ruff check`, `ruff format --check` y `mypy` sin un
+motor **1.1.0** y todo lo integrado después: **3489** pruebas sin servicios (86,92 s), **518** de
+integración (8 min 59 s, la última local sobre `0a200ff`; sobre `2624d53` las pasó en verde el ejecutor
+de la comprobación continua) y **123** de validación numérica (13,91 s), todas en verde; `ruff check`, `ruff format --check` y `mypy` sin un
 solo aviso («no issues found in 207 source files»). Cobertura vuelta a medir: el núcleo, solo con las
 pruebas unitarias (2823), al **99,92 % de líneas y 99,41 % de ramas**; el resto, con todas las
 pruebas salvo la validación (4002), al **96,20 %**. Las dos siguen por encima de lo que exigen
@@ -623,8 +624,9 @@ Nada de esto lo pide la ERS. Ninguno contradice un requisito, salvo lo indicado.
 > **Tabla superada.** Es la de la revisión, anterior a la fase de corrección, y algunas etiquetas no
 > corresponden al texto de la ERS. El estado vigente, requisito a requisito y con su evidencia, está en
 > [`requisitos-b-y-c.md`](requisitos-b-y-c.md), revisado para el cierre del E-30 y **puesto al día el
-> 17 de septiembre de 2026**: de 62 filas, **55 implementadas, 3 parciales, ninguna sin implementar y
-> 4 sin verificar**. Se conserva aquí solo para ver de dónde se partía.
+> 17 de septiembre de 2026**, y otra vez el 18: de 62 filas, **57 implementadas, 1 parcial, ninguna sin
+> implementar y 4 sin verificar**. RNF-SEG-07 y RNF-MAN-03 se cerraron el 18 al publicarse el
+> repositorio y pasar en verde la comprobación continua. Se conserva aquí solo para ver de dónde se partía.
 
 | Requisito | Prioridad | Estado |
 |---|---|---|
