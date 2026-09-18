@@ -76,11 +76,14 @@ PNG_DPI: Final = 300
 _CSS_DPI: Final = 96
 _TIMEOUT_SECONDS: Final = 30
 """Lo que puede tardar un dibujo, desde que empieza: la espera de turno va aparte."""
-_OPEN_SECONDS: Final = 10
+_OPEN_SECONDS: Final = 30
 """Lo que puede tardar en abrirse el navegador. Medido: 1,5 s, también con 20 usuarios en sesión.
 
 Sin plazo, un Chrome que se quedó cargando la página de Kaleido dejó sin imágenes a todos durante
-tres minutos (medida de rendimiento).
+tres minutos (medida de rendimiento). Eran 10 s hasta el 18 de septiembre de 2026: la primera
+apertura en una máquina fría y compartida —el ejecutor de la integración continua— no llegó, y las
+veintisiete imágenes de las pruebas siguientes se dibujaron sin problema con ese mismo Chromium. 30 s
+es lo que ya espera su turno una imagen (``_QUEUE_SECONDS``), así que nadie espera más que antes.
 """
 _CLOSE_SECONDS: Final = 15
 """Lo que puede tardar en cerrarse. Chromium espera 3 s a salir y 6 s a que lo maten."""
@@ -324,12 +327,18 @@ class ChartRenderer:
     async def _open(self, browser: Any) -> None:
         """Abre el navegador en su plazo; si no lo cumple o falla, lo cierra y lo dice."""
         try:
-            async with asyncio.timeout(_OPEN_SECONDS):
+            async with asyncio.timeout(_OPEN_SECONDS) as plazo:
                 await browser.open()
         except TimeoutError:
             _logger.error("dibujante_no_abierto", espera_s=_OPEN_SECONDS)
         except Exception as error:
-            _logger.error("dibujante_no_disponible", **exception_summary(error))
+            # choreographer atrapa la cancelación con la que vence el plazo y la vuelve a lanzar
+            # como error suyo, así que hay que preguntarle al plazo: si no, una apertura lenta se
+            # registra como un navegador roto y se busca el fallo donde no está.
+            if plazo.expired():
+                _logger.error("dibujante_no_abierto", espera_s=_OPEN_SECONDS)
+            else:
+                _logger.error("dibujante_no_disponible", **exception_summary(error))
         else:
             return
         await self._shut(browser)

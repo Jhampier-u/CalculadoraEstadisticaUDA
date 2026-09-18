@@ -792,6 +792,47 @@ def test_si_ningun_navegador_se_abre_la_imagen_es_un_error_explicito(
     assert [r["event"] for r in registros] == ["dibujante_no_disponible"]
 
 
+def test_el_plazo_de_apertura_se_dice_como_plazo_aunque_el_navegador_tape_la_cancelacion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """choreographer atrapa la `asyncio.CancelledError` con la que vence nuestro plazo y la vuelve a
+    lanzar como error suyo («the browser seemed to close immediately after starting»). Sin preguntar
+    por el plazo, una apertura lenta se registra como un navegador roto: así se leyó el fallo de la
+    primera ejecución de la integración continua, el 18 de septiembre de 2026, donde el mismo
+    Chromium dibujó sin problemas las veintisiete imágenes de las pruebas siguientes."""
+
+    class TapaLaCancelacion(_Kaleido):
+        abiertos: ClassVar[list[_Kaleido]] = []
+
+        def __init__(self, **opciones: Any) -> None:
+            super().__init__(**opciones)
+            self.subprocess = _Proceso()
+
+        async def open(self) -> None:
+            try:
+                await asyncio.sleep(3600)
+            except asyncio.CancelledError:
+                raise RuntimeError(
+                    "The browser seemed to close immediately after starting."
+                ) from None
+
+    monkeypatch.setattr(chart_images, "Kaleido", TapaLaCancelacion)
+    monkeypatch.setattr(chart_images, "_OPEN_SECONDS", 0.05)
+    monkeypatch.setattr(chart_images, "kill_browser_process", lambda proceso: None)
+
+    async def dibujar() -> None:
+        dibujante = ChartRenderer()
+        try:
+            await dibujante.render({"data": [], "layout": {}}, ImageFormat.PNG)
+        finally:
+            await dibujante.close()
+
+    with capture_logs() as registros, pytest.raises(ChartImageError):
+        asyncio.run(dibujar())
+    assert [r["event"] for r in registros] == ["dibujante_no_abierto"]
+    assert registros[0]["espera_s"] == 0.05
+
+
 # ─────────────────────────────── la prueba obligatoria del E-21 ───────────────────────────────
 
 
