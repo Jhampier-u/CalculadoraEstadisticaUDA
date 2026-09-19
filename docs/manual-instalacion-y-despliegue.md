@@ -1,6 +1,6 @@
 # Manual de instalación y despliegue
 
-Calculadora Estadística UDA · motor 1.1.0 · ERS v1.5, apartados 4.8, 6.3 y 6.4
+Calculadora Estadística UDA · motor 1.1.0 · ERS v1.6, apartados 4.8, 6.3 y 6.4
 
 Este manual es para quien instala y opera la aplicación en un servidor. Explica qué hace falta, cómo
 se configura, y cómo se arranca, se para y se actualiza. Los detalles de cada pieza, con sus
@@ -34,8 +34,9 @@ copias).
 - Para el primer arranque, **acceso a internet**: la construcción de la imagen descarga la imagen base
   de Python, los paquetes de Python y el Chromium de Debian (lo usa Kaleido para dibujar los
   gráficos). Una vez construida, la aplicación no necesita salir a internet.
-- Para las **cuentas institucionales** (opcionales): un servidor SMTP de la Universidad que acepte
-  el envío desde el servidor. Sin él la aplicación funciona entera en modo anónimo, que cubre todo lo
+- Para las **cuentas** (opcionales): un servidor SMTP que acepte el envío desde el servidor. Al
+  registrarse se admite cualquier dirección de correo (errata E-22 de la ERS v1.6), así que el
+  servidor tiene que poder escribir también fuera de la Universidad. Sin él la aplicación funciona entera en modo anónimo, que cubre todo lo
   de prioridad A; lo que no hay es cuentas ni administración de contenidos.
 - Para producción: el **nombre del servidor** en el DNS de la Universidad y su **certificado**.
 
@@ -100,10 +101,10 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 
 | Variable | Por defecto | Para qué |
 |---|---|---|
-| `CE_REGISTRO_ACTIVO` | `false` | `true` activa las cuentas institucionales (necesita `CE_SMTP_URL`) |
+| `CE_REGISTRO_ACTIVO` | `false` | `true` activa las cuentas, con cualquier correo (necesita `CE_SMTP_URL`) |
 | `CE_SMTP_URL` | vacía | Servidor de correo, por ejemplo `smtp+starttls://usuario:clave@correo.uazuay.edu.ec:587` |
 | `CE_CORREO_REMITENTE` | `calculadora@uazuay.edu.ec` | Remitente de los enlaces de acceso |
-| `CE_ADMIN_CORREO` | `contenidos@uazuay.edu.ec` | Correos institucionales, separados por comas, que reciben el rol de administrador al entrar |
+| `CE_ADMIN_CORREO` | `contenidos@uazuay.edu.ec` | Correos, separados por comas, que reciben el rol de administrador al entrar |
 
 ### Copias de seguridad
 

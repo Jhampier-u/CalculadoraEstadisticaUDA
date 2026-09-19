@@ -62,7 +62,7 @@ from app.services.accounts import (
     VERIFICATION_MINUTES,
     SavedDatasetView,
     SavedView,
-    institutional,
+    addressable,
     new_verification,
     saved_dataset_views,
     saved_views,
@@ -197,7 +197,7 @@ async def _account_panel(request: Request, message: str = "", status: int = 200)
 
 @router.post("/fragmentos/cuenta/entrar", response_class=HTMLResponse)
 async def request_link(request: Request, form: Annotated[EmailForm, Form()]) -> Response:
-    """Pide el enlace de un solo uso al correo institucional (RF-SES-04)."""
+    """Pide el enlace de un solo uso al correo que se escriba (RF-SES-04, errata E-22)."""
     settings = settings_of(request)
     if not registration_enabled(settings):
         # Sin servicio de correo no hay registro: ni siquiera existe la ruta (SUP-2).
@@ -208,8 +208,8 @@ async def request_link(request: Request, form: Annotated[EmailForm, Form()]) -> 
             status_code=404,
         )
     email = form.email.strip().lower()
-    if not institutional(email):
-        return await _account_panel(request, t("cuenta_correo_no_institucional"), status=422)
+    if not addressable(email):
+        return await _account_panel(request, t("cuenta_correo_no_valido"), status=422)
     token, digest = new_verification()
     try:
         database = await database_of(request)

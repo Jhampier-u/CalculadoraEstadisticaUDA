@@ -1,6 +1,6 @@
 # Manual de administración de contenidos
 
-Calculadora Estadística UDA · motor 1.1.0 · ERS v1.5, apartados 4.8, RF-SES-11, RF-EXP-06 y RF-TUT-05
+Calculadora Estadística UDA · motor 1.1.0 · ERS v1.6, apartados 4.8, RF-SES-11, RF-EXP-06 y RF-TUT-05
 
 Este manual es para quien edita lo que la aplicación **dice**: el catálogo de estadísticos (el nombre,
 la definición y la referencia que enseñan el selector, las tarjetas y el panel «¿Cómo se calculó?»), el
@@ -13,7 +13,7 @@ La administración está en `/admin` y pide **dos factores** (decisión 12 del E
 
 | Factor | Qué es |
 |---|---|
-| Posesión | Haber entrado con una **cuenta institucional**, con el enlace de un solo uso que llega al correo, cuyo correo figure en `CE_ADMIN_CORREO` |
+| Posesión | Haber entrado con una **cuenta**, con el enlace de un solo uso que llega al correo, cuyo correo figure en `CE_ADMIN_CORREO` |
 | Conocimiento | La **clave de administración**, `CE_CLAVE_ADMIN` |
 
 Lo prepara quien opera el despliegue (ver el
@@ -21,7 +21,7 @@ Lo prepara quien opera el despliegue (ver el
 
 1. Las cuentas tienen que estar activas: `CE_REGISTRO_ACTIVO=true` y un `CE_SMTP_URL` que envíe correo.
    **Sin cuentas no hay administración**, y `/admin` lo explica.
-2. `CE_ADMIN_CORREO` lleva los correos institucionales de quienes administran, separados por comas:
+2. `CE_ADMIN_CORREO` lleva los correos de quienes administran, separados por comas:
 
    ```bash
    CE_ADMIN_CORREO=contenidos@uazuay.edu.ec, docente@uazuay.edu.ec
@@ -36,7 +36,7 @@ Lo prepara quien opera el despliegue (ver el
 
 ## 2. Entrar y salir
 
-1. En la pantalla principal, «Entrar o registrarse» con el correo institucional. Llega un enlace de un
+1. En la pantalla principal, «Entrar o registrarse» con ese correo. Llega un enlace de un
    solo uso que caduca a los 10 minutos: ábralo **en el mismo navegador** desde el que lo pidió.
 2. Vaya a `/admin`. Si la cuenta tiene el rol, la página pide la **clave de administración**. Si no,
    dice por qué no se entra: sin cuenta, sin el rol o sin registro de cuentas.
@@ -118,7 +118,7 @@ registro se conservan aunque la persona borre su cuenta, y el aviso de privacida
 
 | Mensaje | Qué pasa y qué hacer |
 |---|---|
-| «Esta instalación no tiene cuentas institucionales…» | El registro no está activo: `CE_REGISTRO_ACTIVO` y `CE_SMTP_URL` |
+| «Esta instalación no tiene cuentas…» | El registro no está activo: `CE_REGISTRO_ACTIVO` y `CE_SMTP_URL` |
 | «Su cuenta no tiene el rol de administrador…» | El correo no está en `CE_ADMIN_CORREO` |
 | «La clave no es correcta.» | Revise la clave; tras 10 intentos fallidos en una hora, espere |
 | «El nombre, la definición y la referencia no pueden quedar vacíos.» | Al editar una medida del catálogo, falta uno de los tres: no se ha guardado nada |

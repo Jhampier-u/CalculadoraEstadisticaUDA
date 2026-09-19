@@ -1,6 +1,6 @@
 # Procedimiento de copia de seguridad y restauración
 
-Calculadora Estadística UDA · motor 1.1.0 · ERS v1.5, apartado 4.8, RNF-BDD-04 y RNF-PRI-07
+Calculadora Estadística UDA · motor 1.1.0 · ERS v1.6, apartado 4.8, RNF-BDD-04 y RNF-PRI-07
 
 Este procedimiento es para quien opera el despliegue. Dice qué se copia, cómo se protege la copia,
 cómo se programan las copias diarias y **cómo se recupera el servicio a partir de una copia**. La
@@ -31,7 +31,7 @@ hacer (con el motivo) y con 2 si la orden está mal escrita.
 
 | Colección | Qué se copia | Qué no |
 |---|---|---|
-| `usuarios` | Las cuentas institucionales | — |
+| `usuarios` | Las cuentas | — |
 | `analisis` | Los análisis guardados con un nombre, con su instantánea | Los análisis sin guardar, de las sesiones anónimas o de las cuentas |
 | `conjuntos_datos` | La copia de los datos de cada análisis guardado | Los conjuntos de trabajo de la rejilla |
 | `catalogo_estadisticos` | El catálogo, con las ediciones del administrador | — |

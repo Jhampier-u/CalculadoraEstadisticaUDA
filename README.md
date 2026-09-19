@@ -7,7 +7,7 @@ La propuesta de valor no es calcular estadística: es calcularla de forma **dete
 gratuita y auditable**. Cada resultado va acompañado de la fórmula empleada, del convenio
 aplicado y de la sustitución numérica que conduce a él.
 
-> **Documento rector:** `ERS - Calculadora Estadistica UDA v1.5.docx`. Ante cualquier
+> **Documento rector:** `ERS - Calculadora Estadistica UDA v1.6.docx`. Ante cualquier
 > discrepancia entre el código y la especificación, gana la especificación.
 > Las reglas de trabajo están en [`CLAUDE.md`](CLAUDE.md).
 
@@ -19,7 +19,7 @@ aplicado y de la sustitución numérica que conduce a él.
 | F2 | Interfaz de programación y datos | ✅ E-11 a E-16 completados: el Anexo B entero pasa por la interfaz de programación con los valores esperados, el criterio de salida de la fase |
 | F3 | Interfaz de usuario | ✅ E-17 a E-21 completados: pantalla de trabajo con sus siete zonas, rejilla de datos editable, selector de variables, panel de convenios, lienzo de resultados y servicio de gráficos |
 | F4 | Explicabilidad y salidas | ✅ E-22 a E-24 completados: el panel «¿Cómo se calculó?», la exportación a PDF, XLSX, PNG y SVG, y el tutorial con su glosario y su administración de contenidos |
-| F5 | Cuentas, despliegue y entrega | 🟡 E-25 a E-30 hechos: sesiones anónimas y cuentas institucionales; el despliegue en contenedores con proxy inverso, TLS y copias cifradas programadas; la auditoría de seguridad y privacidad; la revisión de conformidad con su fase de corrección; y la documentación de soporte. El despliegue con un único comando y el rendimiento están demostrados con la imagen 1.0.0 construida sin caché. **Después del cierre** se integraron el motor **1.1.0** (asimetría y curtosis del Anexo A.7, las advertencias de RF-CAL-10, el glosario completo y los textos en archivos de recursos), el paquete de robustez, la **ERS v1.4** y después la **v1.5** (erratas E-20 y E-21, sobre lo que conserva una cuenta), el rediseño de la interfaz y las funciones B y C que faltaban: **no queda ningún requisito sin implementar**, de ninguna prioridad. Faltan la prueba con cinco usuarios y dos comprobaciones de ASVS del despliegue: ver [`informes/cierre-e30.md`](informes/cierre-e30.md) |
+| F5 | Cuentas, despliegue y entrega | 🟡 E-25 a E-30 hechos: sesiones anónimas y cuentas con cualquier correo; el despliegue en contenedores con proxy inverso, TLS y copias cifradas programadas; la auditoría de seguridad y privacidad; la revisión de conformidad con su fase de corrección; y la documentación de soporte. El despliegue con un único comando y el rendimiento están demostrados con la imagen 1.0.0 construida sin caché. **Después del cierre** se integraron el motor **1.1.0** (asimetría y curtosis del Anexo A.7, las advertencias de RF-CAL-10, el glosario completo y los textos en archivos de recursos), el paquete de robustez, la **ERS v1.4** y después la **v1.5** (erratas E-20 y E-21, sobre lo que conserva una cuenta), el rediseño de la interfaz y las funciones B y C que faltaban: **no queda ningún requisito sin implementar**, de ninguna prioridad. Faltan la prueba con cinco usuarios y dos comprobaciones de ASVS del despliegue: ver [`informes/cierre-e30.md`](informes/cierre-e30.md) |
 
 ## Documentación de soporte
 
@@ -405,10 +405,10 @@ repositorios que los guardan (RF-SES-10); hay una prueba de cada cosa.
 
 | Factor | Qué es |
 |---|---|
-| Posesión | Una sesión de cuenta institucional, abierta con el enlace de un solo uso que llega al correo, cuyo correo figure en `CE_ADMIN_CORREO` |
+| Posesión | Una sesión de cuenta, abierta con el enlace de un solo uso que llega al correo, cuyo correo figure en `CE_ADMIN_CORREO` |
 | Conocimiento | La clave de administración, `CE_CLAVE_ADMIN` |
 
-- **El rol lo da la configuración.** `CE_ADMIN_CORREO` es una lista de correos institucionales
+- **El rol lo da la configuración.** `CE_ADMIN_CORREO` es una lista de correos
   separados por comas (un solo correo sigue valiendo). La cuenta recibe el rol «administrador» de
   la Tabla 22 al entrar si su correo figura en la lista, y lo pierde en cuanto deja de figurar: al
   volver a entrar o al intentar abrir la administración, lo que ocurra antes.
@@ -433,9 +433,9 @@ una comodidad para conservar el trabajo, nunca una barrera, y si no hay servicio
 existe siquiera: el registro se desactiva por configuración y la aplicación sigue en modo
 anónimo, sin que se resienta ningún requisito de prioridad A (SUP-2).
 
-| | Sesión anónima | Cuenta institucional |
+| | Sesión anónima | Cuenta |
 |---|---|---|
-| Quién es | Un testigo aleatorio de 256 bits; la base guarda su HMAC, nunca el testigo | Un correo `@uazuay.edu.ec` verificado y la fecha de alta. Nada más (RF-SES-09) |
+| Quién es | Un testigo aleatorio de 256 bits; la base guarda su HMAC, nunca el testigo | Un correo verificado y la fecha de alta. Nada más (RF-SES-09). No tiene que ser de la Universidad: la aplicación se publica en línea y quien quiera usarla puede tener su cuenta (errata E-22 de la ERS v1.6). Los administradores de contenidos sí son institucionales, porque su lista es `CE_ADMIN_CORREO` |
 | Cómo se entra | Sola, con la primera respuesta | Pidiendo un enlace de un solo uso, que caduca en 10 minutos. No hay contraseña |
 | Qué dura | 24 horas desde la última modificación, por el índice TTL (RF-SES-02) | Lo que guarda con nombre —cada conjunto de datos, y cada análisis con una copia de los datos con que se calculó—, hasta que su dueño lo borre. Lo demás, 24 horas desde su última modificación, como sin cuenta (decisión 16 del E-28) |
 
@@ -693,7 +693,7 @@ colecciones son las de la Tabla 22 de la ERS.
 | `analisis` | Lo pedido en cada análisis, sus convenios, la versión del motor y la instantánea de los resultados, en bloques de hasta 8 MB | TTL sobre `expiraEn`; conjunto; bloques de cada análisis |
 | `catalogo_estadisticos` | Nombre, definición y referencia de cada medida, editables por el administrador | `clave`, único |
 | `contenido_tutorial` | Pasos del recorrido y entradas del glosario, versionados (E-24) | `tipo` + `clave`, único |
-| `usuarios` | Correo institucional, verificación, rol y fecha de alta. El rol es «administrador» si el correo figura en `CE_ADMIN_CORREO` al entrar (E-28) | `correo`, único |
+| `usuarios` | Correo, verificación, rol y fecha de alta. El rol es «administrador» si el correo figura en `CE_ADMIN_CORREO` al entrar (E-28) | `correo`, único |
 | `auditoria` | Quién cambió qué contenido administrativo y cuándo: la cuenta y su correo (E-28) | `cuando` |
 
 - **Caducidad.** Un conjunto de trabajo caduca a las 24 horas de su última modificación

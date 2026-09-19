@@ -1,7 +1,7 @@
 """Cuentas: el enlace de un solo uso y lo que se guarda con ellas (E-25, RF-SES-04 a RF-SES-07).
 
 - **No hay contraseña.** El alta y el acceso son el mismo gesto: se pide un enlace al correo
-  institucional y se entra usándolo. Así no se almacena ningún dato personal más que el correo
+  y se entra usándolo. Así no se almacena ningún dato personal más que el correo
   y la fecha de alta (RF-SES-09), y no hay ninguna credencial que robar.
 - **El enlace es de un solo uso y caduca.** De él solo se guarda su huella, así que leer la base
   de datos no permite entrar; y consumirlo lo borra en la misma escritura.
@@ -32,12 +32,12 @@ from app.resources import text
 from app.services.mail import send_message
 
 __all__ = [
-    "INSTITUTIONAL_EMAIL",
+    "EMAIL_ADDRESS",
     "LINK_RESEND_SECONDS",
     "VERIFICATION_MINUTES",
     "SavedDatasetView",
     "SavedView",
-    "institutional",
+    "addressable",
     "new_verification",
     "saved_dataset_views",
     "saved_views",
@@ -50,8 +50,15 @@ __all__ = [
 _SAVED_ON: Final = "%d/%m/%Y %H:%M"
 """Cómo se escribe en las listas de «Mi cuenta» la fecha en que se guardó o se calculó algo."""
 
-INSTITUTIONAL_EMAIL: Final = re.compile(r"[a-z0-9._%+-]+@([a-z0-9-]+\.)*uazuay\.edu\.ec")
-"""El correo institucional de la Universidad del Azuay (RF-SES-04), como en el documento."""
+EMAIL_ADDRESS: Final = re.compile(r"[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+")
+"""Una dirección de correo con nombre, arroba y dominio.
+
+Desde la errata **E-22** de la ERS v1.6, RF-SES-04 ya no exige que sea de la Universidad: la
+aplicación se publica en línea y quien quiera usarla puede tener su cuenta. Lo único que se
+comprueba es que haya a quién escribir; quién es el dueño de la dirección lo demuestra el enlace de
+un solo uso que llega a ella, que sigue siendo el único autenticador. Tampoco el administrador de
+contenidos tiene que serlo: quién administra lo decide la lista ``CE_ADMIN_CORREO`` (``app.config``),
+no el dominio de su dirección."""
 
 VERIFICATION_MINUTES: Final = 10
 """Lo que vale un enlace. Suficiente para abrir el correo, poco para dejarlo olvidado.
@@ -69,9 +76,9 @@ pueda llenar de enlaces el buzón de otra persona ni anularle cada pocos segundo
 TOKEN_BYTES: Final = 32
 
 
-def institutional(email: str) -> bool:
-    """Si es un correo institucional. Lo demás no se registra ni se le escribe."""
-    return INSTITUTIONAL_EMAIL.fullmatch(email.strip().lower()) is not None
+def addressable(email: str) -> bool:
+    """Si hay a quién escribir. Lo que no lo parece no se registra ni se le escribe."""
+    return EMAIL_ADDRESS.fullmatch(email.strip().lower()) is not None
 
 
 def new_verification() -> tuple[str, str]:

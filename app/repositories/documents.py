@@ -334,16 +334,21 @@ class AnalysisBlockDocument(BlockDocument):
 
 
 class UserDocument(DocumentModel):
-    """Una cuenta: el correo institucional y nada más personal (RF-SES-04, RF-SES-09).
+    """Una cuenta: el correo y nada más personal (RF-SES-04, RF-SES-09).
 
     El acceso es por enlace de un solo uso, así que no hay contraseña que guardar. Del enlace
     pendiente solo queda su huella y su caducidad: quien lea la base de datos no puede
     fabricar uno con ellas.
+
+    El correo no tiene que ser de la Universidad desde la errata **E-22** de la ERS v1.6. Aquí se
+    comprueba su forma al escribir (RNF-BDD-03), como la comprueba antes
+    :func:`app.services.accounts.addressable` al recibirlo: son dos guardas de lo mismo, una en la
+    entrada y otra en la base.
     """
 
     email: Annotated[
         StrictStr,
-        StringConstraints(pattern=r"^[a-z0-9._%+-]+@([a-z0-9-]+\.)*uazuay\.edu\.ec$"),
+        StringConstraints(pattern=r"^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$"),
     ] = Field(alias="correo")
     verified: bool = Field(alias="verificado")
     role: Literal["usuario", "administrador"] = Field(alias="rol")
@@ -402,7 +407,7 @@ class AuditEntryDocument(DocumentModel):
     """Quién cambió qué contenido administrativo y cuándo. Nunca datos de los usuarios.
 
     «Quién» es una persona desde el E-28 (decisión 12): la cuenta que abrió la sesión de
-    administración y su correo institucional, que queda aunque la cuenta se borre después. Las
+    administración y su correo, que queda aunque la cuenta se borre después. Las
     entradas anteriores no llevan correo, porque la cuenta era la compartida de la configuración.
     """
 
@@ -412,7 +417,7 @@ class AuditEntryDocument(DocumentModel):
     email: (
         Annotated[
             StrictStr,
-            StringConstraints(pattern=r"^[a-z0-9._%+-]+@([a-z0-9-]+\.)*uazuay\.edu\.ec$"),
+            StringConstraints(pattern=r"^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$"),
         ]
         | None
     ) = Field(default=None, alias="correo")

@@ -283,12 +283,18 @@ def test_una_sola_direccion_sigue_valiendo(entorno: pytest.MonkeyPatch) -> None:
     assert Settings().admin_emails == frozenset({"contenidos@uazuay.edu.ec"})
 
 
-@pytest.mark.parametrize(
-    "valor", ["", " , ", "contenidos@uazuay.edu.ec,alguien@gmail.com", "no es un correo"]
-)
-def test_una_lista_sin_correos_institucionales_se_rechaza(
+def test_un_administrador_puede_tener_cualquier_correo(entorno: pytest.MonkeyPatch) -> None:
+    """Errata E-22 de la ERS v1.6: ni las cuentas ni el rol de administrador de contenidos exigen
+    ya un correo de la Universidad. Quien administra lo decide esta lista, no el dominio."""
+    entorno.setenv("CE_ADMIN_CORREO", "contenidos@uazuay.edu.ec, alguien@gmail.com")
+    assert Settings().admin_emails == frozenset({"contenidos@uazuay.edu.ec", "alguien@gmail.com"})
+
+
+@pytest.mark.parametrize("valor", ["", " , ", "no es un correo", "contenidos@uazuay.edu.ec,suelto"])
+def test_una_lista_con_algo_que_no_es_un_correo_se_rechaza(
     entorno: pytest.MonkeyPatch, valor: str
 ) -> None:
+    """Abrirla no es admitir cualquier cosa: sin dirección no hay a quién dar el rol."""
     entorno.setenv("CE_ADMIN_CORREO", valor)
     with pytest.raises(ValidationError, match="CE_ADMIN_CORREO"):
         Settings()

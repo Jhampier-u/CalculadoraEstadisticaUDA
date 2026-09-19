@@ -16,7 +16,7 @@ tiene delante. Cada decisión de diseño se juzga contra ese criterio.
 
 ## Documento rector
 
-`ERS - Calculadora Estadistica UDA v1.5.docx` es la fuente única de verdad. Ante cualquier
+`ERS - Calculadora Estadistica UDA v1.6.docx` es la fuente única de verdad. Ante cualquier
 discrepancia entre el código y la especificación, **gana la especificación**. Si crees que la
 especificación está equivocada, dilo y espera respuesta; no la corrijas por tu cuenta.
 

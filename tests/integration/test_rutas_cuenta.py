@@ -216,13 +216,32 @@ def test_el_enlace_de_un_solo_uso_abre_la_sesion(pantalla: Pantalla, buzon: Corr
     assert not pantalla.cliente.cookies.get(ACCOUNT_COOKIE)
 
 
-def test_un_correo_que_no_es_institucional_se_rechaza(pantalla: Pantalla, buzon: Correo) -> None:
-    """RF-SES-04: correo institucional de la Universidad del Azuay."""
+def test_cualquier_correo_se_puede_registrar(pantalla: Pantalla, buzon: Correo) -> None:
+    """RF-SES-04, corregido en la ERS v1.6 (errata E-22): la aplicación se publica en línea y quien
+    quiera usarla puede tener su cuenta, sea o no de la Universidad. Antes solo se registraban las
+    direcciones terminadas en uazuay.edu.ec."""
     respuesta = pantalla.cliente.post(
         "/fragmentos/cuenta/entrar", data={"correo": "alguien@gmail.com"}, headers=HX
     )
-    assert respuesta.status_code == 422
-    assert _t("cuenta_correo_no_institucional") in respuesta.text
+    assert respuesta.status_code == 200
+    assert _t("cuenta_revise_su_correo") in respuesta.text
+    assert [correo["para"] for correo in buzon.enviados] == ["alguien@gmail.com"]
+
+
+@pytest.mark.parametrize(
+    "correo",
+    ["alguien", "alguien@", "@dominio.com", "alguien@dominio", "alguien arroba dominio.com"],
+)
+def test_un_correo_mal_escrito_se_rechaza_y_no_se_escribe_a_nadie(
+    pantalla: Pantalla, buzon: Correo, correo: str
+) -> None:
+    """Abrir el registro no es aceptar cualquier cosa: sin una dirección con su nombre, su arroba y
+    su dominio no hay a quién escribir, y la aplicación lo dice en vez de intentarlo."""
+    respuesta = pantalla.cliente.post(
+        "/fragmentos/cuenta/entrar", data={"correo": correo}, headers=HX
+    )
+    assert respuesta.status_code == 422, correo
+    assert _t("cuenta_correo_no_valido") in respuesta.text
     assert buzon.enviados == []
 
 

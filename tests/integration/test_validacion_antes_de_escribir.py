@@ -401,11 +401,12 @@ OPERACIONES_DE_CUENTA: dict[str, Callable[[Db, str], Awaitable[object]]] = {
 @pytest.mark.asyncio
 @pytest.mark.parametrize("operacion", sorted(OPERACIONES_DE_CUENTA))
 async def test_una_cuenta_que_su_modelo_no_admite_no_se_modifica(base: Db, operacion: str) -> None:
-    """RF-SES-09 admite de una cuenta el correo institucional. Una guardada con otro no se verifica,
+    """RF-SES-09 admite de una cuenta un correo, cualquiera que sea su dominio (errata E-22 de la
+    ERS v1.6), pero tiene que ser una dirección. Una guardada con algo que no lo es no se verifica,
     no cambia de generación de sesión ni de rol: verificarla gastaba el enlace y después fallaba."""
     usuario = await _cuenta(base)
     await base[USERS].update_one(
-        {"_id": ObjectId(usuario)}, {"$set": {"correo": "estudiante@gmail.com"}}
+        {"_id": ObjectId(usuario)}, {"$set": {"correo": "estudiante sin arroba"}}
     )
     antes = await _todo(base, USERS)
 

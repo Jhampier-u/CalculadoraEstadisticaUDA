@@ -115,11 +115,13 @@ StrongOrEmptySecret = Annotated[SecretStr, AfterValidator(_strong_or_empty_secre
 
 # ─────────────── administradores de contenidos (RF-SES-11, decisión 12 del E-28) ───────────────
 
-_INSTITUTIONAL_EMAIL: Final = re.compile(r"[a-z0-9._%+-]+@([a-z0-9-]+\.)*uazuay\.edu\.ec")
+_EMAIL_ADDRESS: Final = re.compile(r"[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+")
+"""Una dirección de correo. Desde la errata **E-22** de la ERS v1.6 tampoco el administrador de
+contenidos tiene que ser de la Universidad: quién administra lo decide esta lista, no el dominio."""
 
 
 def _email_list(value: object) -> object:
-    """``CE_ADMIN_CORREO`` es una lista separada por comas: «a@uazuay.edu.ec, b@uazuay.edu.ec».
+    """``CE_ADMIN_CORREO`` es una lista separada por comas: «a@uazuay.edu.ec, b@gmail.com».
 
     Un solo correo, como hasta el E-28, es una lista de uno. Los espacios y las mayúsculas no
     cuentan, porque el correo con el que se entra se escribe en minúsculas.
@@ -129,8 +131,8 @@ def _email_list(value: object) -> object:
     emails = [email.strip().lower() for email in value.split(",") if email.strip()]
     if not emails:
         raise ValueError(text("errores", "administradores_sin_correo"))
-    if not all(_INSTITUTIONAL_EMAIL.fullmatch(email) for email in emails):
-        raise ValueError(text("errores", "administradores_no_institucionales"))
+    if not all(_EMAIL_ADDRESS.fullmatch(email) for email in emails):
+        raise ValueError(text("errores", "administradores_no_son_correos"))
     return frozenset(emails)
 
 

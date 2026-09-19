@@ -420,9 +420,8 @@ validación numérica («los tres niveles pasan», motor 1.0.0) y 452 de integra
 de líneas y al 99,80 % de ramas; el resto, con todas las pruebas salvo la validación, al 96,23 %.
 
 **Baterías del 17 de septiembre**, repetidas enteras por la tarde con el código de la entrega, el
-motor **1.1.0** y todo lo integrado después: **3489** pruebas sin servicios (86,92 s), **518** de
-integración (8 min 59 s, la última local sobre `0a200ff`; sobre `2624d53` las pasó en verde el ejecutor
-de la comprobación continua) y **123** de validación numérica (13,91 s), todas en verde; `ruff check`, `ruff format --check` y `mypy` sin un
+motor **1.1.0** y todo lo integrado después: **3490** pruebas sin servicios (71,82 s), **523** de
+integración (9 min) y **123** de validación numérica (28,95 s), todas en verde; `ruff check`, `ruff format --check` y `mypy` sin un
 solo aviso («no issues found in 207 source files»). Cobertura vuelta a medir: el núcleo, solo con las
 pruebas unitarias (2823), al **99,92 % de líneas y 99,41 % de ramas**; el resto, con todas las
 pruebas salvo la validación (4002), al **96,20 %**. Las dos siguen por encima de lo que exigen
@@ -659,7 +658,7 @@ Nada de esto lo pide la ERS. Ninguno contradice un requisito, salvo lo indicado.
 | RF-OUT-07 · exportación en menos de 5 s | B | Implementado para PDF y XLSX; PNG y SVG sin medir en esa prueba |
 | RF-TUT-04 · ejemplo y referencia en el glosario | B | Parcial: 13 entradas sin ejemplo ni referencia |
 | RF-TUT-05 · recorrido y glosario editables | B | Implementado |
-| RF-SES-04 · cuentas con enlace | B | Implementado; desactivado por defecto |
+| RF-SES-04 · cuentas con enlace | B | Implementado; desactivado por defecto. Desde la ERS v1.6 (errata E-22) admite cualquier correo, no solo el institucional |
 | RF-SES-05 · guardar y abrir | B | Parcial: «Abrir» no hace nada en `/cuenta`; conjuntos sin listar |
 | RF-SES-06 · análisis reproducible | B | Implementado |
 | RF-SES-07 · recalcular con el motor vigente | B | Parcial: «Recalcular» no hace nada en `/cuenta` |

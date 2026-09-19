@@ -167,14 +167,19 @@ def test_un_usuario_no_guarda_mas_datos_que_el_correo_y_la_fecha_de_alta() -> No
     assert guardado["testigoVerificacion"] is None
     with pytest.raises(ValidationError):
         UserDocument.model_validate({**usuario, "nombre": "Juan"})
-    with pytest.raises(ValidationError):
-        UserDocument.model_validate({**usuario, "correo": "alguien@gmail.com"})
+    # Desde la errata E-22 de la ERS v1.6 la cuenta no tiene que ser de la Universidad: se admite
+    # cualquier dirección, y lo que no se escribe es lo que no es una dirección.
+    UserDocument.model_validate({**usuario, "correo": "alguien@gmail.com"})
+    for mal_escrito in ("alguien", "alguien@", "@dominio.com", "alguien@dominio"):
+        with pytest.raises(ValidationError):
+            UserDocument.model_validate({**usuario, "correo": mal_escrito})
 
 
 def test_la_auditoria_solo_registra_contenidos_administrativos() -> None:
     """Tabla 22: quién, qué y cuándo, sobre el catálogo y el tutorial; nunca datos analizados.
 
-    Desde el E-28 «quién» es una persona: la cuenta y su correo institucional (decisión 12).
+    Desde el E-28 «quién» es una persona: la cuenta y su correo (decisión 12). Desde la errata
+    E-22 de la ERS v1.6 ese correo ya no tiene que ser de la Universidad.
     """
     entrada = {
         "quien": "usuario:" + "b" * 24,
@@ -187,8 +192,9 @@ def test_la_auditoria_solo_registra_contenidos_administrativos() -> None:
     assert AuditEntryDocument.model_validate(entrada).to_mongo() == entrada
     with pytest.raises(ValidationError):
         AuditEntryDocument.model_validate({**entrada, "coleccion": "conjuntos_datos"})
+    AuditEntryDocument.model_validate({**entrada, "correo": "alguien@gmail.com"})
     with pytest.raises(ValidationError):
-        AuditEntryDocument.model_validate({**entrada, "correo": "alguien@gmail.com"})
+        AuditEntryDocument.model_validate({**entrada, "correo": "alguien sin arroba"})
     # Las entradas anteriores al E-28 no llevan correo y se siguen leyendo.
     anterior = {clave: valor for clave, valor in entrada.items() if clave != "correo"}
     assert AuditEntryDocument.from_mongo(anterior).email is None

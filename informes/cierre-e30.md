@@ -289,16 +289,16 @@ RF-IUS-05 cerrado; las cifras son las de esa última tanda.
 
 | Qué | Resultado |
 |---|---|
-| `pytest -m "not validation and not integration"` | **3489 passed**, 641 deselected, 86.92 s |
-| `pytest -m integration`, contra MongoDB, Nginx y los vigilantes en contenedores efímeros | **518 passed**, 3612 deselected, 8 min 59 s. La última tanda local es de `0a200ff`, porque Docker Desktop quedó parado después; sobre `2624d53` la pasó **el ejecutor de la comprobación continua**, en verde |
-| `pytest -m validation` | **123 passed**, 4007 deselected, 13.91 s |
+| `pytest -m "not validation and not integration"` | **3490 passed**, 646 deselected, 71.82 s |
+| `pytest -m integration`, contra MongoDB, Nginx y los vigilantes en contenedores efímeros | **523 passed**, 3613 deselected, 9 min 0 s |
+| `pytest -m validation` | **123 passed**, 4013 deselected, 28.95 s |
 | `ruff check .` | «All checks passed!» |
 | `ruff format --check .` | «238 files already formatted» |
 | `mypy` | «Success: no issues found in 207 source files» |
 | `pytest tests/unit --cov=core --cov-branch` | **2823 passed** in 35.62 s; núcleo 99,92 % de líneas y 99,41 % de ramas |
 | `pytest -m "not validation" --cov=app --cov=core --cov-branch` | **4002 passed** in 568.84 s; `app` al 96,20 % |
 
-**Pasan las 4130 pruebas del repositorio**: 3489 sin servicios, 518 de integración y 123 de
+**Pasan las 4136 pruebas del repositorio**: 3490 sin servicios, 523 de integración y 123 de
 validación. Eran 3446 en el cierre.
 
 **El despliegue y las medidas se repitieron esa misma tarde** con la imagen **1.1.0**, construida sin
@@ -339,7 +339,7 @@ sobre el código final de entonces, con las dos correcciones del apartado 4.
 | 23:28 | `pytest tests/unit --cov=core --cov-branch` | 2295 passed; núcleo 100,00 % de líneas y 99,80 % de ramas |
 
 En el cierre pasaban las 3446 pruebas del repositorio: 2876 sin servicios, 462 de integración y 108 de
-validación. Hoy son **4130** (apartado 3.1).
+validación. Hoy son **4136** (apartado 3.1).
 
 **Sobre la imagen `ce-uda:1.0.0`, construida sin caché** ([`despliegue-limpio.md`](despliegue-limpio.md))
 
