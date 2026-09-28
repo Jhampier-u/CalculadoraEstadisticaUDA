@@ -51,6 +51,8 @@ from reportlab.platypus import (
 
 from app.resources import text
 from app.services.canvas import (
+    CARD_MODULES,
+    CardModule,
     CardView,
     ExplanationView,
     FigureView,
@@ -129,6 +131,8 @@ def _style(name: str, size: float, **options: Any) -> ParagraphStyle:
 
 _LETTERHEAD: Final = _style("membrete", 9, fontName=_BOLD, textColor=_SOFT, spaceAfter=2)
 _TITLE: Final = _style("titulo", 22, fontName=_BOLD, spaceAfter=10)
+_MODULE: Final = _style("tipo", 17, fontName=_BOLD, spaceBefore=4, spaceAfter=8)
+"""El apartado de cada tipo de cálculo: por encima del título de cada tarjeta."""
 _SECTION: Final = _style("seccion", 14, fontName=_BOLD, spaceBefore=12, spaceAfter=5)
 _SUBSECTION: Final = _style("subseccion", 11, fontName=_BOLD, spaceBefore=9, spaceAfter=3)
 _ITEM: Final = _style("apartado", 10, fontName=_BOLD, spaceBefore=7, spaceAfter=2)
@@ -485,6 +489,34 @@ def _sampling(sampling: SamplingView, document: ExportDocument) -> list[Any]:
     return parts
 
 
+def _by_module(document: ExportDocument) -> list[tuple[CardModule, list[Any]]]:
+    """Lo que se exporta, repartido por tipo de cálculo y en el orden de la barra de módulos.
+
+    El lienzo acumula las tarjetas según se piden, así que un Descriptivo, unos Gráficos y otro
+    Descriptivo salían intercalados en el informe. El cliente pidió verlos por tipo (bitácora del
+    23-sep-2026). El tamaño de muestra no tiene tarjetas: son las vistas de ``samplings``.
+    """
+    reparto: list[tuple[CardModule, list[Any]]] = []
+    for module in CARD_MODULES:
+        cards = [card for card in document.cards if card.view.recipe.module == module]
+        samplings = list(document.samplings) if module == "muestra" else []
+        if cards or samplings:
+            reparto.append((module, [*cards, *samplings]))
+    return reparto
+
+
+def _index(reparto: Sequence[tuple[CardModule, list[Any]]]) -> list[Any]:
+    """El índice de la portada: qué tipos trae el informe y cuántos resultados hay de cada uno."""
+    if not reparto:
+        return []
+    partes: list[Any] = [_p(text("exportacion", "indice_titulo"), _SECTION)]
+    for module, piezas in reparto:
+        tipo = text("pantalla", f"modulo_{module}")
+        clave = "indice_entrada_uno" if len(piezas) == 1 else "indice_entrada_varios"
+        partes.append(_p(text("exportacion", clave, tipo=tipo, cuantos=len(piezas)), _BODY))
+    return partes
+
+
 def build_pdf(document: ExportDocument) -> bytes:
     """El documento PDF de una exportación, en memoria.
 
@@ -506,11 +538,19 @@ def build_pdf(document: ExportDocument) -> bytes:
         # Sin fecha ni identificador aleatorios: la misma exportación da el mismo archivo.
         invariant=1,
     )
-    story: list[Any] = _cover(document)
-    for card in document.cards:
-        story += [PageBreak(), *_card(card, document)]
-    for sampling in document.samplings:
-        story += [PageBreak(), *_sampling(sampling, document)]
+    reparto = _by_module(document)
+    story: list[Any] = [*_cover(document), *_index(reparto)]
+    for module, piezas in reparto:
+        story.append(PageBreak())
+        story.append(_p(text("pantalla", f"modulo_{module}"), _MODULE))
+        for numero, pieza in enumerate(piezas):
+            if numero:
+                story.append(PageBreak())
+            story += (
+                _sampling(pieza, document)
+                if isinstance(pieza, SamplingView)
+                else _card(pieza, document)
+            )
     if not document.cards and not document.samplings:
         story += [Spacer(1, 6), _p(text("exportacion", "sin_resultados"), _NOTE)]
     template.build(story)

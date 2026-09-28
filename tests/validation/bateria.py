@@ -74,7 +74,7 @@ from core.sampling import (
     sample_size_for_proportion,
 )
 
-VERSION_ERS = "1.6"
+VERSION_ERS = "1.7"
 """Versión de la ERS cuyos criterios y valores esperados aplica la batería."""
 
 TIPO_7 = CalcOptions()

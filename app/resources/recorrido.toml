@@ -29,19 +29,19 @@ texto = "Elija una o varias variables y marque las medidas. Solo se ofrece lo qu
 clave = "convenios"
 orden = 4
 zona = "zona-convenios"
-titulo = "4. Compruebe el convenio vigente"
-texto = "Dos programas correctos pueden dar cifras distintas porque aplican convenios distintos. Aquí están los suyos a la vista: base de la varianza, método de cuantil, regla de intervalos, criterio de valores atípicos y decimales. Si los cambia, los resultados que ya tenga se recalculan solos."
+titulo = "4. Compruebe el criterio vigente"
+texto = "Dos programas correctos pueden dar cifras distintas porque aplican criterios distintos. Aquí están los suyos a la vista: base de la varianza, método de cuantil, regla de intervalos, criterio de valores atípicos y decimales. Si los cambia, los resultados que ya tenga se recalculan solos."
 
 [[paso]]
 clave = "interpretar"
 orden = 5
 zona = "zona-resultados"
 titulo = "5. Interprete el resultado"
-texto = "Cada cálculo añade una tarjeta, y las anteriores se quedan. La tarjeta dice con qué convenio y con qué versión del motor se obtuvo, cuántos valores válidos y omitidos usó, y junto a cada cifra tiene «Cómo se calculó»: la fórmula, la sustitución con sus números y la referencia. Ninguna cifra aparece sin poder explicarse."
+texto = "Cada cálculo añade una tarjeta, y las anteriores se quedan. La tarjeta dice con qué criterio y con qué versión del motor se obtuvo, cuántos valores válidos y omitidos usó, y junto a cada cifra tiene «Cómo se calculó»: la fórmula, la sustitución con sus números y la referencia. Ninguna cifra aparece sin poder explicarse."
 
 [[paso]]
 clave = "exportar"
 orden = 6
 zona = "zona-exportacion"
 titulo = "6. Llévese el resultado"
-texto = "Con una tarjeta en el lienzo aparece la barra de exportación: PDF con portada, datos de origen y convenios, o XLSX con una hoja por tabla. Cada tarjeta se exporta también por separado, cada gráfico en PNG y SVG, y cualquier tabla se copia al portapapeles. Las cifras del documento son exactamente las de la pantalla."
+texto = "Con una tarjeta en el lienzo aparece la barra de exportación: PDF con portada, datos de origen y criterios, o XLSX con una hoja por tabla. Cada tarjeta se exporta también por separado, cada gráfico en PNG y SVG, y cualquier tabla se copia al portapapeles. Las cifras del documento son exactamente las de la pantalla."

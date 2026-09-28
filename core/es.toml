@@ -1,7 +1,7 @@
 # Textos del núcleo de cálculo (RNF-I18N-01). Los lee core/texts.py.
 #
 # Todo lo que el núcleo escribe en español para quien lo usa: advertencias, motivos de lo que no se
-# calcula, convenios, las partes con palabras de las sustituciones, mensajes de error y la parte
+# calcula, criterios, las partes con palabras de las sustituciones, mensajes de error y la parte
 # editorial del catálogo. La notación matemática, que no es de ningún idioma, se queda en el código.
 #
 # Los marcadores entre llaves siguen la sintaxis de str.format de Python: {n} se sustituye por su
@@ -289,7 +289,7 @@ variable_inexistente = "El conjunto no tiene la variable {nombre!r}. Disponibles
 factor_de_atipicos_invalido = "outlier_factor debe ser un número positivo, o None para desactivar la detección de atípicos; se recibió {factor!r}."
 decimales_no_enteros = "decimals debe ser un entero; se recibió {decimales!r}."
 decimales_fuera_de_rango = "decimals debe estar entre 0 y 10; se recibió {decimales}."
-# El convenio vigente en una línea (RF-IUS-03):
+# El criterio vigente en una línea (RF-IUS-03):
 # «muestral (n − 1) · cuartil tipo 7 · regla 2^k · 1.5·RIC · 3 decimales».
 convenio = "{base} · cuartil tipo {cuartil} · {regla} · {atipicos} · {decimales} decimales"
 convenio_base_muestral = "muestral (n − 1)"
@@ -358,8 +358,8 @@ alternativa_cv = "Con la desviación en base {base} valdría {valor} %."
 alternativa_cv_sin_doble = "Con la desviación en base {base} no cabría en doble precisión."
 aviso_media_proxima_a_cero = "La media, {media}, está próxima a cero: en valor absoluto es menor que su error típico, {error_tipico}, así que no se distingue de cero con la precisión de los datos, y el coeficiente de variación, que divide entre ella, puede cambiar mucho con una pequeña variación de los datos."
 aviso_cv_mayor_que_100 = "El coeficiente de variación supera el 100 %: la dispersión es mayor que la media y la medida pierde capacidad interpretativa."
-convenio_error_tipico = "Base muestral (n − 1) siempre, sea cual sea el convenio activo. Lind, cap. 8."
-convenio_forma = "Estimador sesgado: momentos centrales divididos entre n, sea cual sea la base de la varianza del convenio (Anexo A.7). Sumas exactas con corrección del error de redondeo de la media."
+convenio_error_tipico = "Base muestral (n − 1) siempre, sea cual sea el criterio activo. Lind, cap. 8."
+convenio_forma = "Estimador sesgado: momentos centrales divididos entre n, sea cual sea la base de la varianza del criterio (Anexo A.7). Sumas exactas con corrección del error de redondeo de la media."
 forma_sin_variacion = "los valores válidos no varían (m₂ = 0) y el coeficiente exigiría dividir entre cero."
 alternativa_asimetria = "Con el estimador corregido por sesgo, G₁ = g₁ √(n(n − 1)) / (n − 2), el que dan Excel (COEFICIENTE.ASIMETRIA) y SPSS, valdría {valor}."
 alternativa_asimetria_sin_datos = "El estimador corregido por sesgo, G₁ = g₁ √(n(n − 1)) / (n − 2), el que dan Excel (COEFICIENTE.ASIMETRIA) y SPSS, exige n ≥ 3."
@@ -380,7 +380,7 @@ probabilidad_fuera_de_rango = "La probabilidad de un cuantil debe estar entre 0 
 sustitucion_ordinal_p_cero = "p = 0 ⇒ Q = x₍₁₎, la primera observación en el orden declarado: «{categoria}»."
 sustitucion_ordinal = "n = {n}, p = {p} ⇒ posición ⌈{n} × {p}⌉ = {posicion} ; frecuencias relativas acumuladas en el orden declarado: {acumuladas} ; «{categoria}» es la primera categoría con H ≥ {p} ⇒ Q = «{categoria}»"
 aviso_limite_entre_categorias = "{medida}: la frecuencia relativa acumulada de «{categoria}» alcanza exactamente {p}, de modo que el valor está en el límite entre «{categoria}» y «{siguiente}»."
-convenio_ordinal = "Escala ordinal: método de Hyndman-Fan tipo 1, sin interpolación{percentil}; el convenio de cuantil de la Tabla 17 no interviene. Orden declarado: {orden}."
+convenio_ordinal = "Escala ordinal: método de Hyndman-Fan tipo 1, sin interpolación{percentil}; el criterio de cuantil de la Tabla 17 no interviene. Orden declarado: {orden}."
 convenio_extremo_ordinal = "Escala ordinal: según el orden declarado de categorías, no el alfabético (RF-TIP-05). Orden declarado: {orden}."
 sustitucion_primera_categoria = "La primera categoría con observaciones, en el orden declarado, es «{categoria}»."
 sustitucion_ultima_categoria = "La última categoría con observaciones, en el orden declarado, es «{categoria}»."
@@ -388,7 +388,7 @@ convenio_valores_validos = "Sobre valores válidos, excluyendo los ausentes."
 sustitucion_minimo = "El menor de los {n} valores válidos es {valor}."
 sustitucion_maximo = "El mayor de los {n} valores válidos es {valor}."
 convenio_metrico = "Método de Hyndman-Fan tipo {tipo}{percentil}."
-# Lo que el percentil añade al convenio: «Método de Hyndman-Fan tipo 7, percentil 90.»
+# Lo que el percentil añade al criterio: «Método de Hyndman-Fan tipo 7, percentil 90.»
 convenio_percentil = ", percentil {orden}"
 alternativa_metodo = "Con el método tipo {tipo} valdría {valor}."
 alternativa_metodo_igual = "Con el método tipo {tipo} valdría lo mismo."
@@ -421,7 +421,7 @@ orden_ordinal = "el orden de categorías declarado por el usuario (RF-FRE-06)"
 orden_metrica = "orden numérico ascendente"
 orden_nominal = "frecuencia descendente, con desempate alfabético"
 convenio_regla_2k = "Número de clases por la regla 2^k ≥ n (Tabla 17)."
-convenio_regla_freedman_diaconis = "Número de clases por la regla de Freedman-Diaconis (Tabla 17), con el rango intercuartílico del método de cuantil tipo {tipo} del convenio (Anexo A.3)."
+convenio_regla_freedman_diaconis = "Número de clases por la regla de Freedman-Diaconis (Tabla 17), con el rango intercuartílico del método de cuantil tipo {tipo} del criterio (Anexo A.3)."
 convenio_ajustes_manuales = "Clases ajustadas a mano (RF-FRE-04); lo no fijado se calcula."
 cierre_de_los_intervalos = "Intervalos cerrados por la izquierda y abiertos por la derecha, salvo el último, cerrado por ambos extremos (RF-FRE-05)."
 nombre_regla_2k = "la regla 2^k ≥ n"
@@ -451,7 +451,7 @@ paso_limite = "Límite inferior L₁ = ⌊{minimo} / {amplitud}⌋ × {amplitud}
 ampliacion = "a k = ⌈({maximo} − {limite}) / {amplitud}⌉ = {total} clases, para que ninguna observación quede fuera (Anexo A.4)."
 ampliacion_de_una_clase = "La única clase, de amplitud {amplitud} desde L₁ = {limite}, llega hasta {alcance} y deja fuera el máximo, {maximo}: se amplía {ampliacion}"
 ampliacion_de_las_clases = "Las {clases} clases de amplitud {amplitud} desde L₁ = {limite} llegan hasta {alcance} y dejan fuera el máximo, {maximo}: se amplían {ampliacion}"
-alternativa_sin_ajustes = "Sin los ajustes manuales, {regla} del convenio"
+alternativa_sin_ajustes = "Sin los ajustes manuales, {regla} del criterio"
 alternativa_con_regla = "Con {regla}"
 alternativa_misma_division = "{regla} saldría la misma división."
 alternativa_division = "{regla} daría {clases} de amplitud {amplitud}."
@@ -502,7 +502,7 @@ poblacion_menor_que_2 = "El tamaño de la población N debe ser un entero mayor 
 muestra_no_positiva = "El tamaño de muestra debe ser un entero positivo; se recibió {muestra!r}."
 muestra_mayor_que_la_poblacion = "El tamaño de muestra, {muestra}, no puede superar el de la población, {poblacion}."
 convenio_z = "Nivel de confianza del {porcentaje} %, con z = Φ⁻¹(1 − α/2) calculada con la normal tipificada inversa, no leída de una tabla (RF-MUE-03)."
-# Empieza por un espacio: se añade al final del convenio.
+# Empieza por un espacio: se añade al final del criterio.
 proporcion_supuesta = " Sin estimación previa de la proporción se usa p = 0.5, que maximiza el tamaño de muestra: es la opción más conservadora (RF-MUE-08)."
 convenio_tamano = "{z} Redondeo al entero superior (RF-MUE-05). {correccion}{nota}"
 correccion_aplicada = "Corrección por población finita de Cochran aplicada, con N = {poblacion} (RF-MUE-06)."

@@ -1227,3 +1227,38 @@ def test_una_hoja_de_calculo_no_reserva_memoria_de_imagenes(
     peticion = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(chart_renderer=None)))
     asyncio.run(exports_api.export_response(peticion, ExportFormat.XLSX, documento))  # type: ignore[arg-type]
     assert reservas == []
+
+
+def test_el_informe_agrupa_los_resultados_por_tipo_de_calculo() -> None:
+    """Petición del cliente (bitácora del 23-sep-2026): que el informe exportado incluya los
+    resultados según el tipo de análisis.
+
+    Antes salía una sección por tarjeta en el orden en que se calcularon, así que un Descriptivo,
+    unos Gráficos y otro Descriptivo aparecían intercalados. Ahora cada tipo tiene su apartado, en
+    el orden de la barra de módulos, y la portada lleva su índice.
+    """
+    primera = _tarjeta(_analisis(("Puntaje",), MEDIDAS))
+    graficos = CardExport(view=_tarjeta_de_graficos(("histograma",)))
+    tercera = _tarjeta(_analisis(("Puntaje",), ("media",)))
+    pdf = build_pdf(_documento((primera, graficos, tercera)))
+    escrito = texto(pdf)
+
+    # El índice de la portada dice qué trae, en el orden de la barra de módulos.
+    indice = escrito.index(text("exportacion", "indice_titulo"))
+    entrada_descriptivo = text(
+        "exportacion",
+        "indice_entrada_varios",
+        tipo=text("pantalla", "modulo_descriptivos"),
+        cuantos=2,
+    )
+    entrada_graficos = text(
+        "exportacion", "indice_entrada_uno", tipo=text("pantalla", "modulo_graficos")
+    )
+    assert indice < escrito.index(entrada_descriptivo) < escrito.index(entrada_graficos)
+
+    # Y las dos tarjetas de Descriptivo salen juntas, antes de la de Gráficos, aunque en el lienzo
+    # se hubiera calculado la de Gráficos entre ellas.
+    assert primera.view.title == tercera.view.title, "las dos son del mismo tipo y variable"
+    titulos = [i for i in range(len(escrito)) if escrito.startswith(primera.view.title, i)]
+    assert len(titulos) == 2, titulos
+    assert max(titulos) < escrito.index(graficos.view.title)

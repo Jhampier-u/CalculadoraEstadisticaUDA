@@ -2946,7 +2946,7 @@
                               "explicacion": {
                                 "definicion": "Cuánto cabe esperar que varíe la media de una muestra a otra del mismo tamaño. Cuanto mayor es la muestra, menor es este error.",
                                 "formulaLatex": "SE = \\frac{s}{\\sqrt{n}}",
-                                "convenio": "Base muestral (n − 1) siempre, sea cual sea el convenio activo. Lind, cap. 8.",
+                                "convenio": "Base muestral (n − 1) siempre, sea cual sea el criterio activo. Lind, cap. 8.",
                                 "sustitucion": "SE = 13.244564 / √24 = 2.703535",
                                 "referencia": "Lind, cap. 8.",
                                 "alternativa": null,
@@ -2968,7 +2968,7 @@
                               "explicacion": {
                                 "definicion": "Dice si los datos se reparten por igual a los dos lados de la media o se alargan hacia uno de ellos. Vale cero en una distribución simétrica, es negativo si la cola larga queda hacia los valores bajos y positivo si queda hacia los altos.",
                                 "formulaLatex": "g_1 = \\frac{m_3}{m_2^{3/2}},\\quad m_r = \\frac{1}{n}\\sum_{i=1}^{n}(x_i - \\bar{x})^r",
-                                "convenio": "Estimador sesgado: momentos centrales divididos entre n, sea cual sea la base de la varianza del convenio (Anexo A.7). Sumas exactas con corrección del error de redondeo de la media.",
+                                "convenio": "Estimador sesgado: momentos centrales divididos entre n, sea cual sea la base de la varianza del criterio (Anexo A.7). Sumas exactas con corrección del error de redondeo de la media.",
                                 "sustitucion": "x̄ = 74.125 ; Σ(xᵢ − x̄)² = 4034.625 ; Σ(xᵢ − x̄)³ = (62 − 74.125)³ + (71 − 74.125)³ + (68 − 74.125)³ + … + (67 − 74.125)³ = -57490.03125   [enumeración abreviada: 24 valores en total] ; m₂ = 4034.625 / 24 = 168.109375 ; m₃ = -57490.03125 / 24 = -2395.417969 ; g₁ = m₃ / m₂^(3/2) = -2395.417969 / 168.109375^(3/2) = -1.098989",
                                 "referencia": "Lind, cap. 4; Joanes y Gill (1998); NIST/SEMATECH, e-Handbook of Statistical Methods, 1.3.5.11.",
                                 "alternativa": "Con el estimador corregido por sesgo, G₁ = g₁ √(n(n − 1)) / (n − 2), el que dan Excel (COEFICIENTE.ASIMETRIA) y SPSS, valdría -1.173654.",
@@ -2990,7 +2990,7 @@
                               "explicacion": {
                                 "definicion": "Dice cuánto pesan los valores alejados de la media en comparación con una distribución normal. Se da como exceso sobre la normal: vale cero en ella, es positivo cuando hay más valores extremos y negativo cuando hay menos.",
                                 "formulaLatex": "g_2 = \\frac{m_4}{m_2^{2}} - 3,\\quad m_r = \\frac{1}{n}\\sum_{i=1}^{n}(x_i - \\bar{x})^r",
-                                "convenio": "Exceso de curtosis, que vale 0 en la distribución normal. Estimador sesgado: momentos centrales divididos entre n, sea cual sea la base de la varianza del convenio (Anexo A.7). Sumas exactas con corrección del error de redondeo de la media.",
+                                "convenio": "Exceso de curtosis, que vale 0 en la distribución normal. Estimador sesgado: momentos centrales divididos entre n, sea cual sea la base de la varianza del criterio (Anexo A.7). Sumas exactas con corrección del error de redondeo de la media.",
                                 "sustitucion": "x̄ = 74.125 ; Σ(xᵢ − x̄)² = 4034.625 ; Σ(xᵢ − x̄)⁴ = (62 − 74.125)⁴ + (71 − 74.125)⁴ + (68 − 74.125)⁴ + … + (67 − 74.125)⁴ = 3655081.763672   [enumeración abreviada: 24 valores en total] ; m₂ = 4034.625 / 24 = 168.109375 ; m₄ = 3655081.763672 / 24 = 152295.073486 ; g₂ = m₄ / m₂² − 3 = 152295.073486 / 168.109375² − 3 = 2.388923",
                                 "referencia": "Joanes y Gill (1998); NIST/SEMATECH, e-Handbook of Statistical Methods, 1.3.5.11.",
                                 "alternativa": "Con el estimador corregido por sesgo, G₂ = ((n + 1) g₂ + 6)(n − 1) / ((n − 2)(n − 3)), el que dan Excel (CURTOSIS) y SPSS, valdría 3.271928.",
@@ -3440,7 +3440,7 @@
                               "explicacion": {
                                 "definicion": "Valor que deja por debajo la cuarta parte de las observaciones. Marca dónde empieza la mitad central de los datos.",
                                 "formulaLatex": "Q(p) = x_{(\\lceil np \\rceil)} = \\min\\{\\, c_i : H_i \\ge p \\,\\}",
-                                "convenio": "Escala ordinal: método de Hyndman-Fan tipo 1, sin interpolación; el convenio de cuantil de la Tabla 17 no interviene. Orden declarado: Muy baja < Baja < Media < Alta < Muy alta.",
+                                "convenio": "Escala ordinal: método de Hyndman-Fan tipo 1, sin interpolación; el criterio de cuantil de la Tabla 17 no interviene. Orden declarado: Muy baja < Baja < Media < Alta < Muy alta.",
                                 "sustitucion": "n = 12, p = 0.25 ⇒ posición ⌈12 × 0.25⌉ = 3 ; frecuencias relativas acumuladas en el orden declarado: Muy baja 1/12 = 0.083333, Baja 3/12 = 0.25 ; «Baja» es la primera categoría con H ≥ 0.25 ⇒ Q = «Baja»",
                                 "referencia": "Lind, cap. 4.",
                                 "alternativa": null,
@@ -3469,7 +3469,7 @@
                               "explicacion": {
                                 "definicion": "Valor central una vez ordenados los datos: la mitad de las observaciones queda por debajo y la otra mitad por encima. No le afectan los valores extremos.",
                                 "formulaLatex": "Q(p) = x_{(\\lceil np \\rceil)} = \\min\\{\\, c_i : H_i \\ge p \\,\\}",
-                                "convenio": "Escala ordinal: método de Hyndman-Fan tipo 1, sin interpolación; el convenio de cuantil de la Tabla 17 no interviene. Orden declarado: Muy baja < Baja < Media < Alta < Muy alta.",
+                                "convenio": "Escala ordinal: método de Hyndman-Fan tipo 1, sin interpolación; el criterio de cuantil de la Tabla 17 no interviene. Orden declarado: Muy baja < Baja < Media < Alta < Muy alta.",
                                 "sustitucion": "n = 12, p = 0.5 ⇒ posición ⌈12 × 0.5⌉ = 6 ; frecuencias relativas acumuladas en el orden declarado: Muy baja 1/12 = 0.083333, Baja 3/12 = 0.25, Media 6/12 = 0.5 ; «Media» es la primera categoría con H ≥ 0.5 ⇒ Q = «Media»",
                                 "referencia": "Lind, cap. 3.",
                                 "alternativa": null,
@@ -3496,7 +3496,7 @@
                               "explicacion": {
                                 "definicion": "Valor que deja por debajo tres cuartas partes de las observaciones. Marca dónde termina la mitad central de los datos.",
                                 "formulaLatex": "Q(p) = x_{(\\lceil np \\rceil)} = \\min\\{\\, c_i : H_i \\ge p \\,\\}",
-                                "convenio": "Escala ordinal: método de Hyndman-Fan tipo 1, sin interpolación; el convenio de cuantil de la Tabla 17 no interviene. Orden declarado: Muy baja < Baja < Media < Alta < Muy alta.",
+                                "convenio": "Escala ordinal: método de Hyndman-Fan tipo 1, sin interpolación; el criterio de cuantil de la Tabla 17 no interviene. Orden declarado: Muy baja < Baja < Media < Alta < Muy alta.",
                                 "sustitucion": "n = 12, p = 0.75 ⇒ posición ⌈12 × 0.75⌉ = 9 ; frecuencias relativas acumuladas en el orden declarado: Muy baja 1/12 = 0.083333, Baja 3/12 = 0.25, Media 6/12 = 0.5, Alta 10/12 = 0.833333 ; «Alta» es la primera categoría con H ≥ 0.75 ⇒ Q = «Alta»",
                                 "referencia": "Lind, cap. 4.",
                                 "alternativa": null,
@@ -3523,7 +3523,7 @@
                               "explicacion": {
                                 "definicion": "Valor que deja por debajo de sí un porcentaje dado de las observaciones. El percentil 50 es la mediana.",
                                 "formulaLatex": "Q(p) = x_{(\\lceil np \\rceil)} = \\min\\{\\, c_i : H_i \\ge p \\,\\}",
-                                "convenio": "Escala ordinal: método de Hyndman-Fan tipo 1, sin interpolación, percentil 90; el convenio de cuantil de la Tabla 17 no interviene. Orden declarado: Muy baja < Baja < Media < Alta < Muy alta.",
+                                "convenio": "Escala ordinal: método de Hyndman-Fan tipo 1, sin interpolación, percentil 90; el criterio de cuantil de la Tabla 17 no interviene. Orden declarado: Muy baja < Baja < Media < Alta < Muy alta.",
                                 "sustitucion": "n = 12, p = 0.9 ⇒ posición ⌈12 × 0.9⌉ = 11 ; frecuencias relativas acumuladas en el orden declarado: Muy baja 1/12 = 0.083333, Baja 3/12 = 0.25, Media 6/12 = 0.5, Alta 10/12 = 0.833333, Muy alta 12/12 = 1 ; «Muy alta» es la primera categoría con H ≥ 0.9 ⇒ Q = «Muy alta»",
                                 "referencia": "Lind, cap. 4.",
                                 "alternativa": null,
@@ -4299,7 +4299,7 @@
                               "explicacion": {
                                 "definicion": "Cuánto cabe esperar que varíe la media de una muestra a otra del mismo tamaño. Cuanto mayor es la muestra, menor es este error.",
                                 "formulaLatex": "SE = \\frac{s}{\\sqrt{n}}",
-                                "convenio": "Base muestral (n − 1) siempre, sea cual sea el convenio activo. Lind, cap. 8.",
+                                "convenio": "Base muestral (n − 1) siempre, sea cual sea el criterio activo. Lind, cap. 8.",
                                 "sustitucion": "SE = 13.244564 / √24 = 2.703535",
                                 "referencia": "Lind, cap. 8.",
                                 "alternativa": null,
@@ -4321,7 +4321,7 @@
                               "explicacion": {
                                 "definicion": "Dice si los datos se reparten por igual a los dos lados de la media o se alargan hacia uno de ellos. Vale cero en una distribución simétrica, es negativo si la cola larga queda hacia los valores bajos y positivo si queda hacia los altos.",
                                 "formulaLatex": "g_1 = \\frac{m_3}{m_2^{3/2}},\\quad m_r = \\frac{1}{n}\\sum_{i=1}^{n}(x_i - \\bar{x})^r",
-                                "convenio": "Estimador sesgado: momentos centrales divididos entre n, sea cual sea la base de la varianza del convenio (Anexo A.7). Sumas exactas con corrección del error de redondeo de la media.",
+                                "convenio": "Estimador sesgado: momentos centrales divididos entre n, sea cual sea la base de la varianza del criterio (Anexo A.7). Sumas exactas con corrección del error de redondeo de la media.",
                                 "sustitucion": "x̄ = 74.125 ; Σ(xᵢ − x̄)² = 4034.625 ; Σ(xᵢ − x̄)³ = (62 − 74.125)³ + (71 − 74.125)³ + (68 − 74.125)³ + … + (67 − 74.125)³ = -57490.03125   [enumeración abreviada: 24 valores en total] ; m₂ = 4034.625 / 24 = 168.109375 ; m₃ = -57490.03125 / 24 = -2395.417969 ; g₁ = m₃ / m₂^(3/2) = -2395.417969 / 168.109375^(3/2) = -1.098989",
                                 "referencia": "Lind, cap. 4; Joanes y Gill (1998); NIST/SEMATECH, e-Handbook of Statistical Methods, 1.3.5.11.",
                                 "alternativa": "Con el estimador corregido por sesgo, G₁ = g₁ √(n(n − 1)) / (n − 2), el que dan Excel (COEFICIENTE.ASIMETRIA) y SPSS, valdría -1.173654.",
@@ -4343,7 +4343,7 @@
                               "explicacion": {
                                 "definicion": "Dice cuánto pesan los valores alejados de la media en comparación con una distribución normal. Se da como exceso sobre la normal: vale cero en ella, es positivo cuando hay más valores extremos y negativo cuando hay menos.",
                                 "formulaLatex": "g_2 = \\frac{m_4}{m_2^{2}} - 3,\\quad m_r = \\frac{1}{n}\\sum_{i=1}^{n}(x_i - \\bar{x})^r",
-                                "convenio": "Exceso de curtosis, que vale 0 en la distribución normal. Estimador sesgado: momentos centrales divididos entre n, sea cual sea la base de la varianza del convenio (Anexo A.7). Sumas exactas con corrección del error de redondeo de la media.",
+                                "convenio": "Exceso de curtosis, que vale 0 en la distribución normal. Estimador sesgado: momentos centrales divididos entre n, sea cual sea la base de la varianza del criterio (Anexo A.7). Sumas exactas con corrección del error de redondeo de la media.",
                                 "sustitucion": "x̄ = 74.125 ; Σ(xᵢ − x̄)² = 4034.625 ; Σ(xᵢ − x̄)⁴ = (62 − 74.125)⁴ + (71 − 74.125)⁴ + (68 − 74.125)⁴ + … + (67 − 74.125)⁴ = 3655081.763672   [enumeración abreviada: 24 valores en total] ; m₂ = 4034.625 / 24 = 168.109375 ; m₄ = 3655081.763672 / 24 = 152295.073486 ; g₂ = m₄ / m₂² − 3 = 152295.073486 / 168.109375² − 3 = 2.388923",
                                 "referencia": "Joanes y Gill (1998); NIST/SEMATECH, e-Handbook of Statistical Methods, 1.3.5.11.",
                                 "alternativa": "Con el estimador corregido por sesgo, G₂ = ((n + 1) g₂ + 6)(n − 1) / ((n − 2)(n − 3)), el que dan Excel (CURTOSIS) y SPSS, valdría 3.271928.",

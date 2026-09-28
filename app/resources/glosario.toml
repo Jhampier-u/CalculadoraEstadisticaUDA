@@ -42,7 +42,7 @@ ejemplo = "Esta aplicación se despliega con «docker compose up -d --build», q
 
 [[anexo_d]]
 clave = "convenio_de_calculo"
-termino = "Convenio de cálculo"
+termino = "Criterio de cálculo"
 definicion = "Decisión metodológica que, siendo válidas varias alternativas, determina el valor concreto que devuelve una medida. En este documento se refiere a la base de la varianza, el método de cuantil, la regla de intervalos y el criterio de valores atípicos."
 calculo = "convenio_de_calculo"
 referencia = "Lind, Marchal y Wathen, cap. 3 y 4; Hyndman y Fan (1996)."
@@ -216,18 +216,18 @@ calculo = "varianza_poblacional"
 # ─────────────────────────── términos de la interfaz ───────────────────────────
 # Los demás términos estadísticos que muestra la interfaz y no son una medida del catálogo (decisión
 # 10 del E-28), por orden alfabético: las familias de medidas, los gráficos, los elementos de la caja
-# y de la tabla de frecuencias, los convenios y el muestreo.
+# y de la tabla de frecuencias, los criterios y el muestreo.
 
 [[interfaz]]
 clave = "base_muestral"
 termino = "Base muestral"
-definicion = "Convenio que divide la suma de los cuadrados de las desviaciones entre n − 1 al calcular la varianza y la desviación típica. Es el valor por defecto y el que corresponde cuando los datos son una muestra de una población mayor."
+definicion = "Criterio que divide la suma de los cuadrados de las desviaciones entre n − 1 al calcular la varianza y la desviación típica. Es el valor por defecto y el que corresponde cuando los datos son una muestra de una población mayor."
 calculo = "desv_tipica"
 
 [[interfaz]]
 clave = "base_poblacional"
 termino = "Base poblacional"
-definicion = "Convenio que divide la suma de los cuadrados de las desviaciones entre N al calcular la varianza y la desviación típica. Corresponde cuando los datos son la población completa."
+definicion = "Criterio que divide la suma de los cuadrados de las desviaciones entre N al calcular la varianza y la desviación típica. Corresponde cuando los datos son la población completa."
 calculo = "desv_tipica_poblacional"
 
 [[interfaz]]
@@ -247,7 +247,7 @@ referencia = "Cochran (1977); Lind, Marchal y Wathen, cap. 9."
 [[interfaz]]
 clave = "cuantil_de_tipo_6"
 termino = "Cuantil de tipo 6"
-definicion = "Método de cuantil de Hyndman y Fan que sitúa el orden p en la posición h = (n + 1) p e interpola entre los dos valores ordenados que la rodean. Es la alternativa del convenio y coincide con CUARTIL.EXC de Excel."
+definicion = "Método de cuantil de Hyndman y Fan que sitúa el orden p en la posición h = (n + 1) p e interpola entre los dos valores ordenados que la rodean. Es la alternativa del criterio y coincide con CUARTIL.EXC de Excel."
 calculo = "q3_tipo_6"
 referencia = "Hyndman y Fan (1996); Lind, Marchal y Wathen, cap. 4."
 
@@ -334,7 +334,7 @@ calculo = "tabla_frecuencias"
 [[interfaz]]
 clave = "numero_de_clases"
 termino = "Número de clases"
-definicion = "Cuántos intervalos tiene una tabla de frecuencias. Lo da la regla del convenio vigente, la regla 2ᵏ o la de Freedman-Diaconis, o se fija a mano; si con él alguna observación quedara fuera, se añaden clases hasta cubrirla."
+definicion = "Cuántos intervalos tiene una tabla de frecuencias. Lo da la regla del criterio vigente, la regla 2ᵏ o la de Freedman-Diaconis, o se fija a mano; si con él alguna observación quedara fuera, se añaden clases hasta cubrirla."
 calculo = "tabla_frecuencias"
 
 [[interfaz]]

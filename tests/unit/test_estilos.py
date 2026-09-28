@@ -314,3 +314,21 @@ def test_volver_a_pintar_la_zona_d_no_desplaza_la_pagina() -> None:
     ancla del desplazamiento."""
     reglas = re.findall(r"(?<![\w-])\.variables\s*\{([^}]*)\}", _hoja())
     assert any(re.search(r"overflow-anchor\s*:\s*none\s*;", regla) for regla in reglas)
+
+
+def test_el_titulo_de_los_tipos_de_calculo_mide_lo_mismo_que_el_de_los_parametros() -> None:
+    """Petición del cliente (bitácora del 23-sep-2026): «Módulo → Tipos de cálculo, con el mismo
+    tamaño de letra de Variables o Parámetros». La zona C lo escribe en la leyenda de su grupo de
+    opciones, que hasta ahora usaba el tamaño pequeño, y la zona D en su título de zona."""
+
+    def tamano(selector: str) -> str:
+        reglas = re.findall(rf"(?<![\w-]){re.escape(selector)}\s*\{{([^}}]*)\}}", _hoja())
+        tamanos = [
+            m.group(1)
+            for regla in reglas
+            if (m := re.search(r"font-size\s*:\s*([^;]+);", regla)) is not None
+        ]
+        assert tamanos, selector
+        return tamanos[-1].strip()
+
+    assert tamano(".zona--modulos .grupo__leyenda") == tamano(".zona__titulo")
