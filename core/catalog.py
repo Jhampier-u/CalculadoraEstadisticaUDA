@@ -118,6 +118,9 @@ _FAMILIES: Final[Mapping[str, MeasureFamily | None]] = {
     "diagrama_caja_ordinal": None,
     "tamano_muestra": None,
     "margen_error": None,
+    "anderson_darling": None,
+    "kolmogorov_smirnov": None,
+    "shapiro_wilk": None,
 }
 """Las medidas del catálogo, en su orden, con su familia. Sus textos, en ``core/es.toml``."""
 

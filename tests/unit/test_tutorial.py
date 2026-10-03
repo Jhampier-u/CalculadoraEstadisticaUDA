@@ -161,6 +161,10 @@ MEDIDAS_CON_ENTRADA_PROPIA = {
     "tabla_de_frecuencias": "tabla_frecuencias",
     "diagrama_de_caja": "diagrama_caja",
     "tamano_de_muestra": "tamano_muestra",
+    # Las pruebas de normalidad (ERS v1.8): cada una con su entrada, ilustrada sobre el Anexo B.1.
+    "prueba_de_anderson_darling": "anderson_darling",
+    "prueba_de_kolmogorov_smirnov": "kolmogorov_smirnov",
+    "prueba_de_shapiro_wilk": "shapiro_wilk",
 }
 """Las medidas del catálogo cuyo nombre no es ya un término del Anexo D, con la clave de su entrada."""
 

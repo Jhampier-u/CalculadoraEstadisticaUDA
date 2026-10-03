@@ -44,8 +44,15 @@ import pytest
 
 import core
 
-MODULOS_DE_CALCULO: Final = ("descriptive", "position", "frequency", "boxplot", "sampling")
-"""Los módulos que implementan el formulario del Anexo A, de A.1 a A.6."""
+MODULOS_DE_CALCULO: Final = (
+    "descriptive",
+    "position",
+    "frequency",
+    "boxplot",
+    "sampling",
+    "normality",
+)
+"""Los módulos que implementan el formulario del Anexo A: de A.1 a A.6, y A.8 desde la ERS v1.8."""
 
 MODULOS_SIN_FORMULAS: Final = (
     "analysis",
@@ -66,6 +73,7 @@ SIN_FORMULA: Final = {
     "position.sorted_values": "ordena los valores válidos; no calcula ninguna medida",
     "frequency.not_computable_table": "compone el «no calculable» de la tabla que no se construye",
     "boxplot.not_computable_box": "compone el «no calculable» de la caja que no se dibuja",
+    "normality.recommended_tests": "aplica las recomendaciones del acta del 30-sep-2026; no calcula",
 }
 """Funciones públicas de los módulos de cálculo que no implementan ninguna fórmula."""
 
@@ -103,6 +111,14 @@ _OBRAS: Final = (
     r"freedman y diaconis \(1981\)",
     r"cochran \(1977\)",
     r"nist|statistical reference datasets",
+    # Las de la prueba de normalidad, que entraron en el apartado 2.2 con la ERS v1.8.
+    r"shapiro y wilk \(1965\)",
+    r"royston \(1995\)",
+    r"d'agostino y stephens \(1986\)",
+    r"lilliefors \(1967\)",
+    r"dallal y wilkinson \(1986\)",
+    r"stephens \(1974\)",
+    r"blom \(1958\)",
 )
 """Las obras de contenido estadístico del apartado 2.2 de la ERS, tal como se citan."""
 

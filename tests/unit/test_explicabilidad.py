@@ -15,6 +15,7 @@ Escritas antes que la implementación.
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 from typing import Protocol
 
 import pytest
@@ -48,6 +49,7 @@ from core.models import (
     Variable,
     VarianceBasis,
 )
+from core.normality import NORMALITY_TESTS, normality_test
 from core.position import iqr, maximum, minimum, percentile, quantile, quartile
 from core.sampling import (
     margin_of_error_for_mean,
@@ -233,6 +235,16 @@ ESCENARIOS: dict[str, tuple[Fabrica, ...]] = {
             confidence=0.95, sample_size=211, std_dev=15, population_size=8500
         ),
     ),
+    # Las pruebas de normalidad (Anexo A.8): calculada, sin datos, con uno solo y sin variación.
+    **{
+        prueba: (
+            partial(normality_test, PUNTAJE, prueba),
+            partial(normality_test, VACIA, prueba),
+            partial(normality_test, UNICA, prueba),
+            partial(normality_test, metrica((4.0,) * 12), prueba),
+        )
+        for prueba in NORMALITY_TESTS
+    },
 }
 
 CAMPOS_OBLIGATORIOS = ("definition", "formula_latex", "convention", "substitution", "reference")

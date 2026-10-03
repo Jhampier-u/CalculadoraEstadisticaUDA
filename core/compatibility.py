@@ -43,6 +43,7 @@ from core.texts import text as _text
 __all__ = [
     "CHART_RULES",
     "MEASURE_RULES",
+    "NORMALITY_RULES",
     "PIE_CATEGORY_LIMIT",
     "Admission",
     "ChartRule",
@@ -56,10 +57,12 @@ __all__ = [
     "chart_warning",
     "check_chart",
     "check_measure",
+    "check_normality",
     "check_order_variable",
     "measure_scales",
     "pie_warning",
     "require_measure_scale",
+    "require_normality_scale",
     "scale_name",
 ]
 
@@ -177,6 +180,7 @@ _ORDERS: Final = _text("compatibilidad", "ordena", sin_orden=_ORDERLESS)
 _SUBTRACTS: Final = _text("compatibilidad", "resta")
 _SUMS: Final = _text("compatibilidad", "suma")
 _DISTANCES: Final = _text("compatibilidad", "distancias")
+_NORMAL: Final = _text("compatibilidad", "normal")
 
 _SHARED_BASES: Final = MappingProxyType(
     {
@@ -185,6 +189,7 @@ _SHARED_BASES: Final = MappingProxyType(
         "resta": _SUBTRACTS,
         "suma": _SUMS,
         "distancias": _DISTANCES,
+        "normal": _NORMAL,
     }
 )
 """Los fundamentos compartidos, por el nombre con el que los citan las filas."""
@@ -285,6 +290,23 @@ _MEASURE_RULES: dict[str, MeasureRule] = {
 """El registro de la matriz de medidas. Solo se escribe aquí; el resto lee :data:`MEASURE_RULES`."""
 
 MEASURE_RULES: Mapping[str, MeasureRule] = MappingProxyType(_MEASURE_RULES)
+
+_NORMALITY_RULES: dict[str, MeasureRule] = {
+    rule.key: rule
+    for rule in (
+        _measure("anderson_darling", _METRIC),
+        _measure("kolmogorov_smirnov", _METRIC),
+        _measure("shapiro_wilk", _METRIC),
+    )
+}
+"""El registro de las pruebas de normalidad (Anexo A.8 de la ERS v1.8). Solo se escribe aquí."""
+
+NORMALITY_RULES: Mapping[str, MeasureRule] = MappingProxyType(_NORMALITY_RULES)
+"""Qué escalas admite cada prueba de normalidad: solo la métrica.
+
+Es una tabla aparte de :data:`MEASURE_RULES` para que ningún análisis descriptivo pueda pedir una
+prueba como si fuera una medida: tienen su propio tipo de cálculo y su propio resultado.
+"""
 """Las medidas de la Tabla 16 y los dos elementos de un análisis que no son medidas.
 
 Es de solo lectura. Una medida nueva añade aquí su fila, que es parte de su registro en el
@@ -448,6 +470,35 @@ def check_measure(key: str, variable: Variable) -> Rejection | None:
     if variable.identifier:
         return _identifier_excluded(key, measure_info(key).label, rule.scales, variable)
     return _measure_scale_rejection(rule, variable)
+
+
+def check_normality(key: str, variable: Variable) -> Rejection | None:
+    """``None`` si la prueba de normalidad procede sobre la variable; si no, el rechazo explicado."""
+    try:
+        rule = NORMALITY_RULES[key]
+    except KeyError:
+        raise DomainError(
+            _text(
+                "compatibilidad",
+                "medida_desconocida",
+                clave=key,
+                disponibles=list(NORMALITY_RULES),
+            )
+        ) from None
+    return _measure_scale_rejection(rule, variable)
+
+
+def require_normality_scale(key: str, variable: Variable) -> None:
+    """Comprobación de escala de las pruebas de normalidad, con el motivo de la matriz.
+
+    Raises:
+        DomainError: si la variable no es métrica. Como con las medidas, llamar a una prueba con
+            una escala que no la admite es un error de programación: la interfaz pregunta antes
+            con :func:`check_normality`.
+    """
+    rejection = check_normality(key, variable)
+    if rejection is not None:
+        raise DomainError(rejection.reason)
 
 
 def require_measure_scale(key: str, variable: Variable) -> None:

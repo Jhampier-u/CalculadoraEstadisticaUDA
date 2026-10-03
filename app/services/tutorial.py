@@ -69,6 +69,7 @@ from core.models import (
     Variable,
     VarianceBasis,
 )
+from core.normality import NORMALITY_TESTS, normality_test
 from core.sampling import sample_size_for_proportion
 from core.scales import Typing, type_variable
 
@@ -275,6 +276,23 @@ def _sampling_example(key: str) -> _Illustration:
         sustitucion=result.explanation.substitution,
     )
     return _Illustration(result.explanation.formula_latex, example, measure_info(key).reference)
+
+
+def _normality_example(key: str) -> _Illustration:
+    """Lo mismo para las pruebas de normalidad, que tienen su propio resultado (Anexo A.8).
+
+    Se ilustran sobre el Puntaje del Anexo B.1, el mismo conjunto que el resto del glosario: con
+    él Shapiro-Wilk rechaza la normalidad y las otras dos no, que es un buen ejemplo de lo que
+    significa que una prueba tenga más potencia que otra.
+    """
+    test = normality_test(_REFERENCE_VARIABLE, key)  # type: ignore[arg-type]
+    example = text(
+        "tutorial",
+        "ejemplo_normalidad",
+        sustitucion=test.explanation.substitution,
+        conclusion=test.conclusion,
+    )
+    return _Illustration(test.explanation.formula_latex, example, measure_info(key).reference)
 
 
 def _table(variable: Variable) -> FrequencyTable:
@@ -591,6 +609,8 @@ _ILLUSTRATIONS: Final[Mapping[str, Callable[[], _Illustration]]] = {
 def _illustration(key: str) -> _Illustration:
     if key in _SAMPLING_MEASURES:
         return _sampling_example(key)
+    if key in NORMALITY_TESTS:
+        return _normality_example(key)
     if key in _ILLUSTRATIONS:
         return _ILLUSTRATIONS[key]()
     return _measure_example(key)

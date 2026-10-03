@@ -109,6 +109,7 @@ __all__ = [
     "median",
     "missing_count",
     "mode",
+    "sample_mean_and_std_dev",
     "skewness",
     "standard_error",
     "std_dev",
@@ -270,6 +271,27 @@ def _sum_of_squares_text(values: Sequence[float], dispersion: _Dispersion) -> st
         f"Σ(xᵢ − x̄)² = {terms} = {dispersion.sum_of_squares_text()}", abbreviated, len(values)
     )
     return f"x̄ = {mean_text} ; {squares}"
+
+
+def sample_mean_and_std_dev(variable: Variable) -> tuple[float, float] | None:
+    """x̄ y s, con n − 1, de una variable métrica: los mismos que dan la media y la desviación.
+
+    Los usan las pruebas de normalidad, que se definen con la desviación típica muestral sea cual
+    sea el criterio de la base de la varianza (Anexo A.8). Salen de la doble pasada corregida del
+    Anexo A.2, la de la varianza, así que la tarjeta de normalidad y la de descriptivos dicen las
+    mismas cifras. ``None`` con menos de dos valores o si alguno de los dos no cabe en un doble.
+
+    Referencia: Lind, Marchal y Wathen, cap. 3.
+    """
+    values = variable.numeric_values()
+    if len(values) < 2:
+        return None
+    dispersion = _variable_dispersion(variable)
+    mean_value, _ = _representable(dispersion.scaled_mean, dispersion.exponent)
+    deviation, _ = dispersion.std_dev(len(values) - 1)
+    if mean_value is None or deviation is None:
+        return None
+    return mean_value, deviation
 
 
 def _metric_values(key: str, variable: Variable) -> tuple[float, ...]:

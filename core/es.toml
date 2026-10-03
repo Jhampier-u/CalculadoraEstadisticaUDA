@@ -178,6 +178,22 @@ definicion = "Precisión que permite una muestra del tamaño indicado: la semiam
 referencia = "Lind, cap. 9; Cochran (1977)."
 termino_glosario = "Margen de error"
 
+# Prueba de normalidad (reunión de avance del 30 de septiembre de 2026; Anexo A.8 de la ERS v1.8).
+[catalogo.medidas.anderson_darling]
+nombre = "Prueba de Anderson-Darling"
+definicion = "Compara la distribución acumulada de los datos con la de una normal de su misma media y desviación típica, dando más peso a lo que ocurre en las colas. Se recomienda con más de 30 datos."
+referencia = "Anderson y Darling (1954); D'Agostino y Stephens (1986), Goodness-of-Fit Techniques, tabla 4.9."
+
+[catalogo.medidas.kolmogorov_smirnov]
+nombre = "Prueba de Kolmogórov-Smirnov"
+definicion = "Mide la mayor distancia entre la distribución acumulada de los datos y la de una normal de su misma media y desviación típica. Se recomienda con más de 50 datos."
+referencia = "Lilliefors (1967); Dallal y Wilkinson (1986); Stephens (1974)."
+
+[catalogo.medidas.shapiro_wilk]
+nombre = "Prueba de Shapiro-Wilk"
+definicion = "Mide cuánto se parecen los datos ordenados a los que cabría esperar de una distribución normal. Es la de mayor potencia: la que mejor detecta que unos datos no son normales. Se recomienda con menos de 50 datos."
+referencia = "Shapiro y Wilk (1965); Royston (1995), algoritmo AS R94, Applied Statistics 44(4)."
+
 # ─────────────────────────── core/compatibility.py ───────────────────────────
 # La matriz, qué escalas admite cada medida y cada gráfico, está en core/compatibility.py; aquí, cómo
 # se nombran y por qué no admiten las demás escalas.
@@ -195,6 +211,7 @@ ordena = "ordena las observaciones de menor a mayor, {sin_orden}"
 resta = "restar categorías no tiene sentido, porque la distancia entre dos de ellas no está definida."
 suma = "y las categorías no se pueden sumar."
 distancias = "mide distancias a la media, y la distancia entre dos categorías no está definida."
+normal = "compara los datos con una distribución normal, que es la de una variable métrica: las categorías no tienen distancias ni media."
 medida_desconocida = "{clave!r} no es una medida que el motor calcule. Disponibles: {disponibles}."
 aviso_pastel = "El gráfico de pastel tiene {sectores} sectores, más de {limite}: los pequeños no se distinguen. Puede reunir las categorías menos frecuentes en «Otros» (Tabla 18)."
 sin_fundamento = "{clave} rechaza una escala sin explicar por qué"
@@ -230,6 +247,9 @@ error_tipico = { sujeto = "el error típico de la media", fundamento = "se obtie
 asimetria = { sujeto = "el coeficiente de asimetría", fundamento = "{distancias}" }
 curtosis = { sujeto = "el coeficiente de curtosis", fundamento = "{distancias}" }
 tabla_frecuencias = { sujeto = "la tabla de frecuencias" }
+anderson_darling = { sujeto = "la prueba de Anderson-Darling", fundamento = "{normal}" }
+kolmogorov_smirnov = { sujeto = "la prueba de Kolmogórov-Smirnov", fundamento = "{normal}" }
+shapiro_wilk = { sujeto = "la prueba de Shapiro-Wilk", fundamento = "{normal}" }
 
 # Tabla 18: el nombre y el sujeto de cada gráfico, sus condiciones y, donde la tabla lo dice, por qué
 # una escala no lo admite, por qué exige agrupar antes en intervalos y el aviso que lo acompaña.
@@ -509,3 +529,26 @@ correccion_aplicada = "Corrección por población finita de Cochran aplicada, co
 alternativa_sin_correccion = "Sin la corrección por población finita harían falta {n}."
 aviso_censo = "El tamaño exigido, {n}, supera el 50 % de la población (N = {poblacion}): conviene plantearse un censo (RF-MUE-07)."
 correccion_del_margen = "Margen multiplicado por el factor de corrección de población finita, con N = {poblacion} (Anexo A.6)."
+
+# Prueba de normalidad (Anexo A.8 de la ERS v1.8). Petición del solicitante en la reunión de avance
+# del 30 de septiembre de 2026: por variable, y lo importante es el valor p.
+[normalidad]
+nombre_anderson_darling = "Anderson-Darling"
+nombre_kolmogorov_smirnov = "Kolmogórov-Smirnov"
+nombre_shapiro_wilk = "Shapiro-Wilk"
+simbolo_anderson_darling = "A²"
+simbolo_kolmogorov_smirnov = "D"
+simbolo_shapiro_wilk = "W"
+criterio_comun = "Hipótesis nula: los datos proceden de una distribución normal. Nivel de significación α = 0.05: si el valor p es menor, se rechaza la normalidad. La media y la desviación típica son las de la muestra, con n − 1, sea cual sea el criterio de la base de la varianza."
+criterio_anderson_darling = "{comun} Estadístico A² sin ajustar, como lo dan Minitab y R; el valor p sale del estadístico ajustado A*² = A²(1 + 0.75/n + 2.25/n²) con las fórmulas de D'Agostino y Stephens (1986)."
+criterio_kolmogorov_smirnov = "{comun} Como la media y la desviación típica se estiman de la propia muestra, el valor p no es el de la prueba clásica, que los da por conocidos, sino el de Lilliefors: la aproximación de Dallal y Wilkinson (1986), y la de Stephens (1974) cuando pasa de 0.1."
+criterio_shapiro_wilk = "{comun} Coeficientes y valor p del algoritmo AS R94 de Royston (1995), en doble precisión, como R."
+conclusion_rechaza = "p = {p} < 0.05: se rechaza la hipótesis de normalidad. Los datos no se ajustan a una distribución normal."
+conclusion_no_rechaza = "p = {p} ≥ 0.05: no se rechaza la hipótesis de normalidad. Los datos son compatibles con una distribución normal; la prueba no demuestra que lo sean."
+no_recomendada = "Con n = {n} se recomienda {recomendadas}: {rangos}"
+rangos = "Anderson-Darling con más de 30 datos, Kolmogórov-Smirnov con más de 50 y Shapiro-Wilk con menos de 50."
+y = "y"
+fuera_de_dominio_minimo = "La prueba de {prueba} exige al menos {minimo} valores válidos, y hay {n}."
+fuera_de_dominio_maximo = "La prueba de Shapiro-Wilk admite hasta {maximo} valores válidos, y hay {n}: más allá, el algoritmo de Royston no garantiza su valor p."
+sin_variacion = "Todos los valores son iguales: no hay distribución que comparar con una normal."
+no_representable = "La media o la desviación típica no caben en un número de doble precisión."
