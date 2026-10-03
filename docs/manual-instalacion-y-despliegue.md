@@ -1,6 +1,6 @@
 # Manual de instalación y despliegue
 
-Calculadora Estadística UDA · motor 1.1.0 · ERS v1.7, apartados 4.8, 6.3 y 6.4
+Calculadora Estadística UDA · motor 1.2.0 · ERS v1.8, apartados 4.8, 6.3 y 6.4
 
 Este manual es para quien instala y opera la aplicación en un servidor. Explica qué hace falta, cómo
 se configura, y cómo se arranca, se para y se actualiza. Los detalles de cada pieza, con sus
@@ -191,7 +191,7 @@ Compose reconstruye la imagen y sustituye solo los contenedores que cambian; los
 tocan. El proxy no arranca hasta que la aplicación nueva responde a su comprobación de estado.
 
 - **Volver atrás**: vuelva al commit anterior y repita la orden. La imagen se identifica por la
-  versión del proyecto (`ce-uda:1.1.0`).
+  versión del proyecto (`ce-uda:1.2.0`).
 - **Base anterior al E-28, sin autenticación**: no hay que hacer nada. El arranque de `mongo` crea el
   usuario de la aplicación sobre los datos que ya hay (`docker compose logs mongo | grep "usuario de la aplicación"`).
 - **Cambio de versión del motor**: los análisis guardados con una versión anterior avisan al abrirlos

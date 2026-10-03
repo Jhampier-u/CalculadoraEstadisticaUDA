@@ -1,6 +1,7 @@
 # Referencia independiente en R para el nivel 2 de la batería de validación
-# (apartado 7.3.2 de la ERS). Lo invoca tests/validation/bateria.py; no depende
-# de ningún paquete fuera de la instalación base de R.
+# (apartado 7.3.2 de la ERS). Lo invoca tests/validation/bateria.py. Desde la
+# ERS v1.8 necesita el paquete nortest, de CRAN, para las pruebas de
+# Anderson-Darling y de Lilliefors (Anexo A.8); lo demás es la instalación base.
 #
 #   Rscript --vanilla referencia.R <entrada.bin> <salida.tsv>
 #
@@ -21,6 +22,10 @@
 
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) != 2L) stop("uso: Rscript referencia.R <entrada.bin> <salida.tsv>")
+if (!requireNamespace("nortest", quietly = TRUE)) {
+  stop("falta el paquete nortest, que da las pruebas de Anderson-Darling y de Lilliefors: ",
+       "instálelo con install.packages(\"nortest\")")
+}
 
 entrada <- file(args[[1L]], "rb")
 entero <- function(n) readBin(entrada, "integer", n = n, size = 4L, endian = "little")
@@ -97,7 +102,29 @@ for (i in seq_len(k)) {
     medidas[[paste0("percentil", sufijo)]] <-
       quantile(y, probs = percentiles / 100, type = tipo, names = FALSE)
   }
+  # Anexo A.8: las pruebas de normalidad, con los dominios del motor. Fuera de ellos, o sin
+  # variación, no son calculables: NA. Un error de R también da NA, y la batería lo señala como
+  # discrepancia si el motor sí la calcula.
+  variable <- n > 0L && diff(range(y)) > 0
+  prueba <- function(dominio, f) {
+    if (!(variable && dominio)) return(NULL)
+    tryCatch(f(y), error = function(e) NULL)
+  }
+  sw <- prueba(n >= 3L && n <= 5000L, shapiro.test)
+  ad <- prueba(n >= 8L, nortest::ad.test)
+  li <- prueba(n >= 5L, nortest::lillie.test)
+  estadistico <- function(r) if (is.null(r)) NA_real_ else unname(r$statistic)
+  valor_p <- function(r) if (is.null(r)) NA_real_ else r$p.value
+  medidas$shapiro_w <- estadistico(sw)
+  medidas$shapiro_p <- valor_p(sw)
+  medidas$anderson_a2 <- estadistico(ad)
+  medidas$anderson_p <- valor_p(ad)
+  medidas$lilliefors_d <- estadistico(li)
+  medidas$lilliefors_p <- valor_p(li)
+  # Los cuantiles teóricos del gráfico Q-Q de los datos ordenados: los de qqnorm.
+  medidas$qq_teoricos <- if (variable && n >= 2L) qnorm(ppoints(n)) else numeric(0)
   lineas[[i]] <- paste(i - 1L, names(medidas), vapply(medidas, texto, ""), sep = "\t")
 }
 
-writeLines(c(paste("#", R.version.string), unlist(lineas)), args[[2L]], useBytes = TRUE)
+version <- paste(R.version.string, "· nortest", as.character(packageVersion("nortest")))
+writeLines(c(paste("#", version), unlist(lineas)), args[[2L]], useBytes = TRUE)

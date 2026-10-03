@@ -69,7 +69,7 @@ from core.models import (
     Variable,
     VarianceBasis,
 )
-from core.normality import NORMALITY_TESTS, normality_test
+from core.normality import NORMALITY_TESTS, normality_test, qq_plot
 from core.sampling import sample_size_for_proportion
 from core.scales import Typing, type_variable
 
@@ -293,6 +293,15 @@ def _normality_example(key: str) -> _Illustration:
         conclusion=test.conclusion,
     )
     return _Illustration(test.explanation.formula_latex, example, measure_info(key).reference)
+
+
+def _qq_example() -> _Illustration:
+    """El gráfico Q-Q del Puntaje del Anexo B.1, con la explicación que escribe el núcleo."""
+    plot = qq_plot(_REFERENCE_VARIABLE)
+    assert plot is not None
+    explanation = plot.explanation
+    example = text("tutorial", "ejemplo_qq", sustitucion=explanation.substitution)
+    return _Illustration(explanation.formula_latex, example, explanation.reference)
 
 
 def _table(variable: Variable) -> FrequencyTable:
@@ -602,6 +611,7 @@ _ILLUSTRATIONS: Final[Mapping[str, Callable[[], _Illustration]]] = {
     "variable_metrica": _metric_variable_example,
     "variable_nominal": _nominal_variable_example,
     "variable_ordinal": _ordinal_variable_example,
+    "grafico_qq": _qq_example,
 }
 """Las ilustraciones que no son la explicación de una sola medida. Las familias son las del núcleo."""
 

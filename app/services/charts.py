@@ -45,6 +45,8 @@ from app.schemas.charts import CORE_LINE_ORDER, Chart, ChartRequest, LineSeriesD
 from app.schemas.charts import LineOrder as ApiLineOrder
 from app.schemas.common import CORE_CHART
 from app.schemas.errors import ErrorDetail
+from app.schemas.normality import QQPlotData
+from app.services.presentation import present_number
 from app.services.results import (
     box_plot_result,
     core_intervals,
@@ -83,10 +85,12 @@ __all__ = [
     "MARKERS_UP_TO",
     "OUTLINE",
     "PALETTE",
+    "QQChart",
     "chart_id",
     "chart_response",
     "frequency_listing",
     "point_listing",
+    "qq_chart",
     "sector_colors",
 ]
 
@@ -782,6 +786,87 @@ def chart_id(body: ChartRequest, *, dataset_modified_at: datetime) -> str:
         identity, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
     )
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:24]
+
+
+# ─────────────────────────────── el gráfico Q-Q normal ───────────────────────────────
+
+
+@dataclass(frozen=True, slots=True)
+class QQChart:
+    """La figura del gráfico Q-Q normal de una variable, con sus rótulos y su descripción."""
+
+    title: str
+    x_label: str
+    y_label: str
+    case_count: int
+    specification: dict[str, Any]
+    alt_text: str
+
+
+def qq_chart(variable: Variable, qq: QQPlotData, *, decimals: int) -> QQChart:
+    """El gráfico Q-Q normal que acompaña a la prueba de normalidad (Anexo A.8, ERS v1.8).
+
+    Como los demás gráficos, la figura se construye en el servidor y Plotly solo la dibuja
+    (RF-GRA-06): los puntos son los cuantiles teóricos y los datos ordenados que dio el núcleo, y
+    la recta de la normal ajustada se traza entre los dos extremos que también dio el núcleo. La
+    descripción alternativa (RF-GRA-09) dice la recta con los decimales del convenio.
+    """
+    case_count = len(qq.observed)
+    title = text("graficos", "titulo_qq", variable=variable.name)
+    x_label = text("graficos", "eje_qq_teorico")
+    y_label = _axis_label(variable)
+    mean = present_number(qq.intercept, decimals)
+    deviation = present_number(qq.slope, decimals)
+    points = {
+        "type": "scatter",
+        "mode": "markers",
+        "name": text("graficos", "qq_puntos"),
+        "x": list(qq.theoretical),
+        "y": list(qq.observed),
+        "marker": {"color": PALETTE[0], "size": 7, "line": {"color": OUTLINE, "width": 0.5}},
+        "hovertemplate": "z = %{x:.3f}<br>%{y}<extra></extra>",
+    }
+    line = {
+        "type": "scatter",
+        "mode": "lines",
+        "name": text("graficos", "qq_recta", media=mean, desviacion=deviation),
+        "x": list(qq.line_x),
+        "y": list(qq.line_y),
+        "line": {"color": PALETTE[4], "width": 2},
+        "hoverinfo": "skip",
+    }
+    layout: dict[str, Any] = {
+        "template": _template(),
+        "title": {"text": title, "subtitle": {"text": text("graficos", "casos", casos=case_count)}},
+        "separators": _SEPARATORS,
+        "xaxis": {"automargin": True, "title": {"text": x_label}, "zeroline": False},
+        "yaxis": {"automargin": True, "title": {"text": y_label}},
+        # Arriba a la izquierda, donde un gráfico Q-Q no tiene puntos.
+        "legend": {
+            "x": 0.01,
+            "y": 0.99,
+            "xanchor": "left",
+            "yanchor": "top",
+            "bgcolor": "#FFFFFF",
+            "bordercolor": OUTLINE,
+            "borderwidth": 1,
+        },
+    }
+    return QQChart(
+        title=title,
+        x_label=x_label,
+        y_label=y_label,
+        case_count=case_count,
+        specification={"data": [points, line], "layout": layout},
+        alt_text=text(
+            "graficos",
+            "alt_qq",
+            variable=variable.name,
+            casos=case_count,
+            media=mean,
+            desviacion=deviation,
+        ),
+    )
 
 
 def chart_response(body: ChartRequest, variables: Mapping[str, TypedVariable]) -> Chart:

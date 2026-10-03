@@ -1,6 +1,6 @@
 # Revisión de conformidad con la ERS (E-28)
 
-Calculadora Estadística UDA · 16 de septiembre de 2026, puesta al día el mismo día tras la fase de corrección, el 17 tras el despliegue sin caché del E-30 y **el 17 de nuevo tras integrar el motor 1.1.0, el paquete de robustez, la ERS v1.4 y después la v1.5, el rediseño de la interfaz y las funciones B y C que faltaban** · ERS v1.5, apartado 4 completo
+Calculadora Estadística UDA · 16 de septiembre de 2026, puesta al día el mismo día tras la fase de corrección, el 17 tras el despliegue sin caché del E-30 y **el 17 de nuevo tras integrar el motor 1.1.0, el paquete de robustez, la ERS v1.4 y después la v1.5, el rediseño de la interfaz y las funciones B y C que faltaban** · ERS v1.5, apartado 4 completo; **puesta al día el 3 de octubre de 2026 con la ERS v1.8**, que añade el apartado 4.2.12 (prueba de normalidad)
 
 ## Veredicto
 
@@ -11,6 +11,11 @@ De los **113 requisitos de prioridad A** del apartado 4:
 | Cumplidos | 71 | 74 | 109 | 111 | **111** |
 | Parciales | 41 | 39 | 4 | 2 | **2** |
 | Incumplidos | 1 | 0 | 0 | 0 | **0** |
+
+**ERS v1.8 (3 de octubre de 2026).** La prueba de normalidad añade seis requisitos A, RF-NOR-01 a
+RF-NOR-06, y uno B, RF-NOR-07. Los seis A se cumplen
+([«4.2.12 Prueba de normalidad»](#4212-prueba-de-normalidad-ers-v18)): son ya **119 requisitos A,
+117 cumplidos y los mismos 2 parciales**, que no dependen del código.
 
 **La tanda del 17 de septiembre no cambia ningún veredicto de prioridad A.** Lo que traía —la
 asimetría y la curtosis, las advertencias de RF-CAL-10, el glosario completo, la robustez de la
@@ -74,6 +79,7 @@ no coincidir con la vista previa. Está corregido y probado.
 | 4.2.9 Exportación de resultados | 5 | 5 | 0 | 0 |
 | 4.2.10 Tutorial y ayuda | 4 | 4 | 0 | 0 |
 | 4.2.11 Sesiones, cuentas y persistencia | 6 | 6 | 0 | 0 |
+| 4.2.12 Prueba de normalidad (ERS v1.8) | 6 | 6 | 0 | 0 |
 | 4.3 Usabilidad | 3 | 2 | 1 | 0 |
 | 4.4 Rendimiento | 4 | 4 | 0 | 0 |
 | 4.5 Base de datos lógica | 3 | 3 | 0 | 0 |
@@ -84,7 +90,7 @@ no coincidir con la vista previa. Está corregido y probado.
 | 4.7.5 Portabilidad | 3 | 3 | 0 | 0 |
 | 4.7.6 Accesibilidad | 0 | — | — | — |
 | 4.7.7 Internacionalización y formato numérico | 2 | 2 | 0 | 0 |
-| **Total** | **113** | **111** | **2** | **0** |
+| **Total** | **119** | **117** | **2** | **0** |
 
 ## Método
 
@@ -279,6 +285,20 @@ vueltas a verificar se cita la prueba por su nombre, y un script comprobó que c
 | RF-SES-08 | Cumplido | `test_rutas_cuenta.py:345` (tres acciones y nada en MongoDB), `:658`; sin cuenta, `test_rutas_rejilla.py:633`. | — |
 | RF-SES-09 | Cumplido (inspección) | `app/repositories/documents.py:252-270` (`extra="forbid"`); sesión anónima con HMAC; registros sin IP ni correo. `test_documentos.py:125`. | — |
 | RF-SES-10 | Cumplido | Todas las lecturas filtran por propietario. `test_rutas_conjuntos.py:167`; `test_rutas_calculo.py:212`; `test_rutas_rejilla.py:289`; `test_rutas_cuenta.py:303`; `test_rutas_admin.py:186, 200`. | — |
+
+### 4.2.12 Prueba de normalidad (ERS v1.8)
+
+Pedida por el solicitante en la reunión de avance del 30 de septiembre de 2026 (errata E-24). Las
+pruebas citadas son las del repositorio a 3 de octubre de 2026.
+
+| Requisito | Veredicto | Evidencia | Qué falta |
+|---|---|---|---|
+| RF-NOR-01 | Cumplido | Tipo de cálculo propio en la zona C y tarjeta por variable: `test_rutas_lienzo.py::test_la_prueba_de_normalidad_anade_su_tarjeta_con_lo_que_da_la_interfaz`; `POST /api/v1/normality`: `test_rutas_normalidad.py::test_la_prueba_lee_los_datos_guardados_y_da_los_valores_del_anexo_b9`. | — |
+| RF-NOR-02 | Cumplido | Las tres pruebas, siempre ofrecidas: `test_seleccion.py::test_con_una_metrica_se_ofrecen_las_tres_pruebas_y_cuales_recomienda_el_acta`. Sus valores, los de R a 10⁻¹² (`test_normalidad.py::test_el_estadistico_y_el_valor_p_son_los_del_anexo_b9`) y a 10⁻¹⁰ en los 500 conjuntos del nivel 2 ([`validacion-numerica.md`](validacion-numerica.md)). | — |
+| RF-NOR-03 | Cumplido | `test_normalidad.py::test_la_recomendacion_por_tamano_es_la_del_acta`, `::test_una_prueba_fuera_de_su_recomendacion_se_calcula_y_lo_advierte`; en la zona D, `test_seleccion.py::test_con_variables_de_distinto_n_la_nota_dice_para_cuales_se_recomienda` y `test_rutas_seleccion.py::test_en_normalidad_una_metrica_ofrece_las_tres_pruebas_con_su_recomendacion`. | — |
+| RF-NOR-04 | Cumplido | `test_normalidad.py::test_cada_prueba_da_tambien_n_la_media_y_la_desviacion_tipica`, `::test_la_conclusion_dice_lo_que_permite_decir_la_prueba`; `test_servicio_normalidad.py::test_un_valor_p_que_con_los_decimales_se_leeria_cero_va_en_notacion_cientifica`; la Tabla 45 por la interfaz, `test_anexo_b_api.py::test_b9_pruebas_de_normalidad_tabla_45`. | — |
+| RF-NOR-05 | Cumplido | `test_normalidad.py::test_fuera_de_su_dominio_la_prueba_no_es_calculable_y_dice_por_que`, `::test_sin_variacion_no_hay_prueba`; solo métricas, `test_compatibilidad.py::test_las_pruebas_de_normalidad_solo_admiten_la_escala_metrica` y `test_rutas_seleccion.py::test_en_normalidad_una_nominal_no_ofrece_pruebas_y_su_consulta_explica_el_motivo`. | — |
+| RF-NOR-06 | Cumplido | Escenarios de las tres pruebas en `test_explicabilidad.py`; en la tarjeta, `test_lienzo_normalidad.py::test_cada_prueba_tiene_su_explicacion_con_la_conclusion_como_resultado`; en el PDF, `test_exportacion_normalidad.py::test_las_explicaciones_de_las_pruebas_y_del_grafico_q_q_solo_van_si_se_piden`. | — |
 
 ### 4.3 Usabilidad
 

@@ -11,7 +11,8 @@ respuesta con la tabla correspondiente:
 - B.5, Tabla 39: la de Facultad, con el ajuste por redondeo de RF-FRE-07;
 - B.6, Tabla 40: los cinco casos de muestreo;
 - B.7, Tabla 41: los nueve casos negativos;
-- B.8, Tablas 43 y 44: la variable ordinal Satisfacción.
+- B.8, Tablas 43 y 44: la variable ordinal Satisfacción;
+- B.9, Tabla 45: las tres pruebas de normalidad sobre Puntaje y dos conjuntos del NIST (ERS v1.8).
 
 El E-16 nombra las Tablas 36 a 40; el criterio 3 dice «el juego de datos del Anexo B», y el
 anexo incluye desde la v1.1 los casos negativos y el conjunto ordinal. Se comprueban todos.
@@ -30,7 +31,9 @@ Escritas antes que la implementación.
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -38,6 +41,10 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "validation"))
+
+from nist import leer
 
 pytestmark = pytest.mark.integration
 
@@ -436,3 +443,60 @@ def test_b8_variable_ordinal_tablas_43_y_44(api: TestClient) -> None:
         assert caja[campo] == esperado, campo
     # «Caja: valores atípicos — No se calculan»: la caja ordinal no los tiene.
     assert "atipicos" not in caja and "valladoInferior" not in caja
+
+
+# ─────────────────────────── B.9 (ERS v1.8) ───────────────────────────
+
+# Tabla 45: estadístico, valor p y si se rechaza la normalidad con α = 0.05, de cada prueba.
+TABLA_45 = {
+    "Puntaje (Tabla 35)": {
+        "shapiro_wilk": (0.916482, 0.048860, True),
+        "anderson_darling": (0.445520, 0.259445, False),
+        "kolmogorov_smirnov": (0.128637, 0.384232, False),
+    },
+    "Mavro (NIST)": {
+        "shapiro_wilk": (0.900797, 0.000511, True),
+        "anderson_darling": (1.668465, 0.000241, True),
+        "kolmogorov_smirnov": (0.144601, 0.010646, True),
+    },
+    "Michelso (NIST)": {
+        "shapiro_wilk": (0.988074, 0.513704, False),
+        "anderson_darling": (0.460764, 0.254957, False),
+        "kolmogorov_smirnov": (0.083424, 0.082890, False),
+    },
+}
+TABLA_45_RECOMENDADAS = {
+    "Puntaje (Tabla 35)": ["shapiro_wilk"],
+    "Mavro (NIST)": ["anderson_darling"],
+    "Michelso (NIST)": ["anderson_darling", "kolmogorov_smirnov"],
+}
+
+
+def test_b9_pruebas_de_normalidad_tabla_45(api: TestClient) -> None:
+    """Los tres conjuntos se cargan por la interfaz; los del NIST, leídos de sus archivos."""
+    datos: dict[str, list[float]] = {
+        "Puntaje (Tabla 35)": [float(p) for p in PUNTAJE],
+        "Mavro (NIST)": list(leer("Mavro").datos),
+        "Michelso (NIST)": list(leer("Michelso").datos),
+    }
+    for nombre, valores in datos.items():
+        conjunto = _cargar(api, nombre, [{"nombre": "X"}], [[v] for v in valores])
+        respuesta = api.post(
+            "/api/v1/normality",
+            json={"conjuntoId": conjunto, "variables": ["X"], "pruebas": list(TABLA_45[nombre])},
+        )
+        assert respuesta.status_code == 200, respuesta.text
+        (variable,) = respuesta.json()["variables"]
+        assert variable["pruebasRecomendadas"] == TABLA_45_RECOMENDADAS[nombre], nombre
+        for resultado in variable["resultados"]:
+            estadistico, valor_p, rechaza = TABLA_45[nombre][resultado["prueba"]]
+            obtenido = (_seis(resultado["estadistico"]), _seis(resultado["valorP"]))
+            assert obtenido == (estadistico, valor_p), (nombre, resultado["prueba"])
+            assert resultado["rechazaNormalidad"] is rechaza, (nombre, resultado["prueba"])
+    # El primer cuantil teórico del gráfico Q-Q del Puntaje.
+    conjunto = _anexo_b1(api)
+    respuesta = api.post(
+        "/api/v1/normality",
+        json={"conjuntoId": conjunto, "variables": ["Puntaje"], "pruebas": ["shapiro_wilk"]},
+    )
+    assert _seis(respuesta.json()["variables"][0]["qq"]["teoricos"][0]) == -2.036834

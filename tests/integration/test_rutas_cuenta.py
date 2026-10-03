@@ -802,9 +802,10 @@ def test_un_analisis_guardado_con_el_motor_0_1_0_avisa_y_su_recalculo_con_el_1_0
     7. Con los datos 0, 1, 2, 3 y 100 y el tipo 6, eso daba 3 clases, y la 1.0.0 da 2 (la cuenta
     está en ``tests/unit/test_frequency.py``). Se guarda la tabla calculada como la 0.1.0 y con esa
     versión, y «Mi cuenta» tiene que avisar del cambio, ofrecer recalcular y enseñar las dos. La
-    1.1.0 conserva ese cambio: solo añade la asimetría, la curtosis y advertencias.
+    1.1.0 conserva ese cambio: solo añade la asimetría, la curtosis y advertencias; y la 1.2.0
+    también: solo añade las pruebas de normalidad y el gráfico Q-Q (ERS v1.8).
     """
-    assert ENGINE_VERSION == "1.1.0"
+    assert ENGINE_VERSION == "1.2.0"
     _entrar(pantalla, buzon)
     conjunto = pantalla.cliente.post(
         "/api/v1/datasets",

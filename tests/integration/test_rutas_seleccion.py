@@ -515,3 +515,49 @@ def test_la_pantalla_pinta_la_zona_d_con_las_variables_de_la_sesion(navegador: T
     contenido = por_id(raiz, "variables-contenido")
     assert contenido.get("hx-trigger") == "datos-cambiados from:body delay:600ms"
     assert _casillas(contenido, "variables") == {"Puntaje": False, "Facultad": False}
+
+
+# ─────────────────────────────── prueba de normalidad (ERS v1.8) ───────────────────────────────
+
+
+def test_en_normalidad_una_metrica_ofrece_las_tres_pruebas_con_su_recomendacion(
+    navegador: TestClient,
+) -> None:
+    """Recomendar, no impedir: las tres se ofrecen, cada una dice si el acta la recomienda."""
+    _, raiz = _zona_d(navegador, modulo="normalidad", variables="Puntaje")
+    assert _casillas(raiz, "pruebas") == {
+        "anderson_darling": False,
+        "kolmogorov_smirnov": False,
+        "shapiro_wilk": False,
+    }
+    (casilla,) = raiz.buscar(lambda n: n.get("id") == "prueba-shapiro_wilk")
+    nota = por_id(raiz, str(casilla.get("aria-describedby")))
+    assert nota.texto() == _t("prueba_recomendada_una", n=24)
+    assert (_casillas(raiz, "medidas"), _casillas(raiz, "graficos")) == ({}, {})
+    assert _calcular(raiz) == []
+    _, raiz = _zona_d(navegador, modulo="normalidad", variables="Puntaje", pruebas="shapiro_wilk")
+    assert _casillas(raiz, "pruebas")["shapiro_wilk"] is True
+    assert len(_calcular(raiz)) == 1
+
+
+def test_en_normalidad_una_nominal_no_ofrece_pruebas_y_su_consulta_explica_el_motivo(
+    navegador: TestClient,
+) -> None:
+    _, raiz = _zona_d(navegador, modulo="normalidad", variables=["Puntaje", "Facultad"])
+    assert _casillas(raiz, "pruebas") == {}
+    assert _consultables(raiz, "prueba") == [
+        "anderson_darling",
+        "kolmogorov_smirnov",
+        "shapiro_wilk",
+    ]
+    consulta = navegador.post(
+        "/fragmentos/variables/motivo",
+        data={
+            "modulo": "normalidad",
+            "variables": ["Puntaje", "Facultad"],
+            "prueba": "shapiro_wilk",
+        },
+        headers=HX,
+    )
+    assert consulta.status_code == 200, consulta.text
+    assert "«Facultad» es nominal" in analizar(consulta.text).texto()

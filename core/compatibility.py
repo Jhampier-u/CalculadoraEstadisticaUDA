@@ -290,6 +290,11 @@ _MEASURE_RULES: dict[str, MeasureRule] = {
 """El registro de la matriz de medidas. Solo se escribe aquí; el resto lee :data:`MEASURE_RULES`."""
 
 MEASURE_RULES: Mapping[str, MeasureRule] = MappingProxyType(_MEASURE_RULES)
+"""Las medidas de la Tabla 16 y los dos elementos de un análisis que no son medidas.
+
+Es de solo lectura. Una medida nueva añade aquí su fila, que es parte de su registro en el
+núcleo (RNF-MAN-06): véase :mod:`core.catalog`.
+"""
 
 _NORMALITY_RULES: dict[str, MeasureRule] = {
     rule.key: rule
@@ -306,11 +311,6 @@ NORMALITY_RULES: Mapping[str, MeasureRule] = MappingProxyType(_NORMALITY_RULES)
 
 Es una tabla aparte de :data:`MEASURE_RULES` para que ningún análisis descriptivo pueda pedir una
 prueba como si fuera una medida: tienen su propio tipo de cálculo y su propio resultado.
-"""
-"""Las medidas de la Tabla 16 y los dos elementos de un análisis que no son medidas.
-
-Es de solo lectura. Una medida nueva añade aquí su fila, que es parte de su registro en el
-núcleo (RNF-MAN-06): véase :mod:`core.catalog`.
 """
 
 

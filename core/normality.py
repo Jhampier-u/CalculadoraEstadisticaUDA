@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Final, Literal, get_args
 
@@ -54,6 +54,7 @@ __all__ = [
     "QQPlot",
     "normality_test",
     "qq_plot",
+    "recommendation_ranges",
     "recommended_tests",
 ]
 
@@ -127,9 +128,15 @@ class QQPlot:
     observed: tuple[float, ...]
     intercept: float
     slope: float
+    line_x: tuple[float, float]
+    """Los extremos de la recta en el eje teórico: el menor y el mayor cuantil."""
+
+    line_y: tuple[float, float]
+    """x̄ + s·z en esos extremos: la pantalla dibuja la recta sin calcular nada."""
+
+    explanation: Explanation
     used_n: int
     missing_n: int = 0
-    labels: tuple[str, ...] = field(default=())
 
 
 # ─────────────────────────────── las recomendaciones ───────────────────────────────
@@ -138,6 +145,11 @@ class QQPlot:
 def recommended_tests(n: int) -> tuple[NormalityTestKey, ...]:
     """Las pruebas que el acta recomienda para n datos, en su orden. Siempre hay al menos una."""
     return tuple(key for key in NORMALITY_TESTS if _RECOMMENDED[key](n))
+
+
+def recommendation_ranges() -> str:
+    """Cuándo recomienda cada prueba el acta, en una frase: la misma que cierran sus advertencias."""
+    return _text("normalidad", "rangos")
 
 
 _TEXT_KEYS: Final[Mapping[NormalityTestKey, tuple[str, str, str]]] = MappingProxyType(
@@ -418,6 +430,12 @@ _FORMULAS: Final[Mapping[NormalityTestKey, str]] = MappingProxyType(
 )
 
 
+_QQ_FORMULA: Final = (
+    r"z_{(i)} = \Phi^{-1}\left(\frac{i-a}{n+1-2a}\right),\quad a = \begin{cases}"
+    r" 3/8 & n \le 10 \\ 1/2 & n > 10 \end{cases},\qquad y = \bar{x} + s\,z"
+)
+
+
 def _convention(key: NormalityTestKey) -> str:
     return _text("normalidad", _TEXT_KEYS[key][2], comun=_text("normalidad", "criterio_comun"))
 
@@ -553,13 +571,30 @@ def qq_plot(variable: Variable) -> QQPlot | None:
     moments = sample_mean_and_std_dev(variable)
     if n < 2 or moments is None or moments[1] == 0.0:
         return None
+    mean_value, deviation = moments
     offset = 3 / 8 if n <= 10 else 1 / 2
     theoretical = tuple(float(ndtri((i - offset) / (n + 1 - 2 * offset))) for i in range(1, n + 1))
+    line_x = (theoretical[0], theoretical[-1])
+    a = "3/8" if n <= 10 else "1/2"
+    substitution = (
+        f"n = {n} ; a = {a} ; z₁ = Φ⁻¹((1 − {a}) / ({n} + 1 − 2·{a})) = "
+        f"{format_number(theoretical[0])} ; z₍ₙ₎ = {format_number(theoretical[-1])} ; "
+        f"y = x̄ + s·z = {format_number(mean_value)} + {format_number(deviation)}·z"
+    )
     return QQPlot(
         theoretical=theoretical,
         observed=tuple(values),
-        intercept=moments[0],
-        slope=moments[1],
+        intercept=mean_value,
+        slope=deviation,
+        line_x=line_x,
+        line_y=(mean_value + deviation * line_x[0], mean_value + deviation * line_x[1]),
+        explanation=Explanation(
+            definition=_text("normalidad", "qq_definicion"),
+            formula_latex=_QQ_FORMULA,
+            convention=_text("normalidad", "qq_criterio"),
+            substitution=substitution,
+            reference=_text("normalidad", "qq_referencia"),
+        ),
         used_n=variable.valid_n,
         missing_n=variable.missing_n,
     )

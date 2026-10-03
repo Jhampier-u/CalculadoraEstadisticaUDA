@@ -30,6 +30,7 @@ from app.services.selection import (
     chart_reasons,
     measure_groups,
     measure_reasons,
+    normality_reasons,
     parse_percentiles,
 )
 from core.catalog import measure_info
@@ -41,6 +42,7 @@ from core.compatibility import (
     check_measure,
 )
 from core.models import ChartType, LineOrder, Scale
+from core.normality import NORMALITY_TESTS, recommendation_ranges
 from core.scales import TypedVariable, Typing, type_variable
 
 ETIQUETAS = {clave: measure_info(clave).label for clave in MEASURE_RULES}
@@ -352,8 +354,8 @@ def test_en_graficos_con_varias_variables_solo_se_ofrece_lo_que_admiten_todas() 
     assert [r.label for r in seleccion.withdrawn] == ["Histograma"]
 
 
-def test_frecuencias_y_muestra_no_ofrecen_medidas_ni_graficos() -> None:
-    modulos: tuple[Module, ...] = ("frecuencias", "muestra")
+def test_frecuencias_muestra_y_normalidad_no_ofrecen_medidas_ni_graficos() -> None:
+    modulos: tuple[Module, ...] = ("frecuencias", "muestra", "normalidad")
     for modulo in modulos:
         seleccion = _seleccion(
             modulo, variables=("Puntaje",), medidas=("media",), graficos=("caja",)
@@ -531,3 +533,92 @@ def test_ordenar_por_otra_variable_pide_cual_entre_las_que_tienen_orden() -> Non
     )
     assert not nominal.calculable
     assert nominal.order_variable is None
+
+
+# ─────────────────────────────── prueba de normalidad (ERS v1.8) ───────────────────────────────
+
+
+def _normalidad(
+    variables: tuple[str, ...] = (),
+    pruebas: tuple[str, ...] = (),
+    conjunto: list[TypedVariable] | None = None,
+) -> SelectionView:
+    return build_selection(
+        _conjunto() if conjunto is None else conjunto,
+        "normalidad",
+        SelectionRequest(variables=variables, tests=pruebas),
+        ETIQUETAS,
+    )
+
+
+def test_con_una_metrica_se_ofrecen_las_tres_pruebas_y_cuales_recomienda_el_acta() -> None:
+    """Recomendar, no impedir: las tres se ofrecen siempre, y cada una dice si es la recomendada."""
+    seleccion = _normalidad(("Puntaje",))
+    assert [opcion.key for opcion in seleccion.tests] == list(NORMALITY_TESTS)
+    assert [opcion.label for opcion in seleccion.tests] == [
+        measure_info(clave).label for clave in NORMALITY_TESTS
+    ]
+    notas = {opcion.key: opcion.note for opcion in seleccion.tests}
+    assert notas == {
+        "anderson_darling": text("pantalla", "prueba_no_recomendada_una", n=24),
+        "kolmogorov_smirnov": text("pantalla", "prueba_no_recomendada_una", n=24),
+        "shapiro_wilk": text("pantalla", "prueba_recomendada_una", n=24),
+    }
+    assert seleccion.tests_note == text(
+        "pantalla", "seleccion_pruebas_ayuda", rangos=recommendation_ranges()
+    )
+
+
+def test_con_variables_de_distinto_n_la_nota_dice_para_cuales_se_recomienda() -> None:
+    conjunto = [
+        type_variable("Puntaje", anexo_b.B1_PUNTAJE),
+        type_variable("Otra", anexo_b.B1_PUNTAJE),
+        type_variable("Grande", [float(i % 17) for i in range(60)]),
+    ]
+    mezcla = {o.key: o.note for o in _normalidad(("Puntaje", "Grande"), conjunto=conjunto).tests}
+    puntaje = text("pantalla", "variable_con_n", variable="Puntaje", n=24)
+    grande = text("pantalla", "variable_con_n", variable="Grande", n=60)
+    assert mezcla["shapiro_wilk"] == text(
+        "pantalla", "prueba_recomendada_algunas", si=puntaje, no=grande
+    )
+    assert mezcla["kolmogorov_smirnov"] == text(
+        "pantalla", "prueba_recomendada_algunas", si=grande, no=puntaje
+    )
+    iguales = {o.key: o.note for o in _normalidad(("Puntaje", "Otra"), conjunto=conjunto).tests}
+    assert iguales["shapiro_wilk"] == text("pantalla", "prueba_recomendada_todas")
+    assert iguales["anderson_darling"] == text("pantalla", "prueba_no_recomendada_ninguna")
+
+
+def test_con_una_variable_que_no_es_metrica_no_se_ofrece_ninguna_prueba_y_se_consulta_por_que() -> (
+    None
+):
+    """PR-3: la normal es una distribución de valores; las categorías no la tienen."""
+    seleccion = _normalidad(("Puntaje", "Facultad"), ("shapiro_wilk",))
+    assert seleccion.tests == ()
+    assert [opcion.key for opcion in seleccion.unavailable_tests] == list(NORMALITY_TESTS)
+    assert [retirada.label for retirada in seleccion.withdrawn] == [
+        measure_info("shapiro_wilk").label
+    ]
+    (motivo,) = normality_reasons(_conjunto(), ["Puntaje", "Facultad"], "shapiro_wilk")
+    assert "«Facultad» es nominal" in motivo
+    assert seleccion.withdrawn[0].reasons == (motivo,)
+    assert not seleccion.calculable
+
+
+def test_la_consulta_de_una_prueba_que_no_existe_se_rechaza() -> None:
+    with pytest.raises(SelectionError):
+        normality_reasons(_conjunto(), ["Puntaje"], "jarque_bera")
+
+
+def test_lo_que_se_prueba_es_lo_elegido_en_el_orden_del_selector() -> None:
+    seleccion = _normalidad(("Puntaje",), ("shapiro_wilk", "anderson_darling"))
+    assert seleccion.chosen_tests == ("anderson_darling", "shapiro_wilk")
+    assert [o.key for o in seleccion.tests if o.checked] == ["anderson_darling", "shapiro_wilk"]
+    assert seleccion.calculable
+    assert not _normalidad(("Puntaje",)).calculable
+    assert not _normalidad((), ("shapiro_wilk",)).calculable
+
+
+def test_cambiar_al_tamano_de_muestra_conserva_las_pruebas_elegidas() -> None:
+    peticion = SelectionRequest(variables=("Puntaje",), tests=("shapiro_wilk",))
+    assert ("pruebas", "shapiro_wilk") in peticion.kept("muestra")

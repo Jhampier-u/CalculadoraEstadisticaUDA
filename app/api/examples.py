@@ -42,6 +42,7 @@ from app.schemas.datasets import (
     ImportPreview,
 )
 from app.schemas.errors import ErrorBody, ErrorDetail
+from app.schemas.normality import NormalityRequest
 from app.schemas.sampling import SampleSizeRequest
 from app.services.analyses import build_analysis, compute_variables
 from app.services.catalog import catalog_response, core_editorial
@@ -55,6 +56,7 @@ from app.services.importing import (
     import_file,
     megabytes,
 )
+from app.services.normality import normality_response
 from app.services.results import (
     margin_of_error_result,
     rejection_detail,
@@ -82,6 +84,8 @@ __all__ = [
     "EXPORT_REQUESTS",
     "IMPORT_CREATED_RESPONSES",
     "IMPORT_PREVIEW_RESPONSES",
+    "NORMALITY_REQUESTS",
+    "NORMALITY_RESPONSES",
     "PUNTAJE_ANALYSIS_ID",
     "SAMPLE_SIZE_REQUESTS",
     "SAMPLE_SIZE_RESPONSES",
@@ -472,6 +476,38 @@ CHART_RESPONSES: dict[str, Example] = {
 }
 
 
+# ─────────────────────────────── normalidad ───────────────────────────────
+
+
+NORMALITY_REQUESTS: dict[str, Example] = {
+    "puntaje_tres_pruebas": _example(
+        "Las tres pruebas sobre Puntaje (Anexo B.9)",
+        {
+            "conjuntoId": B1_DATASET_ID,
+            "variables": ["Puntaje"],
+            "pruebas": ["anderson_darling", "kolmogorov_smirnov", "shapiro_wilk"],
+        },
+    ),
+}
+
+NORMALITY_RESPONSES: dict[str, Example] = {
+    "puntaje_tres_pruebas": _example(
+        "Con 24 datos, Shapiro-Wilk rechaza la normalidad",
+        _dump(
+            normality_response(
+                NormalityRequest.model_validate(
+                    NORMALITY_REQUESTS["puntaje_tres_pruebas"]["value"]
+                ),
+                _TYPED,
+            )
+        ),
+        "Con 24 datos el acta recomienda Shapiro-Wilk, y su valor p es menor que 0.05: se rechaza "
+        "la normalidad. Anderson-Darling y Kolmogórov-Smirnov no la rechazan, y advierten de que "
+        "no son las recomendadas para ese n.",
+    ),
+}
+
+
 # ─────────────────────────────── muestreo ───────────────────────────────
 
 _SAMPLE_SIZE_CASES: dict[str, tuple[str, dict[str, Any]]] = {
@@ -785,6 +821,23 @@ _ERRORS: dict[int, dict[str, Example]] = {
                     text("validacion", "percentiles_requeridos"),
                 )
             ),
+        ),
+        "normalidad_de_facultad": _example(
+            "Prueba de normalidad de Facultad",
+            _service_rejection(
+                lambda: normality_response(
+                    NormalityRequest.model_validate(
+                        {
+                            "conjuntoId": B1_DATASET_ID,
+                            "variables": ["Facultad"],
+                            "pruebas": ["shapiro_wilk"],
+                        }
+                    ),
+                    _TYPED,
+                )
+            ),
+            "Solo se prueba la normalidad de variables métricas: cada variable rechazada se señala "
+            "en su posición de la lista, con el motivo.",
         ),
         "histograma_de_facultad": _example(
             "Histograma de Facultad (Tabla 41)",

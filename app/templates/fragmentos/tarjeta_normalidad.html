@@ -1,0 +1,86 @@
+{# La tarjeta de la prueba de normalidad (ERS v1.8, Anexo A.8): por cada variable, n, media y desviación típica; las pruebas que recomienda el acta para su n; la tabla de las pruebas pedidas —estadístico, valor p y conclusión con α = 0.05—, cada una con su explicación (RF-EXP-01), y su gráfico Q-Q. Una variable que ha dejado de ser métrica o una prueba que no se puede calcular dicen por qué. Lo presentado es lo que da el servicio de POST /api/v1/normality, y lo mismo se exporta (RF-OUT-05). #}
+{% for bloque in tarjeta.normality %}
+<section class="tarjeta__variable normalidad-tarjeta" data-variable="{{ bloque.name }}" aria-labelledby="tarjeta-{{ n }}-normalidad-{{ bloque.position }}">
+  <div class="tarjeta__variable-cabecera">
+    <h4 class="tarjeta__variable-titulo" id="tarjeta-{{ n }}-normalidad-{{ bloque.position }}">{{ bloque.name }}</h4>
+    {% if bloque.rejection is none %}
+    <p class="tarjeta__recuentos">{{ t('tarjeta_recuentos', escala=t('escala_metrica'), validos=bloque.valid_n, omitidos=bloque.missing_n) }}</p>
+    {% endif %}
+  </div>
+  {% if bloque.rejection is not none %}
+  <p class="tarjeta__retirada">{{ bloque.rejection }}</p>
+  {% else %}
+  {% if bloque.mean is not none %}
+  <p class="normalidad-tarjeta__resumen">{{ t('normalidad_resumen', media=bloque.mean, desviacion=bloque.std_dev) }}</p>
+  {% endif %}
+  <p class="normalidad-tarjeta__recomendadas">{{ t('normalidad_recomendadas', n=bloque.valid_n, pruebas=bloque.recommended | join(', ')) }}</p>
+  {% set tabla_id = 'tarjeta-' ~ n ~ '-normalidad-' ~ bloque.position ~ '-tabla' %}
+  <div class="tabla-marco">
+    <table class="medidas normalidad" id="{{ tabla_id }}">
+      <caption class="visualmente-oculto">{{ t('normalidad_tabla_titulo', variable=bloque.name) }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{{ t('normalidad_prueba') }}</th>
+          <th scope="col">{{ t('normalidad_estadistico') }}</th>
+          <th scope="col">{{ t('normalidad_valor_p') }}</th>
+          <th scope="col"><span class="visualmente-oculto">{{ t('tabla_medidas_explicacion') }}</span></th>
+        </tr>
+      </thead>
+      {# Cada prueba es un grupo de dos filas: sus cifras y, debajo, a todo lo ancho, su conclusión con α = 0.05 y sus advertencias. #}
+      {% for fila in bloque.rows %}
+      <tbody class="normalidad__prueba" data-clave="{{ fila.key }}">
+        <tr class="medidas__fila medidas__fila--{{ 'calculada' if fila.reason is none else 'no_calculable' }}">
+          <th class="medidas__medida" scope="rowgroup">{{ fila.label }}{% if fila.recommended %} <span class="chip">{{ t('normalidad_recomendada') }}</span>{% endif %}</th>
+          {% if fila.reason is none %}
+          <td class="normalidad__cifra"><span class="medidas__numero">{{ fila.statistic }}</span></td>
+          <td class="normalidad__cifra"><span class="medidas__numero">{{ fila.p_value }}</span></td>
+          {% else %}
+          <td class="normalidad__cifra">—</td>
+          <td class="normalidad__cifra">—</td>
+          {% endif %}
+          <td class="medidas__acceso">
+            <button class="enlace-boton" type="button" popovertarget="tarjeta-{{ n }}-normalidad-{{ bloque.position }}-explicacion-{{ loop.index0 }}" aria-label="{{ t('como_se_calculo_nombre', medida=fila.label, variable=bloque.name) }}">{{ t('como_se_calculo') }}</button>
+          </td>
+        </tr>
+        <tr class="normalidad__conclusion">
+          <td colspan="4">
+            {% if fila.reason is none %}
+            <span class="normalidad__veredicto">{{ t('normalidad_conclusion_fila', veredicto=fila.verdict) }}</span>
+            {% for aviso in fila.warnings %}
+            <span class="medidas__advertencia">{{ aviso }}</span>
+            {% endfor %}
+            {% else %}
+            <span class="medidas__estado">{{ t('resultado_no_calculable') }}</span>
+            <span class="medidas__motivo">{{ fila.reason }}</span>
+            {% endif %}
+          </td>
+        </tr>
+      </tbody>
+      {% endfor %}
+    </table>
+  </div>
+  {% include "fragmentos/copiar_tabla.html" %}
+  {% endif %}
+</section>
+{% if bloque.figure_index is not none %}
+{# Su gráfico Q-Q, justo debajo: el acta dice que no es imprescindible, pero ayuda a leer la prueba. #}
+{% set figura = tarjeta.figures[bloque.figure_index] %}
+{% set f = 'tarjeta-' ~ n ~ '-figura-' ~ bloque.figure_index %}
+{% include "fragmentos/figura.html" %}
+{% endif %}
+{# Las explicaciones llegan con la tarjeta: la prueba no registra un análisis que consultar después. #}
+{% for fila in bloque.rows %}
+{% set panel = 'tarjeta-' ~ n ~ '-normalidad-' ~ bloque.position ~ '-explicacion-' ~ loop.index0 %}
+{% set nombre = t('como_se_calculo_nombre', medida=fila.label, variable=bloque.name) %}
+<div class="explicacion" id="{{ panel }}" popover="auto" role="dialog" aria-label="{{ nombre }}">
+  <div class="explicacion__cabecera">
+    <p class="explicacion__titulo">{{ nombre }}</p>
+    <button class="boton boton--discreto" type="button" popovertarget="{{ panel }}" popovertargetaction="hide">{{ t('explicacion_cerrar') }}</button>
+  </div>
+  <div class="explicacion__contenido">
+    {% set explicacion = fila.explanation %}
+    {% include "fragmentos/tarjeta_explicacion.html" %}
+  </div>
+</div>
+{% endfor %}
+{% endfor %}

@@ -4,7 +4,7 @@
     "title": "Calculadora Estadística UDA",
     "summary": "Estadística descriptiva, gráficos y tamaño de muestra, con el método de cada resultado.",
     "description": "Interfaz de programación de la Calculadora Estadística UDA (Tabla 14 de la ERS).\n\n- **Nombres.** Los campos llevan los nombres del modelo de dominio de la ERS, en\n  español: `conjuntoId`, `nValido`, `motorVersion`.\n- **Determinismo.** Los mismos datos con las mismas opciones dan siempre la misma\n  respuesta, y toda respuesta de cálculo declara la versión del motor que la produjo\n  (RF-API-02, RF-API-04).\n- **Explicación.** Cada medida calculada llega con su definición, fórmula, convenio,\n  sustitución numérica y referencia (RF-EXP-02).\n- **Errores.** Todo error responde con `{codigo, mensaje, detalles}`; cada detalle\n  localiza el problema por campo y, en los datos, por fila y columna (RF-API-03).\n- **Ejemplos.** Todos salen del Anexo B de la ERS, y los resultados los ha calculado\n  el propio motor.\n",
-    "version": "1.1.0"
+    "version": "1.2.0"
   },
   "paths": {
     "/api/v1/datasets": {
@@ -2540,7 +2540,7 @@
                     "value": {
                       "id": "6650a1b2c3d4e5f6a7b8ca01",
                       "conjuntoId": "6650a1b2c3d4e5f6a7b8c9d0",
-                      "motorVersion": "1.1.0",
+                      "motorVersion": "1.2.0",
                       "creadoEn": "2026-09-13T15:00:00Z",
                       "opciones": {
                         "baseVarianza": "muestral",
@@ -3136,7 +3136,7 @@
                     "value": {
                       "id": "6650a1b2c3d4e5f6a7b8ca02",
                       "conjuntoId": "6650a1b2c3d4e5f6a7b8c9d0",
-                      "motorVersion": "1.1.0",
+                      "motorVersion": "1.2.0",
                       "creadoEn": "2026-09-13T15:00:00Z",
                       "opciones": {
                         "baseVarianza": "muestral",
@@ -3304,7 +3304,7 @@
                     "value": {
                       "id": "6650a1b2c3d4e5f6a7b8ca03",
                       "conjuntoId": "6650a1b2c3d4e5f6a7b8c9e0",
-                      "motorVersion": "1.1.0",
+                      "motorVersion": "1.2.0",
                       "creadoEn": "2026-09-13T15:00:00Z",
                       "opciones": {
                         "baseVarianza": "muestral",
@@ -3893,7 +3893,7 @@
                     "value": {
                       "id": "6650a1b2c3d4e5f6a7b8ca01",
                       "conjuntoId": "6650a1b2c3d4e5f6a7b8c9d0",
-                      "motorVersion": "1.1.0",
+                      "motorVersion": "1.2.0",
                       "creadoEn": "2026-09-13T15:00:00Z",
                       "opciones": {
                         "baseVarianza": "muestral",
@@ -4482,7 +4482,7 @@
                           ]
                         }
                       ],
-                      "motorVersionVigente": "1.1.0"
+                      "motorVersionVigente": "1.2.0"
                     },
                     "description": "motorVersion coincide con motorVersionVigente: recalcular daría lo mismo."
                   }
@@ -4860,7 +4860,7 @@
                       "advertencias": [],
                       "png": null,
                       "svg": null,
-                      "motorVersion": "1.1.0"
+                      "motorVersion": "1.2.0"
                     }
                   }
                 }
@@ -5065,6 +5065,371 @@
         ]
       }
     },
+    "/api/v1/normality": {
+      "post": {
+        "tags": [
+          "Normalidad"
+        ],
+        "summary": "Probar si los datos de una variable siguen una distribución normal",
+        "description": "Aplica a cada variable métrica las pruebas pedidas: Anderson-Darling, Kolmogórov-Smirnov con la corrección de Lilliefors y Shapiro-Wilk (Anexo A.8). Cada variable se prueba por separado, sin agrupar. Cada prueba trae su estadístico, su valor p y la conclusión con α = 0.05 —si p < 0.05, se rechaza la normalidad—, con la media, la desviación típica y n de la muestra y su explicación: definición, fórmula, criterio, sustitución numérica y referencia (RF-EXP-02). Con cada variable van los puntos de su gráfico Q-Q normal.\n\nLas tres pruebas se ofrecen siempre y el resultado dice si es la recomendada para su n: Anderson-Darling con más de 30 datos, Kolmogórov-Smirnov con más de 50 y Shapiro-Wilk con menos de 50. Una prueba fuera de su dominio matemático —Shapiro-Wilk necesita entre 3 y 5000 datos; Anderson-Darling, al menos 8; Kolmogórov-Smirnov, al menos 5— o sobre datos sin variación no es calculable y dice por qué (RF-CAL-12). Una variable que no es métrica se rechaza con su motivo. No modifica nada en el servidor (RF-API-04).",
+        "operationId": "run_normality_tests",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NormalityRequest"
+              },
+              "examples": {
+                "puntaje_tres_pruebas": {
+                  "summary": "Las tres pruebas sobre Puntaje (Anexo B.9)",
+                  "value": {
+                    "conjuntoId": "6650a1b2c3d4e5f6a7b8c9d0",
+                    "variables": [
+                      "Puntaje"
+                    ],
+                    "pruebas": [
+                      "anderson_darling",
+                      "kolmogorov_smirnov",
+                      "shapiro_wilk"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Las pruebas de cada variable, con su gráfico Q-Q.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NormalityResponse"
+                },
+                "examples": {
+                  "puntaje_tres_pruebas": {
+                    "summary": "Con 24 datos, Shapiro-Wilk rechaza la normalidad",
+                    "description": "Con 24 datos el acta recomienda Shapiro-Wilk, y su valor p es menor que 0.05: se rechaza la normalidad. Anderson-Darling y Kolmogórov-Smirnov no la rechazan, y advierten de que no son las recomendadas para ese n.",
+                    "value": {
+                      "conjuntoId": "6650a1b2c3d4e5f6a7b8c9d0",
+                      "motorVersion": "1.2.0",
+                      "variables": [
+                        {
+                          "variable": "Puntaje",
+                          "pruebasRecomendadas": [
+                            "shapiro_wilk"
+                          ],
+                          "resultados": [
+                            {
+                              "prueba": "anderson_darling",
+                              "nombre": "Prueba de Anderson-Darling",
+                              "simbolo": "A²",
+                              "estadistico": 0.4455198756044929,
+                              "estadisticoAjustado": 0.46118268373121335,
+                              "valorP": 0.2594445785777844,
+                              "estadisticoPresentado": "0.446",
+                              "valorPPresentado": "0.259",
+                              "alfa": 0.05,
+                              "rechazaNormalidad": false,
+                              "conclusion": "p = 0.259445 ≥ 0.05: no se rechaza la hipótesis de normalidad. Los datos son compatibles con una distribución normal; la prueba no demuestra que lo sean.",
+                              "recomendada": false,
+                              "nValidos": 24,
+                              "nOmitidos": 0,
+                              "media": 74.125,
+                              "desviacionTipica": 13.244564102335326,
+                              "advertencias": [
+                                "Con n = 24 se recomienda Shapiro-Wilk: Anderson-Darling con más de 30 datos, Kolmogórov-Smirnov con más de 50 y Shapiro-Wilk con menos de 50."
+                              ],
+                              "motivoNoCalculable": null,
+                              "explicacion": {
+                                "definicion": "Compara la distribución acumulada de los datos con la de una normal de su misma media y desviación típica, dando más peso a lo que ocurre en las colas. Se recomienda con más de 30 datos.",
+                                "formulaLatex": "A^2 = -n - \\frac{1}{n}\\sum_{i=1}^{n}(2i-1)\\left[\\ln\\Phi(z_{(i)}) + \\ln\\left(1-\\Phi(z_{(n+1-i)})\\right)\\right],\\quad z = \\frac{x-\\bar{x}}{s}",
+                                "convenio": "Hipótesis nula: los datos proceden de una distribución normal. Nivel de significación α = 0.05: si el valor p es menor, se rechaza la normalidad. La media y la desviación típica son las de la muestra, con n − 1, sea cual sea el criterio de la base de la varianza. Estadístico A² sin ajustar, como lo dan Minitab y R; el valor p sale del estadístico ajustado A*² = A²(1 + 0.75/n + 2.25/n²) con las fórmulas de D'Agostino y Stephens (1986).",
+                                "sustitucion": "n = 24 ; x̄ = 74.125 ; s = 13.244564 ; A² = 0.44552 ; A*² = 0.44552 · (1 + 0.75/24 + 2.25/24²) = 0.461183 ; p = 0.259445",
+                                "referencia": "Anderson y Darling (1954); D'Agostino y Stephens (1986), Goodness-of-Fit Techniques, tabla 4.9.",
+                                "alternativa": null,
+                                "ordenacion": null
+                              },
+                              "motorVersion": "1.2.0"
+                            },
+                            {
+                              "prueba": "kolmogorov_smirnov",
+                              "nombre": "Prueba de Kolmogórov-Smirnov",
+                              "simbolo": "D",
+                              "estadistico": 0.1286368565865403,
+                              "estadisticoAjustado": null,
+                              "valorP": 0.3842318476128046,
+                              "estadisticoPresentado": "0.129",
+                              "valorPPresentado": "0.384",
+                              "alfa": 0.05,
+                              "rechazaNormalidad": false,
+                              "conclusion": "p = 0.384232 ≥ 0.05: no se rechaza la hipótesis de normalidad. Los datos son compatibles con una distribución normal; la prueba no demuestra que lo sean.",
+                              "recomendada": false,
+                              "nValidos": 24,
+                              "nOmitidos": 0,
+                              "media": 74.125,
+                              "desviacionTipica": 13.244564102335326,
+                              "advertencias": [
+                                "Con n = 24 se recomienda Shapiro-Wilk: Anderson-Darling con más de 30 datos, Kolmogórov-Smirnov con más de 50 y Shapiro-Wilk con menos de 50."
+                              ],
+                              "motivoNoCalculable": null,
+                              "explicacion": {
+                                "definicion": "Mide la mayor distancia entre la distribución acumulada de los datos y la de una normal de su misma media y desviación típica. Se recomienda con más de 50 datos.",
+                                "formulaLatex": "D = \\max_{i}\\left\\{\\frac{i}{n}-\\Phi(z_{(i)}),\\ \\Phi(z_{(i)})-\\frac{i-1}{n}\\right\\},\\quad z = \\frac{x-\\bar{x}}{s}",
+                                "convenio": "Hipótesis nula: los datos proceden de una distribución normal. Nivel de significación α = 0.05: si el valor p es menor, se rechaza la normalidad. La media y la desviación típica son las de la muestra, con n − 1, sea cual sea el criterio de la base de la varianza. Como la media y la desviación típica se estiman de la propia muestra, el valor p no es el de la prueba clásica, que los da por conocidos, sino el de Lilliefors: la aproximación de Dallal y Wilkinson (1986), y la de Stephens (1974) cuando pasa de 0.1.",
+                                "sustitucion": "n = 24 ; x̄ = 74.125 ; s = 13.244564 ; D⁺ = 0.059646 ; D⁻ = 0.128637 ; D = max(D⁺, D⁻) = 0.128637 ; p = 0.384232",
+                                "referencia": "Lilliefors (1967); Dallal y Wilkinson (1986); Stephens (1974).",
+                                "alternativa": null,
+                                "ordenacion": null
+                              },
+                              "motorVersion": "1.2.0"
+                            },
+                            {
+                              "prueba": "shapiro_wilk",
+                              "nombre": "Prueba de Shapiro-Wilk",
+                              "simbolo": "W",
+                              "estadistico": 0.9164824863202978,
+                              "estadisticoAjustado": null,
+                              "valorP": 0.04886000885089566,
+                              "estadisticoPresentado": "0.916",
+                              "valorPPresentado": "0.049",
+                              "alfa": 0.05,
+                              "rechazaNormalidad": true,
+                              "conclusion": "p = 0.04886 < 0.05: se rechaza la hipótesis de normalidad. Los datos no se ajustan a una distribución normal.",
+                              "recomendada": true,
+                              "nValidos": 24,
+                              "nOmitidos": 0,
+                              "media": 74.125,
+                              "desviacionTipica": 13.244564102335326,
+                              "advertencias": [],
+                              "motivoNoCalculable": null,
+                              "explicacion": {
+                                "definicion": "Mide cuánto se parecen los datos ordenados a los que cabría esperar de una distribución normal. Es la de mayor potencia: la que mejor detecta que unos datos no son normales. Se recomienda con menos de 50 datos.",
+                                "formulaLatex": "W = \\frac{\\left(\\sum_{i=1}^{n} a_i\\,x_{(i)}\\right)^2}{\\sum_{i=1}^{n}(x_i-\\bar{x})^2}",
+                                "convenio": "Hipótesis nula: los datos proceden de una distribución normal. Nivel de significación α = 0.05: si el valor p es menor, se rechaza la normalidad. La media y la desviación típica son las de la muestra, con n − 1, sea cual sea el criterio de la base de la varianza. Coeficientes y valor p del algoritmo AS R94 de Royston (1995), en doble precisión, como R.",
+                                "sustitucion": "n = 24 ; x̄ = 74.125 ; s = 13.244564 ; W = 0.916482 ; p = 0.04886",
+                                "referencia": "Shapiro y Wilk (1965); Royston (1995), algoritmo AS R94, Applied Statistics 44(4).",
+                                "alternativa": null,
+                                "ordenacion": null
+                              },
+                              "motorVersion": "1.2.0"
+                            }
+                          ],
+                          "qq": {
+                            "teoricos": [
+                              -2.0368341317013883,
+                              -1.5341205443525463,
+                              -1.2581615610630967,
+                              -1.0544724517700528,
+                              -0.887146559018876,
+                              -0.7415940438615164,
+                              -0.6102946101863327,
+                              -0.4887764111146695,
+                              -0.3740954101977235,
+                              -0.2641469768259236,
+                              -0.1573106846101707,
+                              -0.05224518037594035,
+                              0.05224518037594049,
+                              0.1573106846101707,
+                              0.2641469768259235,
+                              0.37409541019772363,
+                              0.4887764111146695,
+                              0.6102946101863326,
+                              0.7415940438615164,
+                              0.887146559018876,
+                              1.0544724517700528,
+                              1.2581615610630967,
+                              1.5341205443525463,
+                              2.036834131701388
+                            ],
+                            "observados": [
+                              32.0,
+                              59.0,
+                              62.0,
+                              64.0,
+                              67.0,
+                              68.0,
+                              68.0,
+                              68.0,
+                              70.0,
+                              71.0,
+                              72.0,
+                              73.0,
+                              74.0,
+                              76.0,
+                              77.0,
+                              79.0,
+                              81.0,
+                              83.0,
+                              85.0,
+                              86.0,
+                              88.0,
+                              90.0,
+                              91.0,
+                              95.0
+                            ],
+                            "ordenada": 74.125,
+                            "pendiente": 13.244564102335326,
+                            "rectaX": [
+                              -2.0368341317013883,
+                              2.036834131701388
+                            ],
+                            "rectaY": [
+                              47.148019776856444,
+                              101.10198022314354
+                            ],
+                            "explicacion": {
+                              "definicion": "Enfrenta los datos ordenados con los cuantiles que les corresponderían en una distribución normal tipificada. Si los datos son normales, los puntos se alinean sobre la recta de la normal ajustada; una curva o unas colas que se separan de ella indican asimetría o colas más pesadas que las de la normal.",
+                              "formulaLatex": "z_{(i)} = \\Phi^{-1}\\left(\\frac{i-a}{n+1-2a}\\right),\\quad a = \\begin{cases} 3/8 & n \\le 10 \\\\ 1/2 & n > 10 \\end{cases},\\qquad y = \\bar{x} + s\\,z",
+                              "convenio": "Posiciones de representación de Blom: a = 3/8 con 10 datos o menos y a = 1/2 con más, las de ppoints y qqnorm de R. La recta es la normal con la media y la desviación típica de la muestra, con n − 1, la línea de referencia del gráfico de probabilidad de Minitab.",
+                              "sustitucion": "n = 24 ; a = 1/2 ; z₁ = Φ⁻¹((1 − 1/2) / (24 + 1 − 2·1/2)) = -2.036834 ; z₍ₙ₎ = 2.036834 ; y = x̄ + s·z = 74.125 + 13.244564·z",
+                              "referencia": "Blom (1958), Statistical Estimates and Transformed Beta-Variables; R Core Team, stats::ppoints y stats::qqnorm.",
+                              "alternativa": null,
+                              "ordenacion": null
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Se ha superado el límite de peticiones por minuto de la dirección de origen (RF-API-05).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                },
+                "examples": {
+                  "limite": {
+                    "summary": "Más de 120 peticiones en un minuto",
+                    "value": {
+                      "codigo": "limite_de_peticiones",
+                      "mensaje": "Se ha superado el límite de 120 peticiones por minuto desde su dirección. Vuelva a intentarlo en 37 segundos.",
+                      "detalles": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno. La respuesta no contiene trazas ni detalles del servidor (RNF-SEG-06).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                },
+                "examples": {
+                  "interno": {
+                    "summary": "Error interno, sin detalles del servidor",
+                    "value": {
+                      "codigo": "error_interno",
+                      "mensaje": "Se ha producido un error interno. Si persiste, comuníquelo indicando el identificador 4e74c9d3103d4d9ba54c833501f62aba.",
+                      "detalles": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El recurso no existe o no pertenece a la sesión (RF-SES-10).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                },
+                "examples": {
+                  "conjunto_en_el_cuerpo": {
+                    "summary": "El conjunto que se cita no existe o no es de la sesión",
+                    "value": {
+                      "codigo": "no_encontrado",
+                      "mensaje": "El conjunto de datos no existe o no es suyo: puede haber caducado, haberse eliminado o ser de otra sesión. Créelo o impórtelo de nuevo y use el identificador que se devuelve entonces.",
+                      "detalles": [
+                        {
+                          "ubicacion": [
+                            "body",
+                            "conjuntoId"
+                          ],
+                          "fila": null,
+                          "columna": null,
+                          "tipo": "conjunto_inexistente",
+                          "mensaje": "El conjunto de datos no existe o no es suyo: puede haber caducado, haberse eliminado o ser de otra sesión. Créelo o impórtelo de nuevo y use el identificador que se devuelve entonces."
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "La petición no es válida. Cada detalle localiza el problema por campo y, en los datos, por fila y columna (RF-API-03).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                },
+                "examples": {
+                  "normalidad_de_facultad": {
+                    "summary": "Prueba de normalidad de Facultad",
+                    "description": "Solo se prueba la normalidad de variables métricas: cada variable rechazada se señala en su posición de la lista, con el motivo.",
+                    "value": {
+                      "codigo": "validacion",
+                      "mensaje": "La petición no es válida: revise los campos indicados en «detalles».",
+                      "detalles": [
+                        {
+                          "ubicacion": [
+                            "body",
+                            "variables",
+                            0
+                          ],
+                          "fila": null,
+                          "columna": "Facultad",
+                          "tipo": "medida_no_admitida",
+                          "mensaje": "La prueba de Shapiro-Wilk exige escala métrica, y «Facultad» es nominal: compara los datos con una distribución normal, que es la de una variable métrica: las categorías no tienen distancias ni media."
+                        }
+                      ]
+                    }
+                  },
+                  "variable_inexistente": {
+                    "summary": "Una variable que el conjunto no tiene",
+                    "description": "Cada variable y cada medida que no existen se señalan en su posición de la lista.",
+                    "value": {
+                      "codigo": "validacion",
+                      "mensaje": "La petición no es válida: revise los campos indicados en «detalles».",
+                      "detalles": [
+                        {
+                          "ubicacion": [
+                            "body",
+                            "variables",
+                            1
+                          ],
+                          "fila": null,
+                          "columna": null,
+                          "tipo": "variable_inexistente",
+                          "mensaje": "El conjunto de datos no tiene ninguna variable con este nombre."
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesionAnonima": []
+          }
+        ]
+      }
+    },
     "/api/v1/sample-size": {
       "post": {
         "tags": [
@@ -5189,7 +5554,7 @@
                         "alternativa": null,
                         "ordenacion": null
                       },
-                      "motorVersion": "1.1.0"
+                      "motorVersion": "1.2.0"
                     }
                   },
                   "M-2": {
@@ -5220,7 +5585,7 @@
                         "alternativa": "Sin la corrección por población finita harían falta 385.",
                         "ordenacion": null
                       },
-                      "motorVersion": "1.1.0"
+                      "motorVersion": "1.2.0"
                     }
                   },
                   "M-3": {
@@ -5251,7 +5616,7 @@
                         "alternativa": null,
                         "ordenacion": null
                       },
-                      "motorVersion": "1.1.0"
+                      "motorVersion": "1.2.0"
                     }
                   },
                   "M-4": {
@@ -5282,7 +5647,7 @@
                         "alternativa": "Sin la corrección por población finita harían falta 217.",
                         "ordenacion": null
                       },
-                      "motorVersion": "1.1.0"
+                      "motorVersion": "1.2.0"
                     }
                   },
                   "M-5": {
@@ -5311,7 +5676,7 @@
                         "alternativa": null,
                         "ordenacion": null
                       },
-                      "motorVersion": "1.1.0"
+                      "motorVersion": "1.2.0"
                     }
                   }
                 }
@@ -8560,6 +8925,326 @@
         "title": "MeasurementScale",
         "description": "Escala de medida de una variable (Tabla 15)."
       },
+      "NormalityRequest": {
+        "properties": {
+          "conjuntoId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$",
+            "title": "Conjuntoid",
+            "description": "Conjunto de datos de la sesión."
+          },
+          "variables": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Variables",
+            "description": "Variables métricas cuya normalidad se prueba, cada una por separado, sin repetir."
+          },
+          "pruebas": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "anderson_darling",
+                "kolmogorov_smirnov",
+                "shapiro_wilk"
+              ]
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Pruebas",
+            "description": "Pruebas que se aplican a cada variable, sin repetir. Las tres se ofrecen siempre; el resultado dice si la elegida es la recomendada para su n: Anderson-Darling con más de 30 datos, Kolmogórov-Smirnov con más de 50 y Shapiro-Wilk con menos de 50."
+          },
+          "decimales": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Decimales",
+            "description": "Decimales de presentación. El cálculo interno nunca redondea (RF-CAL-11).",
+            "default": 3
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "conjuntoId",
+          "variables",
+          "pruebas"
+        ],
+        "title": "NormalityRequest",
+        "description": "Qué variables de un conjunto de la sesión se prueban y con qué pruebas."
+      },
+      "NormalityResponse": {
+        "properties": {
+          "conjuntoId": {
+            "type": "string",
+            "title": "Conjuntoid"
+          },
+          "motorVersion": {
+            "type": "string",
+            "title": "Motorversion"
+          },
+          "variables": {
+            "items": {
+              "$ref": "#/components/schemas/NormalityVariableResult"
+            },
+            "type": "array",
+            "title": "Variables"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "conjuntoId",
+          "motorVersion",
+          "variables"
+        ],
+        "title": "NormalityResponse",
+        "description": "La prueba de normalidad de cada variable pedida."
+      },
+      "NormalityTestResult": {
+        "properties": {
+          "prueba": {
+            "type": "string",
+            "enum": [
+              "anderson_darling",
+              "kolmogorov_smirnov",
+              "shapiro_wilk"
+            ],
+            "title": "Prueba"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre",
+            "description": "Nombre de la prueba, para mostrarlo."
+          },
+          "simbolo": {
+            "type": "string",
+            "title": "Simbolo",
+            "description": "Símbolo del estadístico: A², D o W."
+          },
+          "estadistico": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estadistico",
+            "description": "El estadístico, en doble precisión; null si la prueba no es calculable."
+          },
+          "estadisticoAjustado": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estadisticoajustado",
+            "description": "En Anderson-Darling, A*² = A²(1 + 0.75/n + 2.25/n²), del que sale el valor p; null en las otras dos."
+          },
+          "valorP": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valorp",
+            "description": "El valor p, en doble precisión."
+          },
+          "estadisticoPresentado": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estadisticopresentado",
+            "description": "El estadístico con los decimales del criterio de presentación."
+          },
+          "valorPPresentado": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valorppresentado",
+            "description": "El valor p con los decimales del criterio de presentación, en notación científica si con ellos se leería cero."
+          },
+          "alfa": {
+            "type": "number",
+            "title": "Alfa",
+            "description": "Nivel de significación: 0.05."
+          },
+          "rechazaNormalidad": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rechazanormalidad",
+            "description": "true si el valor p es menor que α; null si la prueba no es calculable."
+          },
+          "conclusion": {
+            "type": "string",
+            "title": "Conclusion",
+            "description": "La conclusión, en palabras; vacía si no es calculable."
+          },
+          "recomendada": {
+            "type": "boolean",
+            "title": "Recomendada",
+            "description": "Si es una de las que el acta recomienda para este n."
+          },
+          "nValidos": {
+            "type": "integer",
+            "title": "Nvalidos"
+          },
+          "nOmitidos": {
+            "type": "integer",
+            "title": "Nomitidos"
+          },
+          "media": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media",
+            "description": "Media de la muestra."
+          },
+          "desviacionTipica": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Desviaciontipica",
+            "description": "Desviación típica de la muestra, con n − 1, sea cual sea el criterio."
+          },
+          "advertencias": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Advertencias"
+          },
+          "motivoNoCalculable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivonocalculable"
+          },
+          "explicacion": {
+            "$ref": "#/components/schemas/ExplanationBlock"
+          },
+          "motorVersion": {
+            "type": "string",
+            "title": "Motorversion"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "prueba",
+          "nombre",
+          "simbolo",
+          "estadistico",
+          "estadisticoAjustado",
+          "valorP",
+          "estadisticoPresentado",
+          "valorPPresentado",
+          "alfa",
+          "rechazaNormalidad",
+          "conclusion",
+          "recomendada",
+          "nValidos",
+          "nOmitidos",
+          "media",
+          "desviacionTipica",
+          "advertencias",
+          "motivoNoCalculable",
+          "explicacion",
+          "motorVersion"
+        ],
+        "title": "NormalityTestResult",
+        "description": "Una prueba sobre una variable (Anexo A.8)."
+      },
+      "NormalityVariableResult": {
+        "properties": {
+          "variable": {
+            "type": "string",
+            "title": "Variable"
+          },
+          "pruebasRecomendadas": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "anderson_darling",
+                "kolmogorov_smirnov",
+                "shapiro_wilk"
+              ]
+            },
+            "type": "array",
+            "title": "Pruebasrecomendadas",
+            "description": "Las que recomienda el acta para el n de esta variable."
+          },
+          "resultados": {
+            "items": {
+              "$ref": "#/components/schemas/NormalityTestResult"
+            },
+            "type": "array",
+            "title": "Resultados"
+          },
+          "qq": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QQPlotData"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "El gráfico Q-Q; null si la variable no tiene variación que dibujar."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "variable",
+          "pruebasRecomendadas",
+          "resultados",
+          "qq"
+        ],
+        "title": "NormalityVariableResult",
+        "description": "Las pruebas de una variable, en el orden en que se pidieron, y su gráfico Q-Q."
+      },
       "OrdinalBoxPlotResult": {
         "properties": {
           "tipo": {
@@ -8824,6 +9509,69 @@
         ],
         "title": "PreviewColumn",
         "description": "Una columna de la vista previa, con la escala con la que se importará (RF-IMP-07, CU-02)."
+      },
+      "QQPlotData": {
+        "properties": {
+          "teoricos": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Teoricos",
+            "description": "Cuantiles de la normal tipificada: Φ⁻¹ de ppoints(n), como qqnorm de R."
+          },
+          "observados": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Observados",
+            "description": "Los datos, ordenados."
+          },
+          "ordenada": {
+            "type": "number",
+            "title": "Ordenada",
+            "description": "x̄: la recta es y = x̄ + s·z."
+          },
+          "pendiente": {
+            "type": "number",
+            "title": "Pendiente",
+            "description": "s, la desviación típica muestral."
+          },
+          "rectaX": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Rectax",
+            "description": "Los extremos de la recta en el eje teórico: el menor y el mayor cuantil."
+          },
+          "rectaY": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Rectay",
+            "description": "x̄ + s·z en esos extremos, para dibujarla sin calcular nada."
+          },
+          "explicacion": {
+            "$ref": "#/components/schemas/ExplanationBlock",
+            "description": "Cómo se obtienen los puntos: posiciones de Blom, como qqnorm de R (RF-EXP-02)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "teoricos",
+          "observados",
+          "ordenada",
+          "pendiente",
+          "rectaX",
+          "rectaY",
+          "explicacion"
+        ],
+        "title": "QQPlotData",
+        "description": "Los puntos del gráfico Q-Q normal de una variable y su recta de referencia."
       },
       "QuantileInterpolationBlock": {
         "properties": {
@@ -9563,6 +10311,10 @@
     {
       "name": "Gráficos",
       "description": "Especificación de figuras e imágenes, según la escala de cada variable."
+    },
+    {
+      "name": "Normalidad",
+      "description": "Pruebas de Anderson-Darling, Kolmogórov-Smirnov y Shapiro-Wilk, por variable."
     },
     {
       "name": "Muestreo",

@@ -1,4 +1,4 @@
-{# La zona D: variables por escala y, según el módulo, las medidas o los gráficos que admiten todas las elegidas. Lo demás se consulta aparte (PR-3). Con el tamaño de muestra, su formulario (CU-07). #}
+{# La zona D: variables por escala y, según el módulo, las medidas, los gráficos o las pruebas de normalidad que admiten todas las elegidas. Lo demás se consulta aparte (PR-3). Con el tamaño de muestra, su formulario (CU-07). #}
 {% macro recuentos(variable) %}{{ t('variable_recuentos', validos=variable.valid_n, omitidos=variable.missing_n) }}{% if variable.categories_n is not none %} · {{ t('variable_categorias', categorias=variable.categories_n) }}{% endif %}{% if variable.uninterpretable_n %} · {{ t('variable_no_interpretables', n=variable.uninterpretable_n) }}{% endif %}{% endmacro %}
 <p class="variables__ayuda">{{ ayuda }}</p>
 {% if seleccion is not none and seleccion.sampling is not none %}
@@ -104,6 +104,23 @@
   </fieldset>
   {% endif %}
 
+  {% if seleccion.tests %}
+  {# Las tres pruebas de normalidad (ERS v1.8): se ofrecen siempre, y cada una dice si el acta la recomienda para el n de lo elegido. #}
+  <fieldset class="grupo seleccion__grupo" aria-describedby="pruebas-ayuda">
+    <legend class="grupo__leyenda">{{ t('seleccion_pruebas') }}</legend>
+    <p class="seleccion__pista" id="pruebas-ayuda">{{ seleccion.tests_note }}</p>
+    <div class="grupo__opciones">
+      {% for prueba in seleccion.tests %}
+      <div class="opcion opcion--casilla">
+        <input class="opcion__control" type="checkbox" id="prueba-{{ prueba.key }}" name="pruebas" value="{{ prueba.key }}"{% if prueba.checked %} checked{% endif %} aria-describedby="prueba-{{ prueba.key }}-nota">
+        <label class="opcion__etiqueta" for="prueba-{{ prueba.key }}">{{ prueba.label }}</label>
+        <span class="opcion__detalle" id="prueba-{{ prueba.key }}-nota">{{ prueba.note }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </fieldset>
+  {% endif %}
+
   {% if seleccion.needs_line_order %}
   {# CU-06 3a: qué ordena el eje de las líneas lo elige quien las pide, entre lo que admiten todas las variables. #}
   <fieldset class="grupo seleccion__grupo">
@@ -142,7 +159,11 @@
   </div>
   {% endif %}
 
+  {% if modulo == 'normalidad' %}
+  {% set no_disponibles = seleccion.unavailable_tests %}
+  {% else %}
   {% set no_disponibles = seleccion.unavailable_measures if seleccion.measures else seleccion.unavailable_charts %}
+  {% endif %}
   {% if no_disponibles %}
   <details class="desplegable no-disponibles">
     <summary class="desplegable__resumen">{{ t('seleccion_no_disponibles', n=no_disponibles|length) }}</summary>

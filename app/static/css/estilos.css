@@ -3732,3 +3732,57 @@ select.campo__control {
     animation: none;
   }
 }
+
+/* ─────────────────────────── tarjeta de la prueba de normalidad (ERS v1.8) ───────────────────────────
+   Cada prueba es un grupo de dos filas: la prueba, con su marca si es la recomendada para el n, sus
+   dos cifras a la derecha en la letra de las cifras y el acceso a su explicación; y debajo, a todo lo
+   ancho, su conclusión con α = 0.05 y sus advertencias, que así no estrechan las columnas. Lo dice
+   siempre el texto: ningún color decide si los datos son normales. */
+.normalidad thead th:first-child {
+  width: 46%;
+}
+
+.normalidad thead th:nth-child(2) {
+  width: auto;
+}
+
+.normalidad thead th:nth-child(3),
+.normalidad__cifra {
+  text-align: right;
+}
+
+.normalidad .medidas__fila > * {
+  padding-bottom: var(--espacio-1);
+  border-bottom: 0;
+}
+
+.normalidad__conclusion > td {
+  padding-top: 0;
+}
+
+.normalidad tbody tr:hover > * {
+  background: transparent;
+}
+
+.normalidad tbody:hover > tr > * {
+  background: var(--color-fondo);
+}
+
+.normalidad__veredicto {
+  font-weight: 600;
+}
+
+.normalidad__conclusion .medidas__advertencia {
+  max-width: 70ch;
+  margin-left: 0;
+}
+
+.normalidad .chip {
+  margin-left: var(--espacio-1);
+}
+
+.normalidad-tarjeta__resumen,
+.normalidad-tarjeta__recomendadas {
+  color: var(--color-tinta-suave);
+  font-size: var(--texto-s);
+}

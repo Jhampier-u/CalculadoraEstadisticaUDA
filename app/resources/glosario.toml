@@ -11,8 +11,11 @@
 # Las entradas de las medidas del catálogo no están aquí: salen del núcleo (RNF-MAN-06).
 
 # ─────────────────────────── Anexo D de la ERS ───────────────────────────
-# Los 31 términos de la Tabla 46, en su orden, con las definiciones copiadas de la ERS. La del factor
-# de corrección de población finita dice «error típico», como el resto de la aplicación.
+# Los 36 términos de la Tabla 47 de la ERS v1.8, en su orden, con las definiciones copiadas de la ERS.
+# La del factor de corrección de población finita dice «error típico», como el resto de la aplicación.
+# Los cinco de la prueba de normalidad se ilustran con la de Shapiro-Wilk sobre el Puntaje del Anexo
+# B.1, salvo el gráfico Q-Q, que tiene su propia ilustración; llevan su fórmula, porque la de W no es
+# la suya.
 
 [[anexo_d]]
 clave = "amplitud_de_clase"
@@ -104,6 +107,20 @@ definicion = "Cociente entre la frecuencia absoluta y el número total de observ
 calculo = "tabla_frecuencias"
 
 [[anexo_d]]
+clave = "grafico_q_q"
+termino = "Gráfico Q-Q"
+definicion = "Gráfico que enfrenta los datos ordenados con los cuantiles que les corresponderían en una distribución normal tipificada. Si los datos son normales, los puntos se alinean sobre una recta."
+calculo = "grafico_qq"
+
+[[anexo_d]]
+clave = "hipotesis_nula"
+termino = "Hipótesis nula"
+definicion = "Afirmación que una prueba de hipótesis da por cierta mientras los datos no aporten evidencia suficiente en contra. En una prueba de normalidad, que los datos proceden de una distribución normal."
+calculo = "shapiro_wilk"
+formula = 'H_0\colon X \sim N\left(\mu, \sigma^2\right)'
+referencia = "Lind, Marchal y Wathen, cap. 10."
+
+[[anexo_d]]
 clave = "indice_ttl"
 termino = "Índice TTL"
 definicion = "Índice de base de datos que elimina automáticamente los documentos una vez transcurrido un plazo. Es el mecanismo que hace efectiva la caducidad de las sesiones anónimas."
@@ -135,11 +152,27 @@ definicion = "Probabilidad de que el intervalo construido a partir de la muestra
 calculo = "tamano_muestra"
 
 [[anexo_d]]
+clave = "nivel_de_significacion"
+termino = "Nivel de significación"
+definicion = "Probabilidad máxima, fijada antes de la prueba, de rechazar la hipótesis nula cuando es cierta. En este sistema vale 0.05: si el valor p es menor, se rechaza la normalidad."
+calculo = "shapiro_wilk"
+formula = '\alpha = P\left(\text{rechazar } H_0 \mid H_0 \text{ cierta}\right) = 0.05'
+referencia = "Lind, Marchal y Wathen, cap. 10."
+
+[[anexo_d]]
 clave = "openapi"
 termino = "OpenAPI"
 definicion = "Formato estándar de descripción de interfaces REST, legible por personas y por máquinas."
 referencia = "OpenAPI Initiative, OpenAPI Specification 3.1.0 (2021)."
 ejemplo = "Esta aplicación describe su interfaz de programación con OpenAPI 3.1 en /api/v1/openapi.json y la presenta navegable en /api/v1/docs. La descripción dice, por ejemplo, que POST /api/v1/analyses recibe el conjunto, las variables y las medidas, y que responde 201 con los resultados o 422 si la petición no es válida."
+
+[[anexo_d]]
+clave = "prueba_de_normalidad"
+termino = "Prueba de normalidad"
+definicion = "Procedimiento de inferencia estadística que determina si un conjunto de datos muestrales se ajusta o no a una distribución normal. El sistema ofrece las pruebas de Anderson-Darling, de Kolmogórov-Smirnov y de Shapiro-Wilk."
+calculo = "shapiro_wilk"
+formula = 'H_0\colon X \sim N\left(\mu, \sigma^2\right),\quad \text{se rechaza si } p < \alpha'
+referencia = "Shapiro y Wilk (1965); Lilliefors (1967); D'Agostino y Stephens (1986)."
 
 [[anexo_d]]
 clave = "rango_intercuartilico"
@@ -179,6 +212,14 @@ clave = "valor_atipico"
 termino = "Valor atípico"
 definicion = "Observación que se aleja del resto de forma llamativa. En este sistema se identifica con el criterio de Tukey: fuera del intervalo definido por los cuartiles más o menos 1.5 veces el rango intercuartílico."
 calculo = "diagrama_caja"
+
+[[anexo_d]]
+clave = "valor_p"
+termino = "Valor p"
+definicion = "Probabilidad de obtener, si la hipótesis nula fuera cierta, un resultado al menos tan alejado de ella como el observado. Si es menor que el nivel de significación, se rechaza la hipótesis nula."
+calculo = "shapiro_wilk"
+formula = 'p = P\left(T \geq t_{obs} \mid H_0\right)'
+referencia = "Lind, Marchal y Wathen, cap. 10."
 
 [[anexo_d]]
 clave = "variable_metrica"

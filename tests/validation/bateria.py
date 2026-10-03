@@ -6,7 +6,14 @@ Tres niveles, cada uno con su referencia:
 * **Nivel 2.** Dos implementaciones independientes, SciPy y R, sobre 500
   conjuntos generados con semilla fija y con los dos métodos de cuantil.
 * **Nivel 3.** El juego propio del Anexo B: Tablas 36 a 40, la moda de Facultad
-  del B.5 y, desde la v1.1, las Tablas 43 y 44 de la escala ordinal.
+  del B.5, desde la v1.1 las Tablas 43 y 44 de la escala ordinal y, desde la v1.8,
+  la Tabla 45 de las pruebas de normalidad.
+
+Desde la v1.8, el nivel 2 contrasta también las tres pruebas de normalidad y el
+gráfico Q-Q (Anexo A.8) con R: ``stats::shapiro.test``, ``nortest::ad.test``,
+``nortest::lillie.test`` y ``qnorm(ppoints(n))``. SciPy cuenta solo donde es una
+referencia válida: calcula Shapiro-Wilk en parte en precisión simple, y no tiene
+el valor p de Anderson-Darling de D'Agostino y Stephens ni el de Lilliefors.
 
 Cada nivel produce filas con lo obtenido, la referencia y si se cumple el
 criterio. Las pruebas exigen que no falle ninguna y el informe muestra esas
@@ -33,6 +40,7 @@ from datetime import datetime
 from fractions import Fraction
 from functools import cache
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import numpy.typing as npt
@@ -67,6 +75,7 @@ from core.models import (
     Variable,
     VarianceBasis,
 )
+from core.normality import normality_test, qq_plot
 from core.position import iqr, maximum, minimum, percentile, quantile, quartile
 from core.sampling import (
     margin_of_error_for_proportion,
@@ -74,7 +83,7 @@ from core.sampling import (
     sample_size_for_proportion,
 )
 
-VERSION_ERS = "1.7"
+VERSION_ERS = "1.8"
 """Versión de la ERS cuyos criterios y valores esperados aplica la batería."""
 
 TIPO_7 = CalcOptions()
@@ -305,6 +314,12 @@ class MedidaNivel2:
     valen cero con datos idénticos, y entonces valen cero exacto en todas las implementaciones.
     """
 
+    scipy: Literal["contrasta", "informa", "no"] = "contrasta"
+    """Qué papel tiene SciPy: referencia que cuenta para el veredicto, referencia que solo se
+    muestra porque no es válida a 10⁻¹⁰ (Shapiro-Wilk, calculado en parte en precisión simple), o
+    ninguna, porque no tiene la función (los valores p de Anderson-Darling y de Lilliefors). R
+    cuenta siempre (apartado 7.3.2 de la ERS v1.8)."""
+
 
 def _medidas_nivel_2() -> tuple[MedidaNivel2, ...]:
     medidas = [
@@ -345,6 +360,19 @@ def _medidas_nivel_2() -> tuple[MedidaNivel2, ...]:
             MedidaNivel2(f"percentil_t{tipo}", f"Percentiles ({len(PERCENTILES)} órdenes) · tipo {tipo}", False,
                          mquantiles, r_quantile),
         ]  # fmt: skip
+    # Anexo A.8 de la ERS v1.8: las pruebas de normalidad y el gráfico Q-Q.
+    medidas += [
+        MedidaNivel2("shapiro_w", "Shapiro-Wilk · W", False, "scipy.stats.shapiro", "shapiro.test", scipy="informa"),
+        MedidaNivel2("shapiro_p", "Shapiro-Wilk · valor p", False, "scipy.stats.shapiro", "shapiro.test", scipy="informa"),
+        MedidaNivel2("anderson_a2", "Anderson-Darling · A²", False, "scipy.stats.anderson", "nortest::ad.test"),
+        MedidaNivel2("anderson_p", "Anderson-Darling · valor p", False, "—", "nortest::ad.test", scipy="no"),
+        MedidaNivel2("lilliefors_d", "Kolmogórov-Smirnov (Lilliefors) · D", False,
+                     "scipy.stats.kstest sobre (x − x̄)/s", "nortest::lillie.test"),
+        MedidaNivel2("lilliefors_p", "Kolmogórov-Smirnov (Lilliefors) · valor p", False, "—", "nortest::lillie.test",
+                     scipy="no"),
+        MedidaNivel2("qq_teoricos", "Gráfico Q-Q · cuantiles teóricos", False, "scipy.stats.norm.ppf(ppoints)",
+                     "qnorm(ppoints(n))"),
+    ]  # fmt: skip
     return tuple(medidas)
 
 
@@ -383,6 +411,19 @@ def valores_del_motor(conjunto: Conjunto) -> dict[str, Valores]:
         valores[f"percentil_t{tipo}"] = tuple(
             _numero(percentile(v, p, opciones)) for p in PERCENTILES
         )
+    shapiro = normality_test(v, "shapiro_wilk")
+    anderson = normality_test(v, "anderson_darling")
+    lilliefors = normality_test(v, "kolmogorov_smirnov")
+    grafico = qq_plot(v)
+    valores |= {
+        "shapiro_w": (shapiro.statistic,),
+        "shapiro_p": (shapiro.p_value,),
+        "anderson_a2": (anderson.statistic,),
+        "anderson_p": (anderson.p_value,),
+        "lilliefors_d": (lilliefors.statistic,),
+        "lilliefors_p": (lilliefors.p_value,),
+        "qq_teoricos": () if grafico is None else grafico.theoretical,
+    }
     return valores
 
 
@@ -438,6 +479,38 @@ def valores_de_scipy(conjunto: Conjunto) -> dict[str, Valores]:
             valores[f"percentil_t{tipo}"] = _sin_nan(
                 mstats.mquantiles(x, prob=[p / 100 for p in PERCENTILES], alphap=alfa, betap=beta)
             )
+        valores |= _normalidad_de_scipy(x)
+    return valores
+
+
+def _normalidad_de_scipy(x: Vector) -> dict[str, Valores]:
+    """Las pruebas de normalidad y el gráfico Q-Q en SciPy, con los dominios del Anexo A.8.
+
+    Fuera de su dominio, o sin variación, la prueba no es calculable, como en el motor y en R.
+    """
+    n = len(x)
+    variable = n > 0 and float(np.ptp(x)) > 0
+    nulo: Valores = (None,)
+    valores: dict[str, Valores] = {
+        "shapiro_w": nulo,
+        "shapiro_p": nulo,
+        "anderson_a2": nulo,
+        "lilliefors_d": nulo,
+        "qq_teoricos": (),
+    }
+    if variable and 3 <= n <= 5000:
+        shapiro = stats.shapiro(x)
+        valores["shapiro_w"] = _sin_nan(shapiro.statistic)
+        valores["shapiro_p"] = _sin_nan(shapiro.pvalue)
+    if variable and n >= 8:
+        valores["anderson_a2"] = _sin_nan(stats.anderson(x, dist="norm").statistic)
+    if variable and n >= 5:
+        z = (x - np.mean(x)) / np.std(x, ddof=1)
+        valores["lilliefors_d"] = _sin_nan(stats.kstest(z, "norm").statistic)
+    if variable and n >= 2:
+        a = 3 / 8 if n <= 10 else 1 / 2
+        posiciones = (np.arange(1, n + 1) - a) / (n + 1 - 2 * a)
+        valores["qq_teoricos"] = _sin_nan(stats.norm.ppf(posiciones))
     return valores
 
 
@@ -637,12 +710,15 @@ class Contraste:
                 "error relativo ≤ 1 × 10⁻¹⁰; con valor exacto nulo, al menos tan cerca de cero "
                 "como la referencia"
             )
+        if self.medida.scipy != "contrasta":
+            return "error relativo ≤ 1 × 10⁻¹⁰ frente a R"
         return "error relativo ≤ 1 × 10⁻¹⁰"
 
     @property
     def cumple(self) -> bool:
         limite = 0.0 if self.medida.exacta else TOLERANCIA_NIVEL_2
-        return self.error_scipy <= limite and self.error_r <= limite
+        cuenta_scipy = self.medida.scipy == "contrasta"
+        return (not cuenta_scipy or self.error_scipy <= limite) and self.error_r <= limite
 
 
 @dataclass(frozen=True)
@@ -686,13 +762,18 @@ def nivel2(
     contrastes: list[Contraste] = []
     for medida in MEDIDAS_NIVEL_2:
         comparaciones = ceros = 0
-        errores = {"scipy": 0.0, "r": 0.0 if r is not None else math.nan}
+        errores = {
+            "scipy": 0.0 if medida.scipy != "no" else math.nan,
+            "r": 0.0 if r is not None else math.nan,
+        }
         peores = {"scipy": "", "r": ""}
         ruidos = {"motor": 0.0, "scipy": 0.0, "r": 0.0 if r is not None else math.nan}
         for i, conjunto in enumerate(conjuntos):
             obtenido = motor[i][medida.clave]
             comparaciones += 1 if medida.exacta else len(obtenido)
-            referencias = {"scipy": scipy_[i][medida.clave]}
+            referencias: dict[str, Valores] = {}
+            if medida.scipy != "no":
+                referencias["scipy"] = scipy_[i][medida.clave]
             if r is not None:
                 referencias["r"] = r[i][medida.clave]
             nulo = medida.puede_ser_nula and nulos[i][medida.clave]
@@ -1005,6 +1086,87 @@ def _tablas_43_y_44() -> list[Fila]:
     return filas
 
 
+# Tabla 45 (Anexo B.9 de la ERS v1.8): estadístico, valor p y conclusión con α = 0.05 de las tres
+# pruebas de normalidad, y las que recomienda el acta para cada n. Valores de R 4.5.3, con
+# stats::shapiro.test y nortest 1.0.4 (ad.test y lillie.test), redondeados a seis decimales.
+TABLA_45: dict[str, tuple[str, dict[str, tuple[str, str, str]]]] = {
+    "Puntaje (Tabla 35)": ("Shapiro-Wilk", {
+        "shapiro_wilk": ("0.916482", "0.048860", "sí"),
+        "anderson_darling": ("0.445520", "0.259445", "no"),
+        "kolmogorov_smirnov": ("0.128637", "0.384232", "no"),
+    }),
+    "Mavro (NIST)": ("Anderson-Darling", {
+        "shapiro_wilk": ("0.900797", "0.000511", "sí"),
+        "anderson_darling": ("1.668465", "0.000241", "sí"),
+        "kolmogorov_smirnov": ("0.144601", "0.010646", "sí"),
+    }),
+    "Michelso (NIST)": ("Anderson-Darling, Kolmogórov-Smirnov", {
+        "shapiro_wilk": ("0.988074", "0.513704", "no"),
+        "anderson_darling": ("0.460764", "0.254957", "no"),
+        "kolmogorov_smirnov": ("0.083424", "0.082890", "no"),
+    }),
+}  # fmt: skip
+
+_NOMBRES_DE_PRUEBA: dict[str, str] = {
+    "anderson_darling": "Anderson-Darling",
+    "kolmogorov_smirnov": "Kolmogórov-Smirnov",
+    "shapiro_wilk": "Shapiro-Wilk",
+}
+_SIMBOLOS: dict[str, str] = {
+    "anderson_darling": "A²",
+    "kolmogorov_smirnov": "D",
+    "shapiro_wilk": "W",
+}
+
+
+def _datos_de_la_tabla_45(conjunto: str) -> tuple[float, ...]:
+    if conjunto.startswith("Puntaje"):
+        return PUNTAJES
+    return leer(conjunto.split(" ")[0]).datos
+
+
+def _tabla_45() -> list[Fila]:
+    t = "Tabla 45"
+    si_no = {True: "sí", False: "no"}
+    filas: list[Fila] = []
+    for conjunto, (recomendadas, pruebas) in TABLA_45.items():
+        variable = Variable(
+            name=conjunto, scale=Scale.METRIC, values=_datos_de_la_tabla_45(conjunto)
+        )
+        for clave, (estadistico, valor_p, rechaza) in pruebas.items():
+            prueba = normality_test(variable, clave)  # type: ignore[arg-type]
+            nombre = f"{conjunto} · {_NOMBRES_DE_PRUEBA[clave]}"
+            simbolo = _SIMBOLOS[clave]
+            rechazada = (
+                "no calculable"
+                if prueba.rejects_normality is None
+                else si_no[prueba.rejects_normality]
+            )
+            filas += [
+                _comprueba(t, f"{nombre} · {simbolo}", _seis(prueba.statistic), estadistico),
+                _comprueba(t, f"{nombre} · valor p", _seis(prueba.p_value), valor_p),
+                _comprueba(t, f"{nombre} · rechaza la normalidad con α = 0.05", rechazada, rechaza),
+            ]
+        recomendadas_por_el_motor = ", ".join(
+            _NOMBRES_DE_PRUEBA[clave]
+            for clave in pruebas
+            if normality_test(variable, clave).recommended  # type: ignore[arg-type]
+        )
+        filas.append(
+            _comprueba(
+                t, f"{conjunto} · pruebas recomendadas", recomendadas_por_el_motor, recomendadas
+            )
+        )
+    grafico = qq_plot(Variable(name="Puntaje", scale=Scale.METRIC, values=PUNTAJES))
+    primero = "no calculable" if grafico is None else _con_menos(_seis(grafico.theoretical[0]))
+    filas.append(
+        _comprueba(
+            t, "Puntaje (Tabla 35) · primer cuantil teórico del gráfico Q-Q", primero, "−2.036834"
+        )
+    )
+    return filas
+
+
 def nivel3() -> tuple[Fila, ...]:
     return (
         *_tabla_36(),
@@ -1013,6 +1175,7 @@ def nivel3() -> tuple[Fila, ...]:
         *_tabla_39(),
         *_tabla_40(),
         *_tablas_43_y_44(),
+        *_tabla_45(),
     )
 
 

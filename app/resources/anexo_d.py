@@ -2,7 +2,7 @@
 
 Dos partes, con dos orígenes:
 
-- :data:`ANEXO_D`, los 31 términos del Anexo D de la ERS. Los términos y sus definiciones se
+- :data:`ANEXO_D`, los 36 términos del Anexo D de la ERS v1.8. Los términos y sus definiciones se
   copian de la ERS tal cual, sin reescribirlos, con una salvedad: la del factor de corrección de
   población finita dice «error típico», como el resto de la aplicación, donde la ERS dice «error
   estándar».
@@ -22,8 +22,8 @@ del Anexo B al sembrar el glosario (:mod:`app.services.tutorial`), en lugar de t
 que es como un ejemplo deja de coincidir con lo que calcula el programa. La referencia es la de
 la medida en el catálogo, salvo cuando el término sale de otra obra del Anexo A.
 
-Todas las entradas llevan ejemplo y referencia (RF-TUT-04), también los trece términos del Anexo D
-que no son una medida. Los conceptos del cálculo, como «Determinismo» o «Variable nominal», se
+Todas las entradas llevan ejemplo y referencia (RF-TUT-04), también los términos del Anexo D que no
+son una medida. Los conceptos del cálculo, como «Determinismo» o «Variable nominal», se
 ilustran con un cálculo del motor o de la aritmética de coma flotante; su referencia está en el
 recurso. Los cuatro términos técnicos que no nombran ningún cálculo, «Contenedor», «Índice TTL»,
 «OpenAPI» y «Trazabilidad», llevan en el recurso su ejemplo, que cuenta cómo lo usa esta
@@ -102,7 +102,7 @@ with _FILE.open("rb") as _source:
     _RESOURCE: Final = tomllib.load(_source)
 
 ANEXO_D: Final[tuple[GlossaryTerm, ...]] = _terms(_RESOURCE["anexo_d"])
-"""Los 31 términos de la Tabla 46, en el orden del Anexo D."""
+"""Los 36 términos de la Tabla 47 de la ERS v1.8, en el orden del Anexo D."""
 
 _WRITTEN_TERMS: Final[tuple[GlossaryTerm, ...]] = _terms(_RESOURCE["interfaz"])
 """Los términos de la interfaz que no son una medida del catálogo, por orden alfabético.

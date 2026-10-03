@@ -184,13 +184,15 @@ class ExportDocument:
     def analysis_ids(self) -> tuple[str, ...]:
         """Los análisis que contiene, sin repetir y en su orden (RF-OUT-04).
 
-        Los registrados, por su identificador; y cada gráfico generado, que no registra análisis,
-        por el suyo, la huella de su petición (decisión 11 del E-28).
+        Los registrados, por su identificador; cada gráfico generado, que no registra análisis, por
+        el suyo, la huella de su petición (decisión 11 del E-28), y cada prueba de normalidad, igual.
         """
         found: list[str] = []
         for card in self.cards:
             if card.analysis is not None:
                 found.append(card.analysis.id)
+            if card.view.identifier is not None:
+                found.append(card.view.identifier)
             found += [figure.identifier for figure in card.view.figures if figure.identifier]
         return tuple(dict.fromkeys(found))
 
@@ -296,8 +298,12 @@ def card_explanations(
     """Cada resultado explicado de una tarjeta, en el orden en que la tarjeta los muestra.
 
     De un análisis registrado sale la misma explicación que abre el panel «¿Cómo se calculó?»
-    (E-22); de una figura, la que ya trae, porque su cálculo no registra análisis.
+    (E-22); de una figura, la que ya trae, porque su cálculo no registra análisis. En una tarjeta de
+    normalidad, las de las pruebas de cada variable y, detrás, la de su gráfico Q-Q.
     """
+    if card.view.normality:
+        yield from _normality_explanations(card.view)
+        return
     analysis = card.analysis
     if analysis is not None:
         for block in card.view.blocks:
@@ -310,6 +316,17 @@ def card_explanations(
     for figure in card.view.figures:
         if figure.explanation is not None and figure.data_label is not None:
             yield ExplainedResult(figure.variable, figure.data_label, figure.explanation)
+
+
+def _normality_explanations(view: CardView) -> Iterator[ExplainedResult]:
+    """Las pruebas de cada variable de una tarjeta de normalidad y, detrás, su gráfico Q-Q."""
+    for tested in view.normality:
+        for row in tested.rows:
+            yield ExplainedResult(tested.name, row.label, row.explanation)
+        if tested.figure_index is not None:
+            figure = view.figures[tested.figure_index]
+            if figure.explanation is not None and figure.data_label is not None:
+                yield ExplainedResult(figure.variable, figure.data_label, figure.explanation)
 
 
 def sampling_export(block: SamplingBlock) -> SamplingView:

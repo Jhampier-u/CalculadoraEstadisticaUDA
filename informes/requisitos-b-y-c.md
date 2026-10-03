@@ -8,6 +8,17 @@ código cuando se hizo esta revisión, y se han vuelto a comprobar una a una: la
 citaba contra `4cd32f4` y la mayoría se habían desplazado. La única excepción es RF-IUS-05, cerrado
 después en `b05c500`, que cita las líneas de ese commit.
 
+**ERS v1.8 (3 de octubre de 2026).** La prueba de normalidad añade un requisito B, **RF-NOR-07**, el
+gráfico Q-Q normal de cada variable con la recta de la normal ajustada, su explicación, sus puntos en
+una tabla y su exportación en PNG y SVG: **implementado**. Pruebas:
+`tests/unit/test_normalidad.py::test_el_grafico_q_q_coincide_con_qqnorm_de_r` y
+`::test_el_grafico_q_q_explica_como_se_obtuvieron_sus_puntos`,
+`tests/unit/test_lienzo_normalidad.py::test_el_grafico_q_q_es_una_figura_de_la_tarjeta_con_sus_puntos_y_su_explicacion`
+y `tests/integration/test_rutas_lienzo.py::test_el_grafico_q_q_de_la_tarjeta_dibuja_lo_que_da_la_interfaz_sin_rotulos_que_ajustar`;
+la exportación en PNG desde la tarjeta se demostró en el navegador (200, imagen de 265 KB). Con él, de 63
+filas B y C, 58 implementadas. La hoja «Normalidad» del libro amplía RF-OUT-02
+(`tests/unit/test_exportacion_normalidad.py::test_el_libro_lleva_una_hoja_con_las_pruebas_de_cada_variable`).
+
 Sustituye a la tabla «Prioridad B y C» de [`conformidad.md`](conformidad.md), hecha antes de la fase
 de corrección del E-28. El recuento resumido, con los criterios de aceptación, está en
 [`cierre-e30.md`](cierre-e30.md), apartado 5.

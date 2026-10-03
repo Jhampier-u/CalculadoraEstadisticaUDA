@@ -1,16 +1,16 @@
 # Informe de validación numérica
 
-**Calculadora Estadística UDA** · motor de cálculo 1.1.0 · ERS v1.7, apartados 7.3.1 y 7.3.2 y Anexo B.
+**Calculadora Estadística UDA** · motor de cálculo 1.2.0 · ERS v1.8, apartados 7.3.1 y 7.3.2 y Anexo B.
 
-Generado el 28 de septiembre de 2026 a las 13:50 (UTC−05:00) con `python tasks.py validar`. Este archivo se sobrescribe en cada ejecución de la batería: refleja siempre la última.
+Generado el 3 de octubre de 2026 a las 12:06 (UTC−05:00) con `python tasks.py validar`. Este archivo se sobrescribe en cada ejecución de la batería: refleja siempre la última.
 
 | Entorno | Versión |
 |---|---|
 | Python | 3.14.5 |
 | NumPy | 2.4.6 |
 | SciPy | 1.17.1 |
-| R | R version 4.5.3 (2026-03-11 ucrt) |
-| Sistema | Windows-11-10.0.26200-SP0 |
+| R | R version 4.5.3 (2026-03-11 ucrt) · nortest 1.0.4 |
+| Sistema | Windows-11-10.0.26300-SP0 |
 
 ## Veredicto
 
@@ -19,8 +19,8 @@ Generado el 28 de septiembre de 2026 a las 13:50 (UTC−05:00) con `python tasks
 | Nivel | Referencia | Comprobaciones con criterio | No cumplen | Informativas | Tiempo |
 |---|---|---:|---:|---:|---:|
 | 1 | Valores certificados del NIST StRD | 14 | 0 | 2 | 0.0 s |
-| 2 | SciPy 1.17.1 y R 4.5.3, 500 conjuntos | 30 medidas (26 000 comparaciones por referencia) | 0 | 0 | 3.7 s |
-| 3 | Anexo B de la ERS v1.7 | 79 | 0 | 0 | 0.0 s |
+| 2 | SciPy 1.17.1 y R 4.5.3, 500 conjuntos | 37 medidas (569 840 comparaciones por referencia) | 0 | 0 | 6.4 s |
+| 3 | Anexo B de la ERS v1.8 | 110 | 0 | 0 | 0.0 s |
 
 ## Nivel 1 · Valores certificados del NIST StRD
 
@@ -55,6 +55,8 @@ En NumAcc3 y NumAcc4, la Tabla 29 solo fija criterio para la desviación típica
 
 **Asimetría y curtosis con valor exacto nulo.** Son las únicas medidas del nivel que pueden valer cero con datos que varían: dos valores distintos, o datos simétricos. Frente a un cero exacto, el error relativo no está definido para ninguna implementación en coma flotante: SciPy y R devuelven ruido de redondeo, y no coinciden ni entre sí. La batería decide qué conjuntos tienen el valor exacto nulo en aritmética racional, y en ellos exige que el motor quede al menos tan cerca del cero como cada referencia; si la referencia da el cero exacto, el motor tiene que darlo.
 
+**Pruebas de normalidad (ERS v1.8).** El estadístico y el valor p de Shapiro-Wilk, de Anderson-Darling y de Kolmogórov-Smirnov con la corrección de Lilliefors, y los cuantiles teóricos del gráfico Q-Q (Anexo A.8), se contrastan con R: `shapiro.test`, `ad.test` y `lillie.test` del paquete nortest, y `qnorm(ppoints(n))`. SciPy cuenta para A², D y los cuantiles teóricos. No cuenta para Shapiro-Wilk, que calcula en parte en precisión simple: su discrepancia se muestra a título informativo. Y no tiene el valor p de Anderson-Darling de D'Agostino y Stephens, que interpola en tablas, ni el de Lilliefors. Fuera del dominio de cada prueba —Shapiro-Wilk, de 3 a 5000 datos; Anderson-Darling, desde 8; Kolmogórov-Smirnov, desde 5— o sin variación, la prueba no es calculable en las tres implementaciones.
+
 | Medida | Comparaciones | Error máximo frente a SciPy | Error máximo frente a R | Criterio | Resultado |
 |---|---:|---|---|---|---|
 | Casos válidos | 500 | idéntico | idéntico | igualdad exacta | cumple |
@@ -87,6 +89,13 @@ En NumAcc3 y NumAcc4, la Tabla 29 solo fija criterio para la desviación típica
 | Rango intercuartílico · tipo 6 | 500 | 1.7 × 10⁻¹⁴ | 1.7 × 10⁻¹⁴ | error relativo ≤ 1 × 10⁻¹⁰ | cumple |
 | Cuantiles (8 órdenes) · tipo 6 | 4 000 | 8.0 × 10⁻¹⁵ | 2.6 × 10⁻¹⁶ | error relativo ≤ 1 × 10⁻¹⁰ | cumple |
 | Percentiles (5 órdenes) · tipo 6 | 2 500 | 8.0 × 10⁻¹⁵ | 2.2 × 10⁻¹⁶ | error relativo ≤ 1 × 10⁻¹⁰ | cumple |
+| Shapiro-Wilk · W | 500 | 1.4 × 10⁻⁹ (informativo) | 1.8 × 10⁻¹⁵ | error relativo ≤ 1 × 10⁻¹⁰ frente a R | cumple |
+| Shapiro-Wilk · valor p | 500 | 1.0 × 10⁰ (informativo) | 4.9 × 10⁻¹² | error relativo ≤ 1 × 10⁻¹⁰ frente a R | cumple |
+| Anderson-Darling · A² | 500 | 7.7 × 10⁻¹² | 4.4 × 10⁻¹² | error relativo ≤ 1 × 10⁻¹⁰ | cumple |
+| Anderson-Darling · valor p | 500 | sin equivalente en SciPy | 5.2 × 10⁻¹² | error relativo ≤ 1 × 10⁻¹⁰ frente a R | cumple |
+| Kolmogórov-Smirnov (Lilliefors) · D | 500 | 1.7 × 10⁻¹³ | 6.6 × 10⁻¹⁴ | error relativo ≤ 1 × 10⁻¹⁰ | cumple |
+| Kolmogórov-Smirnov (Lilliefors) · valor p | 500 | sin equivalente en SciPy | 1.4 × 10⁻¹² | error relativo ≤ 1 × 10⁻¹⁰ frente a R | cumple |
+| Gráfico Q-Q · cuantiles teóricos | 540 840 | idéntico | 1.0 × 10⁻¹⁵ | error relativo ≤ 1 × 10⁻¹⁰ | cumple |
 
 ### Valor exacto nulo
 
@@ -129,12 +138,19 @@ En NumAcc3 y NumAcc4, la Tabla 29 solo fija criterio para la desviación típica
 | Rango intercuartílico · tipo 6 | `scipy.stats.iqr(interpolation='weibull')` | `IQR(type = 6)` |
 | Cuantiles (8 órdenes) · tipo 6 | `scipy.stats.mstats.mquantiles(alphap=0, betap=0)` | `quantile(type = 6)` |
 | Percentiles (5 órdenes) · tipo 6 | `scipy.stats.mstats.mquantiles(alphap=0, betap=0)` | `quantile(type = 6)` |
+| Shapiro-Wilk · W | `scipy.stats.shapiro` | `shapiro.test` |
+| Shapiro-Wilk · valor p | `scipy.stats.shapiro` | `shapiro.test` |
+| Anderson-Darling · A² | `scipy.stats.anderson` | `nortest::ad.test` |
+| Anderson-Darling · valor p | `—` | `nortest::ad.test` |
+| Kolmogórov-Smirnov (Lilliefors) · D | `scipy.stats.kstest sobre (x − x̄)/s` | `nortest::lillie.test` |
+| Kolmogórov-Smirnov (Lilliefors) · valor p | `—` | `nortest::lillie.test` |
+| Gráfico Q-Q · cuantiles teóricos | `scipy.stats.norm.ppf(ppoints)` | `qnorm(ppoints(n))` |
 
-SciPy no tiene función propia para la suma, la mediana, la moda ni el rango; para esas medidas se usa NumPy. R no trae varianza poblacional, error típico ni coeficiente de variación, que se obtienen de `var` y `sd` como es habitual en R. Tampoco trae asimetría ni curtosis: se calculan en R base con los momentos centrales divididos entre n, sobre d = x − mean(x), como fija el Anexo A.7.
+SciPy no tiene función propia para la suma, la mediana, la moda ni el rango; para esas medidas se usa NumPy. R no trae varianza poblacional, error típico ni coeficiente de variación, que se obtienen de `var` y `sd` como es habitual en R. Tampoco trae asimetría ni curtosis: se calculan en R base con los momentos centrales divididos entre n, sobre d = x − mean(x), como fija el Anexo A.7. Anderson-Darling y Lilliefors son del paquete nortest, de CRAN, el único que la referencia necesita fuera de la instalación base.
 
-## Nivel 3 · Anexo B de la ERS v1.7
+## Nivel 3 · Anexo B de la ERS v1.8
 
-Conjuntos de las Tablas 35 y 42. Criterio del Anexo B: coincidencia hasta el sexto decimal, que se comprueba comparando el valor redondeado a seis decimales, o a los que muestre la tabla, con el texto de la ERS.
+Conjuntos de las Tablas 35 y 42 y, en la Tabla 45, dos del NIST. Criterio del Anexo B: coincidencia hasta el sexto decimal, que se comprueba comparando el valor redondeado a seis decimales, o a los que muestre la tabla, con el texto de la ERS.
 
 | Tabla | Medida | Esperado | Obtenido | Resultado |
 |---|---|---|---|---|
@@ -217,6 +233,37 @@ Conjuntos de las Tablas 35 y 42. Criterio del Anexo B: coincidencia hasta el sex
 | Tabla 44 | Caja: bigote inferior | Muy baja | Muy baja | cumple |
 | Tabla 44 | Caja: bigote superior | Muy alta | Muy alta | cumple |
 | Tabla 44 | Caja: valores atípicos | no se calculan | no se calculan | cumple |
+| Tabla 45 | Puntaje (Tabla 35) · Shapiro-Wilk · W | 0.916482 | 0.916482 | cumple |
+| Tabla 45 | Puntaje (Tabla 35) · Shapiro-Wilk · valor p | 0.048860 | 0.048860 | cumple |
+| Tabla 45 | Puntaje (Tabla 35) · Shapiro-Wilk · rechaza la normalidad con α = 0.05 | sí | sí | cumple |
+| Tabla 45 | Puntaje (Tabla 35) · Anderson-Darling · A² | 0.445520 | 0.445520 | cumple |
+| Tabla 45 | Puntaje (Tabla 35) · Anderson-Darling · valor p | 0.259445 | 0.259445 | cumple |
+| Tabla 45 | Puntaje (Tabla 35) · Anderson-Darling · rechaza la normalidad con α = 0.05 | no | no | cumple |
+| Tabla 45 | Puntaje (Tabla 35) · Kolmogórov-Smirnov · D | 0.128637 | 0.128637 | cumple |
+| Tabla 45 | Puntaje (Tabla 35) · Kolmogórov-Smirnov · valor p | 0.384232 | 0.384232 | cumple |
+| Tabla 45 | Puntaje (Tabla 35) · Kolmogórov-Smirnov · rechaza la normalidad con α = 0.05 | no | no | cumple |
+| Tabla 45 | Puntaje (Tabla 35) · pruebas recomendadas | Shapiro-Wilk | Shapiro-Wilk | cumple |
+| Tabla 45 | Mavro (NIST) · Shapiro-Wilk · W | 0.900797 | 0.900797 | cumple |
+| Tabla 45 | Mavro (NIST) · Shapiro-Wilk · valor p | 0.000511 | 0.000511 | cumple |
+| Tabla 45 | Mavro (NIST) · Shapiro-Wilk · rechaza la normalidad con α = 0.05 | sí | sí | cumple |
+| Tabla 45 | Mavro (NIST) · Anderson-Darling · A² | 1.668465 | 1.668465 | cumple |
+| Tabla 45 | Mavro (NIST) · Anderson-Darling · valor p | 0.000241 | 0.000241 | cumple |
+| Tabla 45 | Mavro (NIST) · Anderson-Darling · rechaza la normalidad con α = 0.05 | sí | sí | cumple |
+| Tabla 45 | Mavro (NIST) · Kolmogórov-Smirnov · D | 0.144601 | 0.144601 | cumple |
+| Tabla 45 | Mavro (NIST) · Kolmogórov-Smirnov · valor p | 0.010646 | 0.010646 | cumple |
+| Tabla 45 | Mavro (NIST) · Kolmogórov-Smirnov · rechaza la normalidad con α = 0.05 | sí | sí | cumple |
+| Tabla 45 | Mavro (NIST) · pruebas recomendadas | Anderson-Darling | Anderson-Darling | cumple |
+| Tabla 45 | Michelso (NIST) · Shapiro-Wilk · W | 0.988074 | 0.988074 | cumple |
+| Tabla 45 | Michelso (NIST) · Shapiro-Wilk · valor p | 0.513704 | 0.513704 | cumple |
+| Tabla 45 | Michelso (NIST) · Shapiro-Wilk · rechaza la normalidad con α = 0.05 | no | no | cumple |
+| Tabla 45 | Michelso (NIST) · Anderson-Darling · A² | 0.460764 | 0.460764 | cumple |
+| Tabla 45 | Michelso (NIST) · Anderson-Darling · valor p | 0.254957 | 0.254957 | cumple |
+| Tabla 45 | Michelso (NIST) · Anderson-Darling · rechaza la normalidad con α = 0.05 | no | no | cumple |
+| Tabla 45 | Michelso (NIST) · Kolmogórov-Smirnov · D | 0.083424 | 0.083424 | cumple |
+| Tabla 45 | Michelso (NIST) · Kolmogórov-Smirnov · valor p | 0.082890 | 0.082890 | cumple |
+| Tabla 45 | Michelso (NIST) · Kolmogórov-Smirnov · rechaza la normalidad con α = 0.05 | no | no | cumple |
+| Tabla 45 | Michelso (NIST) · pruebas recomendadas | Anderson-Darling, Kolmogórov-Smirnov | Anderson-Darling, Kolmogórov-Smirnov | cumple |
+| Tabla 45 | Puntaje (Tabla 35) · primer cuantil teórico del gráfico Q-Q | −2.036834 | −2.036834 | cumple |
 
 ## Sensibilidad de la batería
 

@@ -28,6 +28,9 @@ Tabla 13 (zona F), RF-CAL-02, RF-CAL-05, RF-CAL-09, RNF-FIA-03 y los casos de us
 - **El tamaño de muestra** (CU-07) no necesita datos (RF-MUE-09): su tarjeta presenta lo que da
   el servicio de ``POST /api/v1/sample-size`` para la petición que guarda su receta, con los
   decimales del convenio salvo la z, que lleva seis, como la Tabla 40 (RF-MUE-04).
+- **La prueba de normalidad** (Anexo A.8, ERS v1.8) presenta lo que da el servicio de
+  ``POST /api/v1/normality`` para las variables y las pruebas de su receta, sin registrar nada, y
+  dibuja el gráfico Q-Q de cada variable con los puntos y la recta que dio el núcleo.
 """
 
 from __future__ import annotations
@@ -76,16 +79,30 @@ from app.schemas.common import (
     OrdinalQuantileBlock,
     QuantileInterpolationBlock,
 )
+from app.schemas.normality import (
+    NormalityRequest,
+    NormalityTestName,
+    NormalityTestResult,
+    QQPlotData,
+)
 from app.schemas.sampling import MarginOfErrorResult, SampleSizeRequest, SampleSizeResult
 from app.services.catalog import Editorial
-from app.services.charts import MARKERS_UP_TO, chart_id, chart_response, frequency_listing
+from app.services.charts import (
+    MARKERS_UP_TO,
+    QQChart,
+    chart_id,
+    chart_response,
+    frequency_listing,
+    qq_chart,
+)
 from app.services.conventions import Conventions
 from app.services.formulas import formula_mathml
+from app.services.normality import normality_id, normality_response
 from app.services.presentation import present_number
 from app.services.sampling import sampling_result
 from app.services.selection import measure_groups
 from core.catalog import measure_info
-from core.compatibility import PIE_CATEGORY_LIMIT
+from core.compatibility import PIE_CATEGORY_LIMIT, check_normality
 from core.explain import format_number
 from core.models import Scale
 from core.sampling import DEFAULT_PROPORTION
@@ -95,6 +112,7 @@ from core.version import ENGINE_VERSION
 __all__ = [
     "CARD_MODULES",
     "LABEL_MAX_LENGTH",
+    "QQ_CHART",
     "SERIES_ROWS_SHOWN",
     "Z_DECIMALS",
     "CanvasError",
@@ -108,6 +126,8 @@ __all__ = [
     "FrequencyRowView",
     "FrequencyTableView",
     "MeasureRow",
+    "NormalityBlock",
+    "NormalityRow",
     "OrderingView",
     "Recalculation",
     "Recipe",
@@ -118,6 +138,7 @@ __all__ = [
     "VariableBlock",
     "build_card",
     "build_chart_card",
+    "build_normality_card",
     "build_sampling_card",
     "card_from_analysis",
     "card_title",
@@ -134,10 +155,14 @@ __all__ = [
 LABEL_MAX_LENGTH: Final = 200
 """Largo máximo de un título o de una etiqueta de eje ajustados en una tarjeta."""
 
-CardModule = Literal["descriptivos", "frecuencias", "graficos", "muestra"]
+CardModule = Literal["descriptivos", "frecuencias", "graficos", "normalidad", "muestra"]
 CARD_MODULES: Final[tuple[CardModule, ...]] = get_args(CardModule)
-"""Los módulos que añaden tarjetas: descriptivos y frecuencias (E-20), gráficos (E-21) y el tamaño
-de muestra (CU-07)."""
+"""Los módulos que añaden tarjetas: descriptivos y frecuencias (E-20), gráficos (E-21), la prueba
+de normalidad (ERS v1.8) y el tamaño de muestra (CU-07)."""
+
+QQ_CHART: Final = "qq"
+"""El tipo de la figura Q-Q de una tarjeta de normalidad. No es un gráfico de la Tabla 18: no lo da
+el servicio de gráficos, sino la prueba, y sus rótulos no se ajustan."""
 
 Recalculation = Literal["convenios", "datos"]
 """Por qué se recalculan las tarjetas: un convenio nuevo (CU-04 6a) o datos nuevos (RF-TIP-04)."""
@@ -191,6 +216,9 @@ class _RecipeFields(BaseModel):
     muestra: SampleSizeRequest | None = None
     """La petición de ``POST /api/v1/sample-size`` de una tarjeta de muestreo (CU-07)."""
 
+    pruebas: list[NormalityTestName] = Field(default_factory=list)
+    """Las pruebas de ``POST /api/v1/normality`` de una tarjeta de normalidad (ERS v1.8)."""
+
     huella: Annotated[str, StringConstraints(pattern=r"^(?:[0-9a-f]{64})?$")]
     analisis: Annotated[str, StringConstraints(pattern=RESOURCE_ID_PATTERN)] | None
 
@@ -224,6 +252,7 @@ class _RecipeFields(BaseModel):
                 self.criterioOrden,
                 self.variableOrden,
                 self.analisis,
+                self.pruebas,
             )
             if self.muestra is None or any(about_data):
                 raise ValueError("una tarjeta de muestreo lleva su petición y nada más")
@@ -232,6 +261,24 @@ class _RecipeFields(BaseModel):
             raise ValueError("solo una tarjeta de muestreo lleva una petición de muestreo")
         if not self.variables:
             raise ValueError("una tarjeta de datos necesita al menos una variable")
+        if self.modulo == "normalidad":
+            about_analyses = (
+                self.medidas,
+                self.percentiles,
+                self.graficos,
+                self.figuras,
+                self.agruparEnIntervalos,
+                self.criterioOrden,
+                self.variableOrden,
+                self.analisis,
+            )
+            if not self.pruebas or any(about_analyses):
+                raise ValueError("una tarjeta de normalidad lleva sus variables y sus pruebas")
+            if len(set(self.pruebas)) != len(self.pruebas):
+                raise ValueError("una tarjeta de normalidad no repite ninguna prueba")
+            return self
+        if self.pruebas:
+            raise ValueError("solo una tarjeta de normalidad lleva pruebas de normalidad")
         charts = self.modulo == "graficos"
         if charts != bool(self.graficos) or charts == bool(self.medidas):
             raise ValueError(
@@ -311,6 +358,9 @@ class Recipe:
     sampling: SampleSizeRequest | None = None
     """Lo que se pidió en una tarjeta de muestreo, como en ``POST /api/v1/sample-size`` (CU-07)."""
 
+    tests: tuple[str, ...] = ()
+    """Las pruebas de una tarjeta de normalidad, en el orden en que se presentan (ERS v1.8)."""
+
     def settings_for(self, variable: str, chart: str) -> FigureSettings:
         """Lo ajustado en una figura, o lo de siempre si no se ha ajustado."""
         return next(
@@ -359,6 +409,8 @@ class Recipe:
                 "analisis": self.analysis_id,
                 # Solo en las de muestreo: las recetas de las demás tarjetas se escriben como antes.
                 **self._sampling_fields(),
+                # Y las pruebas, solo en las de normalidad.
+                **self._normality_fields(),
             },
             ensure_ascii=False,
             separators=(",", ":"),
@@ -369,6 +421,11 @@ class Recipe:
         if self.sampling is None:
             return {}
         return {"muestra": self.sampling.model_dump(mode="json", exclude_none=True)}
+
+    def _normality_fields(self) -> dict[str, Any]:
+        if self.module != "normalidad":
+            return {}
+        return {"pruebas": list(self.tests)}
 
 
 def parse_recipe(written: str) -> Recipe:
@@ -405,6 +462,7 @@ def parse_recipe(written: str) -> Recipe:
         fingerprint=fields.huella,
         analysis_id=fields.analisis,
         sampling=fields.muestra,
+        tests=tuple(fields.pruebas),
     )
 
 
@@ -552,6 +610,13 @@ class CardView:
     reason: Recalculation | None = None
     sampling: SamplingBlock | None = None
     """El resultado de una tarjeta de muestreo (CU-07)."""
+
+    normality: tuple[NormalityBlock, ...] = ()
+    """Las pruebas de cada variable de una tarjeta de normalidad (ERS v1.8)."""
+
+    identifier: str | None = None
+    """El identificador de lo que presenta una tarjeta que no registra un análisis ni dibuja gráficos
+    del servicio de gráficos: el de su prueba de normalidad (RF-OUT-04)."""
 
     @property
     def notice(self) -> str | None:
@@ -1080,6 +1145,10 @@ class FigureView:
     el «identificador del análisis» de sus exportaciones (RF-OUT-04, decisión 11 del E-28).
     ``None`` si no se ha generado."""
 
+    adjustable: bool = True
+    """Si se le pueden cambiar el título y los ejes (RF-GRA-07). La figura Q-Q de una tarjeta de
+    normalidad no: no la da el servicio de gráficos, que es quien escribe los rótulos."""
+
     @property
     def variable(self) -> str:
         return self.settings.variable
@@ -1593,4 +1662,245 @@ def build_sampling_card(
         changed=bool(recipe.fingerprint) and recipe.fingerprint != fingerprint,
         reason=reason,
         sampling=block,
+    )
+
+
+# ─────────────────────────────── la prueba de normalidad (ERS v1.8) ───────────────────────────────
+
+
+@dataclass(frozen=True, slots=True)
+class NormalityRow:
+    """Una prueba de una variable, tal como la muestra su tabla."""
+
+    key: str
+    label: str
+    statistic: str | None
+    """El estadístico con su símbolo, «W = 0.916»; ``None`` si la prueba no es calculable."""
+
+    p_value: str | None
+    verdict: str | None
+    """La conclusión con α = 0.05, en pocas palabras; ``None`` si no es calculable."""
+
+    rejects: bool | None
+    recommended: bool
+    reason: str | None
+    """Por qué no es calculable (RF-CAL-12)."""
+
+    warnings: tuple[str, ...]
+    explanation: ExplanationView
+
+
+@dataclass(frozen=True, slots=True)
+class NormalityBlock:
+    """Las pruebas de una variable de una tarjeta de normalidad, con su gráfico Q-Q."""
+
+    name: str
+    position: int
+    valid_n: int
+    missing_n: int
+    mean: str | None
+    std_dev: str | None
+    """La media y la desviación típica muestral, presentadas; ``None`` sin variación."""
+
+    rows: tuple[NormalityRow, ...] = ()
+    recommended: tuple[str, ...] = ()
+    """Las pruebas que el acta recomienda para su n, por su nombre en el catálogo."""
+
+    rejection: str | None = None
+    """Por qué ya no se prueba su normalidad: ha dejado de ser métrica (RF-TIP-04)."""
+
+    figure_index: int | None = None
+    """Su gráfico Q-Q en las figuras de la tarjeta; ``None`` si no lo tiene."""
+
+
+def _test_name(key: str, editorial: Mapping[str, Editorial]) -> str:
+    edited = editorial.get(key)
+    return measure_info(key).label if edited is None else edited.name
+
+
+def _normality_row(result: NormalityTestResult, editorial: Mapping[str, Editorial]) -> NormalityRow:
+    rejects = result.rejects_normality
+    shown = result.conclusion if rejects is not None else result.not_computable_reason
+    return NormalityRow(
+        key=result.test,
+        label=_test_name(result.test, editorial),
+        statistic=(
+            None
+            if result.presented_statistic is None
+            else f"{result.symbol} = {result.presented_statistic}"
+        ),
+        p_value=result.presented_p_value,
+        verdict=(
+            None
+            if rejects is None
+            else text("pantalla", "normalidad_rechaza" if rejects else "normalidad_no_rechaza")
+        ),
+        rejects=rejects,
+        recommended=result.recommended,
+        reason=result.not_computable_reason,
+        warnings=tuple(result.warnings),
+        explanation=_explanation(
+            result.explanation, shown, key=result.test, order=None, editorial=editorial
+        ),
+    )
+
+
+def _qq_figure(variable: str, chart: QQChart, qq: QQPlotData) -> FigureView:
+    """El gráfico Q-Q de una variable, con sus puntos en una tabla (RNF-ACC-05) y su explicación."""
+    total = len(qq.observed)
+    shown = zip(qq.theoretical[:SERIES_ROWS_SHOWN], qq.observed[:SERIES_ROWS_SHOWN], strict=True)
+    series = SeriesTableView(
+        label=text("pantalla", "normalidad_qq_puntos"),
+        x_heading=chart.x_label,
+        y_heading=chart.y_label,
+        rows=tuple((format_number(z), category_text(value)) for z, value in shown),
+        total=total,
+        note=None
+        if total <= SERIES_ROWS_SHOWN
+        else text("pantalla", "grafico_serie_abreviada", mostrados=SERIES_ROWS_SHOWN, total=total),
+    )
+    block = qq.explanation
+    return FigureView(
+        settings=FigureSettings(variable, QQ_CHART),
+        title=chart.title,
+        x_label=chart.x_label,
+        y_label=chart.y_label,
+        case_count=chart.case_count,
+        specification=json.dumps(
+            chart.specification, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+        ),
+        alt_text=chart.alt_text,
+        series=series,
+        data_label=series.label,
+        explanation=ExplanationView(
+            name=text("pantalla", "normalidad_qq_nombre"),
+            definition=block.definition,
+            formula_latex=block.formula_latex,
+            formula_mathml=formula_mathml(block.formula_latex),
+            convention=block.convention,
+            substitution=block.substitution,
+            ordering=None,
+            result=None,
+            alternative=None,
+            reference=block.reference,
+        ),
+        adjustable=False,
+    )
+
+
+def build_normality_card(
+    recipe: Recipe,
+    variables: Mapping[str, TypedVariable],
+    *,
+    dataset_id: str,
+    dataset_modified_at: datetime,
+    conventions: Conventions,
+    editorial: Mapping[str, Editorial] = _NO_EDITORIAL,
+    reason: Recalculation | None = None,
+) -> CardView:
+    """La tarjeta de normalidad de una receta, con los datos y el convenio de ahora (ERS v1.8).
+
+    Las pruebas las da el servicio de ``POST /api/v1/normality`` con lo mismo que se le pediría
+    allí: la tarjeta no calcula nada. Una variable que ha dejado de ser métrica dice por qué en su
+    lugar, sin impedir las demás (RF-TIP-04); una prueba que no se puede calcular, también
+    (RF-CAL-12). Del convenio solo cuentan los decimales: la desviación típica es siempre la
+    muestral, y el nivel de significación, el del acta.
+
+    Args:
+        recipe: lo que pidió la tarjeta, con la huella de lo que mostraba si ya se había calculado.
+        variables: las variables del conjunto que usa la receta; las que falten ya no están.
+        dataset_id: el conjunto de datos del que salen.
+        dataset_modified_at: su última modificación, con la que se identifica la prueba.
+        conventions: el convenio vigente, del que salen los decimales de presentación.
+        editorial: lo editado en el catálogo, para el nombre, la definición y la referencia de
+            cada prueba (RF-EXP-06).
+        reason: por qué se recalcula, si se recalcula.
+    """
+    decimals = conventions.options.decimals
+    absent = tuple(name for name in recipe.variables if name not in variables)
+    present = [name for name in recipe.variables if name in variables]
+    rejections = {
+        name: rejection.reason
+        for name in present
+        if (rejection := check_normality(recipe.tests[0], variables[name].variable)) is not None
+    }
+    admitted = [name for name in present if name not in rejections]
+    response = None
+    identifier = None
+    if admitted:
+        body = NormalityRequest.model_validate(
+            {
+                "conjuntoId": dataset_id,
+                "variables": admitted,
+                "pruebas": list(recipe.tests),
+                "decimales": decimals,
+            }
+        )
+        response = normality_response(body, variables)
+        identifier = normality_id(body, dataset_modified_at=dataset_modified_at)
+    results = {} if response is None else {item.variable: item for item in response.variables}
+
+    blocks: list[NormalityBlock] = []
+    figures: list[FigureView] = []
+    for position, name in enumerate(present):
+        variable = variables[name].variable
+        if name in rejections:
+            blocks.append(
+                NormalityBlock(
+                    name=name,
+                    position=position,
+                    valid_n=variable.valid_n,
+                    missing_n=variable.missing_n,
+                    mean=None,
+                    std_dev=None,
+                    rejection=rejections[name],
+                )
+            )
+            continue
+        item = results[name]
+        qq = item.qq
+        figure_index = None
+        if qq is not None:
+            figure_index = len(figures)
+            figures.append(_qq_figure(name, qq_chart(variable, qq, decimals=decimals), qq))
+        blocks.append(
+            NormalityBlock(
+                name=name,
+                position=position,
+                valid_n=item.results[0].valid_n,
+                missing_n=item.results[0].missing_n,
+                mean=None if qq is None else present_number(qq.intercept, decimals),
+                std_dev=None if qq is None else present_number(qq.slope, decimals),
+                rows=tuple(_normality_row(result, editorial) for result in item.results),
+                recommended=tuple(_test_name(key, editorial) for key in item.recommended_tests),
+                figure_index=figure_index,
+            )
+        )
+
+    # Lo que presenta, sin la versión del motor, que se declara aparte: cambia con los decimales.
+    fingerprint = _digest(
+        {
+            "normalidad": []
+            if response is None
+            else [
+                item.model_dump(
+                    mode="json", by_alias=True, exclude={"results": {"__all__": {"engine_version"}}}
+                )
+                for item in response.variables
+            ],
+            "rechazos": [[name, why] for name, why in rejections.items()],
+            "ausentes": list(absent),
+        }
+    )
+    return CardView(
+        recipe=dataclasses.replace(recipe, fingerprint=fingerprint, analysis_id=None),
+        title=card_title(recipe.module, recipe.variables),
+        convention=text("pantalla", "normalidad_criterio", decimales=decimals),
+        engine_version=None if response is None else response.engine_version,
+        figures=tuple(figures),
+        absent=absent,
+        changed=bool(recipe.fingerprint) and recipe.fingerprint != fingerprint,
+        reason=reason,
+        normality=tuple(blocks),
+        identifier=identifier,
     )

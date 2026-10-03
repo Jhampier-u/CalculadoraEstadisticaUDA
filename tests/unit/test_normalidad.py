@@ -317,3 +317,78 @@ def test_con_pocos_datos_los_puntos_son_los_de_blom() -> None:
     from scipy.special import ndtri
 
     assert grafico.theoretical[0] == pytest.approx(float(ndtri(0.625 / 8.25)), rel=1e-15)
+
+
+def test_la_recta_del_grafico_q_q_va_del_menor_al_mayor_cuantil_teorico() -> None:
+    """Los extremos de la recta de referencia se calculan en el núcleo: la pantalla solo dibuja."""
+    grafico = qq_plot(_conjunto("B1_Puntaje"))
+    assert grafico is not None
+    assert grafico.line_x == (grafico.theoretical[0], grafico.theoretical[-1])
+    assert grafico.line_y == tuple(grafico.intercept + grafico.slope * z for z in grafico.line_x)
+
+
+@pytest.mark.parametrize(("valores", "a"), [(PUNTAJES, "1/2"), (PUNTAJES[:8], "3/8")])
+def test_el_grafico_q_q_explica_como_se_obtuvieron_sus_puntos(
+    valores: tuple[int, ...], a: str
+) -> None:
+    """Regla invariable 2: ningún resultado sin su fórmula, su criterio y su sustitución."""
+    grafico = qq_plot(Variable(name="X", scale=Scale.METRIC, values=valores))
+    assert grafico is not None
+    explicacion = grafico.explanation
+    assert r"\Phi^{-1}" in explicacion.formula_latex
+    assert "3/8" in explicacion.convention and "1/2" in explicacion.convention
+    assert explicacion.substitution.startswith(f"n = {len(valores)} ; a = {a} ; z₁ = Φ⁻¹(")
+    assert "Blom (1958)" in explicacion.reference
+    assert explicacion.definition
+
+
+# ─────────────────────────────── los tramos del valor p ───────────────────────────────
+
+
+def _cuantiles_de_blom(n: int) -> tuple[float, ...]:
+    """Los datos de ``qnorm(ppoints(n))`` de R."""
+    from scipy.special import ndtri
+
+    a = 3 / 8 if n <= 10 else 1 / 2
+    return tuple(float(ndtri((i - a) / (n + 1 - 2 * a))) for i in range(1, n + 1))
+
+
+TRAMOS: list[tuple[str, NormalityTestKey, tuple[float, ...], float, float]] = [
+    ("shapiro_tres_datos", "shapiro_wilk", (1.0, 2.0, 4.0), 0.96428571428571419, 0.6368868450289632),
+    ("shapiro_cinco_datos", "shapiro_wilk", (1.0, 2.0, 3.0, 5.0, 9.0), 0.91240065615881294, 0.48215053017339193),
+    ("anderson_z_menor_que_0_2", "anderson_darling", _cuantiles_de_blom(20), 0.044267321063344411, 0.99990319128112581),
+    ("anderson_z_desde_10", "anderson_darling", tuple(float(i**3) for i in range(1, 201)), 12.724154917880014, 3.7e-24),
+    ("lilliefors_mas_de_100", "kolmogorov_smirnov", tuple(z**3 for z in _cuantiles_de_blom(150)), 0.23732215062487527, 3.8364545268662246e-23),
+    ("lilliefors_p_uno", "kolmogorov_smirnov", _cuantiles_de_blom(5), 0.10857487408514555, 1.0),
+]  # fmt: skip
+"""Los tramos de los valores p que no recorren los conjuntos del Anexo B.9, con los valores de R 4.5.3
+y nortest 1.0.4: el valor p exacto de Shapiro-Wilk con 3 datos y su rama de 4 y 5 datos; los dos
+extremos de Anderson-Darling; y Kolmogórov-Smirnov con más de 100 datos y con K ≤ 0.302, donde
+Stephens da p = 1."""
+
+
+@pytest.mark.parametrize(
+    ("prueba", "valores", "estadistico", "valor_p"),
+    [tramo[1:] for tramo in TRAMOS],
+    ids=[tramo[0] for tramo in TRAMOS],
+)
+def test_los_tramos_del_valor_p_que_no_recorre_el_anexo_b9_coinciden_con_r(
+    prueba: NormalityTestKey, valores: tuple[float, ...], estadistico: float, valor_p: float
+) -> None:
+    resultado = normality_test(Variable(name="X", scale=Scale.METRIC, values=valores), prueba)
+    assert resultado.statistic is not None and resultado.p_value is not None
+    assert abs(resultado.statistic - estadistico) <= TOLERANCIA * abs(estadistico)
+    assert abs(resultado.p_value - valor_p) <= TOLERANCIA * abs(valor_p)
+
+
+@pytest.mark.parametrize("prueba", NORMALITY_TESTS)
+def test_sin_media_o_desviacion_representables_la_prueba_no_es_calculable(
+    prueba: NormalityTestKey,
+) -> None:
+    """La desviación típica de estos datos pasa del mayor doble: no hay valores tipificados."""
+    resultado = normality_test(
+        Variable(name="X", scale=Scale.METRIC, values=(1.79e308, -1.79e308) * 5), prueba
+    )
+    assert resultado.statistic is None and resultado.p_value is None
+    assert resultado.not_computable_reason is not None
+    assert "doble precisión" in resultado.not_computable_reason

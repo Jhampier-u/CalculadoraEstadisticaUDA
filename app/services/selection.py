@@ -18,6 +18,8 @@ PR-3: es preferible impedir una operación sin sentido a permitirla y advertir d
 - **El tamaño de muestra** (CU-07) no elige variables ni necesita datos (RF-MUE-09): la zona D es
   su formulario (:mod:`app.services.sampling_form`), y se ofrece calcular en cuanto da la petición.
   Con datos cargados, ofrece además tomar la desviación típica de una variable métrica (RF-MUE-10).
+- **La prueba de normalidad** (ERS v1.8) ofrece sus tres pruebas cuando todas las variables elegidas
+  son métricas, cada una diciendo si el acta la recomienda para su n: se recomienda, no se impone.
 
 Qué se admite, y por qué no, lo dice solo la matriz de compatibilidad del núcleo
 (:mod:`core.compatibility`, E-14). Aquí únicamente se cruza con lo elegido. Qué medidas ofrece el
@@ -51,9 +53,11 @@ from core.compatibility import (
     chart_warning,
     check_chart,
     check_measure,
+    check_normality,
     check_order_variable,
 )
 from core.models import ChartType, LineOrder, Scale
+from core.normality import NORMALITY_TESTS, recommendation_ranges, recommended_tests
 from core.scales import TypedVariable, parse_decimal
 
 __all__ = [
@@ -72,12 +76,13 @@ __all__ = [
     "chart_reasons",
     "measure_groups",
     "measure_reasons",
+    "normality_reasons",
     "parse_percentiles",
 ]
 
-Module = Literal["descriptivos", "frecuencias", "graficos", "muestra"]
+Module = Literal["descriptivos", "frecuencias", "graficos", "normalidad", "muestra"]
 MODULES: Final[tuple[Module, ...]] = get_args(Module)
-"""Los cuatro módulos de la zona C, en su orden (Tabla 13)."""
+"""Los cinco tipos de cálculo de la zona C, en su orden (Tabla 13 de la ERS v1.8)."""
 
 
 def measure_groups() -> Mapping[str, MeasureFamily]:
@@ -123,6 +128,9 @@ class SelectionRequest:
     sampling: SamplingEntry = field(default_factory=SamplingEntry)
     """Lo escrito en el formulario del tamaño de muestra (CU-07)."""
 
+    tests: tuple[str, ...] = ()
+    """Las pruebas de normalidad elegidas (ERS v1.8)."""
+
     def kept(self, module: Module) -> tuple[tuple[str, str], ...]:
         """Lo elegido en los demás módulos, con el nombre de su campo, para no perderlo al cambiar.
 
@@ -136,6 +144,7 @@ class SelectionRequest:
             *(("medidas", key) for key in self.measures),
             *((("percentiles", self.percentiles),) if self.percentiles else ()),
             *(("graficos", key) for key in self.charts),
+            *(("pruebas", key) for key in self.tests),
             *((("agruparEnIntervalos", "true"),) if self.grouped else ()),
             *((("criterioOrden", self.line_order),) if self.line_order else ()),
             *((("variableOrden", self.order_variable),) if self.order_variable else ()),
@@ -236,6 +245,16 @@ class SelectionView:
     sampling: SamplingForm | None = None
     """El formulario del tamaño de muestra, en ese módulo (CU-07)."""
 
+    tests: tuple[Option, ...] = ()
+    """Las pruebas de normalidad que se ofrecen, cada una con su recomendación para el n."""
+
+    unavailable_tests: tuple[Option, ...] = ()
+    chosen_tests: tuple[str, ...] = ()
+    """Las pruebas que se calculan al pedirlo: lo elegido de lo que se ofrece, en su orden."""
+
+    tests_note: str | None = None
+    """Cuándo recomienda cada prueba el acta, junto a las pruebas."""
+
     @property
     def calculable(self) -> bool:
         """Si hay algo que calcular o dibujar: al menos una variable y algo que hacer con ella, o,
@@ -244,7 +263,9 @@ class SelectionView:
             return self.sampling.calculable
         if not self.selected:
             return False
-        return bool(self.chosen_measures) or (bool(self.chosen_charts) and self.pending is None)
+        if self.chosen_measures or self.chosen_tests:
+            return True
+        return bool(self.chosen_charts) and self.pending is None
 
 
 # ─────────────────────────────── motivos ───────────────────────────────
@@ -266,6 +287,25 @@ def measure_reasons(
         for column in typed
         if column.variable.name in chosen
         and (rejection := check_measure(key, column.variable)) is not None
+    )
+
+
+def normality_reasons(
+    typed: Sequence[TypedVariable], variables: Sequence[str], key: str
+) -> tuple[str, ...]:
+    """Por qué no se ofrece una prueba de normalidad: el motivo de cada variable que no la admite.
+
+    Raises:
+        SelectionError: si la clave no es de ninguna prueba de normalidad.
+    """
+    if key not in NORMALITY_TESTS:
+        raise SelectionError(text("validacion", "medida_inexistente"))
+    chosen = set(variables)
+    return tuple(
+        rejection.reason
+        for column in typed
+        if column.variable.name in chosen
+        and (rejection := check_normality(key, column.variable)) is not None
     )
 
 
@@ -391,6 +431,58 @@ def _measures(
     return groups, unavailable, withdrawn
 
 
+def _recommendation(key: str, chosen: Sequence[TypedVariable]) -> str:
+    """Si el acta recomienda la prueba para el n de las variables elegidas, y para cuáles."""
+    counts = [(column.variable.name, column.valid_n) for column in chosen]
+    yes = [(name, n) for name, n in counts if key in recommended_tests(n)]
+    no = [(name, n) for name, n in counts if key not in recommended_tests(n)]
+    if len(counts) == 1:
+        ((_, n),) = counts
+        return text(
+            "pantalla", "prueba_recomendada_una" if yes else "prueba_no_recomendada_una", n=n
+        )
+    if not no:
+        return text("pantalla", "prueba_recomendada_todas")
+    if not yes:
+        return text("pantalla", "prueba_no_recomendada_ninguna")
+
+    def listed(pairs: Sequence[tuple[str, int]]) -> str:
+        return ", ".join(
+            text("pantalla", "variable_con_n", variable=name, n=n) for name, n in pairs
+        )
+
+    return text("pantalla", "prueba_recomendada_algunas", si=listed(yes), no=listed(no))
+
+
+def _tests(
+    typed: Sequence[TypedVariable],
+    chosen: Sequence[TypedVariable],
+    request: SelectionRequest,
+    labels: Mapping[str, str],
+) -> tuple[tuple[Option, ...], tuple[Option, ...], list[Withdrawn]]:
+    def label(key: str) -> str:
+        return labels.get(key, measure_info(key).label)
+
+    offered = [
+        key
+        for key in NORMALITY_TESTS
+        if all(check_normality(key, column.variable) is None for column in chosen)
+    ]
+    requested = set(request.tests)
+    options = tuple(
+        Option(key, label(key), checked=key in requested, note=_recommendation(key, chosen))
+        for key in offered
+    )
+    unavailable = tuple(Option(key, label(key)) for key in NORMALITY_TESTS if key not in offered)
+    names = [column.variable.name for column in chosen]
+    withdrawn = [
+        Withdrawn(label(key), normality_reasons(typed, names, key))
+        for key in _unique(request.tests)
+        if key in NORMALITY_TESTS and key not in offered
+    ]
+    return options, unavailable, withdrawn
+
+
 def _chart_note(chart: ChartType, chosen: Sequence[TypedVariable]) -> str | None:
     rule = CHART_RULES[chart]
     scales = {column.variable.scale for column in chosen}
@@ -511,6 +603,19 @@ def build_selection(
             selected=selected,
             percentiles=request.percentiles,
             chosen_measures=(_FREQUENCY_TABLE,),
+        )
+    if module == "normalidad":
+        tests, unavailable_tests, withdrawn = _tests(typed, chosen, request, labels)
+        return SelectionView(
+            module=module,
+            groups=view.groups,
+            selected=selected,
+            withdrawn=tuple(withdrawn),
+            percentiles=request.percentiles,
+            tests=tests,
+            unavailable_tests=unavailable_tests,
+            chosen_tests=tuple(option.key for option in tests if option.checked),
+            tests_note=text("pantalla", "seleccion_pruebas_ayuda", rangos=recommendation_ranges()),
         )
     # Queda el módulo de gráficos.
     charts, unavailable_charts, withdrawn = _charts(typed, chosen, request)

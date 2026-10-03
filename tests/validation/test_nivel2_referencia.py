@@ -113,6 +113,42 @@ def test_la_muestra_ejercita_la_asimetria_de_valor_exacto_cero() -> None:
     assert contraste.ceros_exactos > 0
 
 
+def test_las_pruebas_de_normalidad_se_comparan_con_r() -> None:
+    """Anexo A.8 de la ERS v1.8: estadístico y valor p de las tres pruebas, y los cuantiles teóricos
+    del gráfico Q-Q, contra las implementaciones de R: stats::shapiro.test, nortest::ad.test,
+    nortest::lillie.test y qnorm(ppoints(n))."""
+    medidas = {medida.clave: medida for medida in MEDIDAS_NIVEL_2}
+    funciones_r = {
+        "shapiro_w": "shapiro.test",
+        "shapiro_p": "shapiro.test",
+        "anderson_a2": "nortest::ad.test",
+        "anderson_p": "nortest::ad.test",
+        "lilliefors_d": "nortest::lillie.test",
+        "lilliefors_p": "nortest::lillie.test",
+        "qq_teoricos": "qnorm(ppoints(n))",
+    }
+    for clave, funcion in funciones_r.items():
+        assert medidas[clave].funcion_r == funcion
+        assert not medidas[clave].exacta
+
+
+def test_scipy_solo_cuenta_donde_es_una_referencia_valida() -> None:
+    """Apartado 7.3.2 de la ERS v1.8. SciPy calcula Shapiro-Wilk en parte en precisión simple, así
+    que su discrepancia se muestra sin contar; y no tiene el valor p de Anderson-Darling de
+    D'Agostino y Stephens ni el de Lilliefors. Para esas medidas, la referencia es R."""
+    medidas = {medida.clave: medida for medida in MEDIDAS_NIVEL_2}
+    assert {
+        clave: medidas[clave].scipy for clave in medidas if medidas[clave].scipy != "contrasta"
+    } == {
+        "shapiro_w": "informa",
+        "shapiro_p": "informa",
+        "anderson_p": "no",
+        "lilliefors_p": "no",
+    }
+    for clave in ("anderson_a2", "lilliefors_d", "qq_teoricos"):
+        assert medidas[clave].scipy == "contrasta"
+
+
 def test_la_bateria_detecta_un_convenio_equivocado() -> None:
     """Un motor que devuelve el Q3 del tipo 6 al pedirle el del tipo 7 tiene que fallar.
 

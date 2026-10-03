@@ -23,7 +23,17 @@ from typing import Any
 from fastapi import FastAPI
 from pymongo.errors import PyMongoError
 
-from app.api import API_PREFIX, analyses, catalog, charts, datasets, exports, health, sampling
+from app.api import (
+    API_PREFIX,
+    analyses,
+    catalog,
+    charts,
+    datasets,
+    exports,
+    health,
+    normality,
+    sampling,
+)
 from app.api.examples import restore_example_nulls
 from app.capacity import (
     BUSY_WAIT_SECONDS,
@@ -86,6 +96,10 @@ _TAGS = [
     {
         "name": "Gráficos",
         "description": "Especificación de figuras e imágenes, según la escala de cada variable.",
+    },
+    {
+        "name": "Normalidad",
+        "description": "Pruebas de Anderson-Darling, Kolmogórov-Smirnov y Shapiro-Wilk, por variable.",
     },
     {
         "name": "Muestreo",
@@ -229,7 +243,7 @@ def create_app(
     app.add_middleware(PrivateCacheMiddleware)
     app.add_middleware(ResponseHeadersMiddleware)
     app.add_middleware(RequestContextMiddleware)
-    for module in (datasets, analyses, charts, sampling, exports, catalog, health):
+    for module in (datasets, analyses, charts, normality, sampling, exports, catalog, health):
         app.include_router(module.router)
     app.include_router(pages_router)
     # La negativa que escribe la aplicación cuando el proxy rechaza una subida (Tabla 24).

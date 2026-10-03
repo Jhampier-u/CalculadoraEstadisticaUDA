@@ -7,7 +7,7 @@ La propuesta de valor no es calcular estadística: es calcularla de forma **dete
 gratuita y auditable**. Cada resultado va acompañado de la fórmula empleada, del convenio
 aplicado y de la sustitución numérica que conduce a él.
 
-> **Documento rector:** `ERS - Calculadora Estadistica UDA v1.7.docx`. Ante cualquier
+> **Documento rector:** `ERS - Calculadora Estadistica UDA v1.8.docx`. Ante cualquier
 > discrepancia entre el código y la especificación, gana la especificación.
 > Las reglas de trabajo están en [`CLAUDE.md`](CLAUDE.md).
 
@@ -19,7 +19,7 @@ aplicado y de la sustitución numérica que conduce a él.
 | F2 | Interfaz de programación y datos | ✅ E-11 a E-16 completados: el Anexo B entero pasa por la interfaz de programación con los valores esperados, el criterio de salida de la fase |
 | F3 | Interfaz de usuario | ✅ E-17 a E-21 completados: pantalla de trabajo con sus siete zonas, rejilla de datos editable, selector de variables, panel de convenios, lienzo de resultados y servicio de gráficos |
 | F4 | Explicabilidad y salidas | ✅ E-22 a E-24 completados: el panel «¿Cómo se calculó?», la exportación a PDF, XLSX, PNG y SVG, y el tutorial con su glosario y su administración de contenidos |
-| F5 | Cuentas, despliegue y entrega | 🟡 E-25 a E-30 hechos: sesiones anónimas y cuentas con cualquier correo; el despliegue en contenedores con proxy inverso, TLS y copias cifradas programadas; la auditoría de seguridad y privacidad; la revisión de conformidad con su fase de corrección; y la documentación de soporte. El despliegue con un único comando y el rendimiento están demostrados con la imagen 1.0.0 construida sin caché. **Después del cierre** se integraron el motor **1.1.0** (asimetría y curtosis del Anexo A.7, las advertencias de RF-CAL-10, el glosario completo y los textos en archivos de recursos), el paquete de robustez, la **ERS v1.4** y después la **v1.5** (erratas E-20 y E-21, sobre lo que conserva una cuenta), el rediseño de la interfaz y las funciones B y C que faltaban: **no queda ningún requisito sin implementar**, de ninguna prioridad. Faltan la prueba con cinco usuarios y dos comprobaciones de ASVS del despliegue: ver [`informes/cierre-e30.md`](informes/cierre-e30.md) |
+| F5 | Cuentas, despliegue y entrega | 🟡 E-25 a E-30 hechos: sesiones anónimas y cuentas con cualquier correo; el despliegue en contenedores con proxy inverso, TLS y copias cifradas programadas; la auditoría de seguridad y privacidad; la revisión de conformidad con su fase de corrección; y la documentación de soporte. El despliegue con un único comando y el rendimiento están demostrados con la imagen 1.0.0 construida sin caché. **Después del cierre** se integraron el motor **1.1.0** (asimetría y curtosis del Anexo A.7, las advertencias de RF-CAL-10, el glosario completo y los textos en archivos de recursos), el paquete de robustez, la **ERS v1.4** y después la **v1.5** (erratas E-20 y E-21, sobre lo que conserva una cuenta), el rediseño de la interfaz y las funciones B y C que faltaban: **no queda ningún requisito sin implementar**, de ninguna prioridad. Con la **ERS v1.8** (E-24) llegó la prueba de normalidad que pidió el solicitante en la reunión del 30 de septiembre de 2026, con el motor **1.2.0**. Faltan la prueba con cinco usuarios y dos comprobaciones de ASVS del despliegue: ver [`informes/cierre-e30.md`](informes/cierre-e30.md) |
 
 ## Documentación de soporte
 
@@ -81,7 +81,7 @@ identificador de correlación de cada petición (cabecera `X-Request-ID`) y sin 
 
 ## Contrato de la interfaz
 
-Los doce endpoints de la Tabla 14 de la ERS están definidos con sus esquemas de entrada y de
+Los trece endpoints de la Tabla 14 de la ERS v1.8 están definidos con sus esquemas de entrada y de
 salida, y con ejemplos calculados por el propio motor sobre el Anexo B. Los que aún no están
 implementados validan la petición y responden 501 con el cuerpo de error común.
 
@@ -95,6 +95,7 @@ implementados validan la petición y responden 501 con el cuerpo de error común
 | `POST /api/v1/analyses` | Calcular medidas, tablas de frecuencias y cajas, con su explicación | ✅ E-16 |
 | `GET /api/v1/analyses/{id}` | Recuperar un análisis guardado | ✅ E-16 |
 | `POST /api/v1/charts` | Especificación de un gráfico y sus imágenes | ✅ E-16 la especificación; ✅ E-21 las imágenes |
+| `POST /api/v1/normality` | Pruebas de normalidad por variable y su gráfico Q-Q | ✅ ERS v1.8 |
 | `POST /api/v1/sample-size` | Tamaño de muestra y margen de error | ✅ E-16 |
 | `POST /api/v1/exports/{formato}` | PDF, XLSX, PNG o SVG | ✅ E-23 |
 | `GET /api/v1/catalog` | Catálogo de medidas y gráficos | ✅ E-15 |
@@ -245,7 +246,8 @@ evento sale cuando esos campos ya han cambiado (`HX-Trigger-After-Settle`).
 La zona F acumula una tarjeta por cada «Calcular», la más reciente arriba, sin borrar las
 anteriores (Tabla 13). Una tarjeta de descriptivos o de frecuencias es un análisis de
 `POST /api/v1/analyses`, registrado en la sesión con su convenio y la versión del motor (CU-04);
-una de gráficos, las figuras que da `POST /api/v1/charts` para lo mismo (E-21). Lo presentan así:
+una de gráficos, las figuras que da `POST /api/v1/charts` para lo mismo (E-21); una de normalidad,
+lo que da `POST /api/v1/normality` (ERS v1.8). Lo presentan así:
 
 | Qué | Cómo |
 |---|---|
@@ -260,6 +262,7 @@ una de gráficos, las figuras que da `POST /api/v1/charts` para lo mismo (E-21).
 | Progreso | Lo que tarda más de un segundo muestra «Calculando…» junto al botón y en el lienzo, y una exportación, «Preparando la exportación…» abajo, se esté donde se esté del lienzo; lo que tarda menos no lo enseña (RF-IUS-05) |
 | Gráficos | Una figura por variable y gráfico elegido: la especificación que da `POST /api/v1/charts` para lo mismo, que plotly.js dibuja tal cual y sin su barra de herramientas (RF-GRA-06). Con su título y sus casos (RF-GRA-03), una descripción para lectores de pantalla (RF-GRA-09), sus avisos, los datos que dibuja, la tabla de frecuencias o los valores de la caja (RF-GRA-04, RF-GRA-05), y su explicación (E-21) |
 | Título, ejes y «Otros» | «Título y ejes» cambia los rótulos de una figura, y un pastel de más de 8 sectores ofrece reunir los menores en «Otros». Lo escribe el servidor en la especificación, se guarda en la receta y se conserva al recalcular; el foco vuelve a la figura (RF-GRA-07, CU-06 3b). Un campo vacío vuelve al rótulo automático |
+| Prueba de normalidad | Por variable: n, media y desviación típica, las pruebas que recomienda el acta para su n y, de cada prueba pedida, el estadístico, el valor p y la conclusión con α = 0.05, con su advertencia si no es la recomendada; debajo, su gráfico Q-Q con la recta de la normal ajustada. Cada prueba y el Q-Q tienen su explicación. Ver [Prueba de normalidad](#prueba-de-normalidad) |
 | Lo que no se dibuja | Un gráfico sin valores que representar no añade tarjeta: el lienzo dice cuál y por qué (CU-06 E1, decisión 7 del E-28). En una tarjeta que ya está en el lienzo, el gráfico que la escala o los datos dejan de admitir dice por qué en su lugar, sin impedir los demás (RF-GRA-02, RF-TIP-04) |
 
 - **Sin estado en el servidor.** Cada tarjeta lleva su receta, lo que se pidió, en la pantalla, y
@@ -292,6 +295,28 @@ petición de `POST /api/v1/sample-size`, se valida con su esquema y lo calcula s
   en la zona D de los demás módulos, y la selección de variables, en el formulario del muestreo.
 - **En `POST /api/v1/exports/{formato}`** un elemento «muestra» no trae convenio: se presenta con
   los decimales por defecto de la Tabla 17 y la z con seis, nunca con los del elemento anterior.
+
+### Prueba de normalidad
+
+La pidió el solicitante en la reunión de avance del 30 de septiembre de 2026 (ERS v1.8, apartado
+4.2.12, Anexos A.8 y B.9): si los datos de cada variable métrica se ajustan a una distribución
+normal, variable por variable. Lo que decide es el valor p: si es menor que 0.05, se rechaza la
+normalidad.
+
+| Qué | Cómo |
+|---|---|
+| Pruebas | Anderson-Darling (A², con el valor p de D'Agostino y Stephens sobre A*²), Kolmogórov-Smirnov con la media y la desviación estimadas de la muestra (el valor p de Lilliefors) y Shapiro-Wilk (algoritmo AS R94 de Royston, portado de R en doble precisión). Las da [`core/normality.py`](core/normality.py) |
+| Recomendación | El acta recomienda Anderson-Darling con más de 30 datos, Kolmogórov-Smirnov con más de 50 y Shapiro-Wilk con menos de 50. Las tres se ofrecen siempre; la zona D dice cuál se recomienda para el n de lo elegido, y una prueba que no lo es se calcula y lo advierte |
+| Lo que no procede | Una variable que no es métrica no admite las pruebas (Tabla 16): no se ofrecen, y consultarlas dice por qué. Fuera de su dominio (Shapiro-Wilk, de 3 a 5000 datos; Anderson-Darling, desde 8; Kolmogórov-Smirnov, desde 5) o sin variación, la prueba es «no calculable» con su motivo |
+| Gráfico Q-Q | Los datos ordenados frente a los cuantiles de la normal tipificada, con las posiciones de Blom de `qqnorm` de R, y la recta y = x̄ + s·z. El núcleo da los puntos y los extremos de la recta, el servidor construye la figura y el navegador solo la dibuja. Se exporta en PNG y SVG como los demás gráficos |
+| Exportación | En el PDF, en su apartado del índice: la tabla de cada variable y su Q-Q, y las explicaciones si se piden. En el XLSX, la hoja «Normalidad», con una fila por variable y prueba. La exportación se identifica con la huella de la petición, como un gráfico |
+
+## Pruebas de normalidad por la interfaz de programación
+
+`POST /api/v1/normality` recibe el conjunto, las variables, las pruebas y los decimales de
+presentación, y devuelve, por variable, cada prueba con su estadístico y su valor p completos y
+presentados, la conclusión, si es la recomendada, sus advertencias y su explicación, y los puntos
+del gráfico Q-Q con su explicación. Como un gráfico, no guarda nada (RF-API-04).
 
 ### Panel «¿Cómo se calculó?»
 
@@ -1032,9 +1057,11 @@ semilla fija, los diez casos límite de la Tabla 31 (`tests/validation/test_caso
 nueve casos negativos de la Tabla 41 (`tests/validation/test_casos_negativos.py`). Esos grupos no
 van al informe: su resultado es el de pytest.
 
-Necesita **R 4 o posterior**, porque el apartado 7.3.2 exige dos referencias independientes. La
-batería busca `Rscript` en la variable de entorno `RSCRIPT`, en el `PATH` y, en Windows, en la
-instalación por defecto. Sin R, el nivel 2 falla en lugar de omitirse.
+Necesita **R 4 o posterior**, porque el apartado 7.3.2 exige dos referencias independientes, y,
+desde la ERS v1.8, su paquete **nortest**, que da las pruebas de Anderson-Darling y de Lilliefors
+con las que se contrastan las del motor: `install.packages("nortest")`. La batería busca `Rscript`
+en la variable de entorno `RSCRIPT`, en el `PATH` y, en Windows, en la instalación por defecto. Sin
+R o sin nortest, el nivel 2 falla en lugar de omitirse.
 
 ## Rendimiento
 
@@ -1135,8 +1162,9 @@ el cambio altera resultados con el tipo 6, así que el motor pasó a la **1.0.0*
 análisis guardado con la 0.1.0 avisa y ofrece recalcularse (RF-SES-07). Cuando las clases de la regla
 no llegan al máximo, se añaden hasta cubrirlo, y la explicación dice cuántas quedan y por qué.
 
-La versión vigente del motor es la **1.1.0**: añade la asimetría y la curtosis del Anexo A.7 y las
-advertencias que faltaban de RF-CAL-10. Es un incremento menor porque no altera el valor de ninguna
+La 1.1.0 añadió la asimetría y la curtosis del Anexo A.7 y las advertencias que faltaban de
+RF-CAL-10. La versión vigente del motor es la **1.2.0**: añade las pruebas de normalidad y el gráfico
+Q-Q del Anexo A.8 (ERS v1.8). Las dos son incrementos menores porque no alteran el valor de ninguna
 medida que ya existía; lo que cambia es lo que se ofrece, no lo que se calcula.
 
 ## Licencia

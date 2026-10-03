@@ -16,6 +16,8 @@ da el motivo que escribe la matriz de compatibilidad del núcleo.
   administrador puede editar (RF-EXP-06).
 - **Calcular** (E-20). Con algo que calcular, la zona D ofrece el botón que añade su tarjeta al
   lienzo: ver :mod:`app.pages.canvas`.
+- **Prueba de normalidad** (ERS v1.8). Ofrece sus tres pruebas cuando todas las variables elegidas
+  son métricas, cada una con su recomendación para el n; si no, se consulta por qué.
 - **Tamaño de muestra** (CU-07). En ese módulo la zona D es el formulario del muestreo
   (:mod:`app.services.sampling_form`), que funciona sin datos ni base de datos (RF-MUE-09). Con la
   media, lee las variables de la sesión para ofrecer tomar con un clic la desviación típica de una
@@ -52,6 +54,7 @@ from app.schemas.common import (
     EstimationTarget,
     VarianceBase,
 )
+from app.schemas.normality import NormalityTestName
 from app.schemas.sampling import SamplingCalculation
 from app.services.datasets import typed_from_stored
 from app.services.sampling_form import ConfidenceChoice, SamplingEntry, StdDevTake
@@ -63,6 +66,7 @@ from app.services.selection import (
     chart_reasons,
     measure_groups,
     measure_reasons,
+    normality_reasons,
 )
 from core.catalog import measure_info
 from core.compatibility import CHART_RULES
@@ -98,6 +102,7 @@ class SelectionForm(BaseModel):
     measures: list[str] = Field(default_factory=list, alias="medidas")
     percentiles: str = Field(default="", max_length=200)
     charts: list[str] = Field(default_factory=list, alias="graficos")
+    tests: list[str] = Field(default_factory=list, alias="pruebas")
     grouped: bool = Field(default=False, alias="agruparEnIntervalos")
     line_order: str = Field(default="", alias="criterioOrden", max_length=40)
     order_variable: str = Field(default="", alias="variableOrden")
@@ -124,6 +129,7 @@ class SelectionForm(BaseModel):
             measures=tuple(self.measures),
             percentiles=self.percentiles,
             charts=tuple(self.charts),
+            tests=tuple(self.tests),
             grouped=self.grouped,
             line_order=self.line_order or None,
             order_variable=self.order_variable or None,
@@ -172,10 +178,11 @@ class VariablesForm(SelectionForm):
 
 
 class ReasonForm(SelectionForm):
-    """Qué se consulta: una medida o un gráfico que la selección no admite."""
+    """Qué se consulta: una medida, un gráfico o una prueba de normalidad que la selección no admite."""
 
     measure: str | None = Field(default=None, alias="medida")
     chart: ChartKind | None = Field(default=None, alias="grafico")
+    test: NormalityTestName | None = Field(default=None, alias="prueba")
 
 
 @dataclass(frozen=True, slots=True)
@@ -221,8 +228,11 @@ def screen_selection_data(typed: Sequence[TypedVariable], *, available: bool) ->
 
 
 def _needs_labels(query: SelectionForm) -> bool:
-    return query.module == "descriptivos" and bool(query.variables)
+    return query.module in ("descriptivos", "normalidad") and bool(query.variables)
 
+
+_CONSULTED: Final = {"graficos": "grafico", "normalidad": "prueba"}
+"""Qué se consulta en la lista de lo no disponible de cada módulo: por omisión, una medida."""
 
 _NOT_READ: Final = SelectionData(available=False)
 """Lo que sabe de la sesión el formulario del muestreo cuando no la lee: nada (RF-MUE-09)."""
@@ -266,7 +276,7 @@ def selection_context(
         "vacio": empty,
         "seleccion": view,
         "leyendas": {scale: t(key) for scale, key in _LEGENDS.items()},
-        "consulta": "grafico" if module == "graficos" else "medida",
+        "consulta": _CONSULTED.get(module, "medida"),
         "retiradas": () if view is None else view.withdrawn,
         "aviso_muestra": None if view is None or view.sampling is None else view.sampling.notice,
         "conservar": request.kept(module),
@@ -290,8 +300,8 @@ async def variables_fragment(
 
 @router.post("/motivo", response_class=HTMLResponse)
 async def reason_fragment(request: Request, query: Annotated[ReasonForm, Form()]) -> HTMLResponse:
-    """Por qué no se ofrece una medida o un gráfico para la selección (RF-IUS-04, CU-04 5a)."""
-    if (query.measure is None) == (query.chart is None):
+    """Por qué no se ofrece una medida, un gráfico o una prueba para la selección (RF-IUS-04)."""
+    if sum(asked is not None for asked in (query.measure, query.chart, query.test)) != 1:
         raise RequestValidationError(
             [{"type": "missing", "loc": ("body", "medida"), "msg": "", "input": None}]
         )
@@ -299,10 +309,13 @@ async def reason_fragment(request: Request, query: Annotated[ReasonForm, Form()]
         raise RequestValidationError(
             [{"type": "enum", "loc": ("body", "medida"), "msg": "", "input": None}]
         )
-    data = await selection_data(request, labels=query.measure is not None)
+    data = await selection_data(request, labels=query.chart is None)
     if query.measure is not None:
         label = data.labels.get(query.measure, measure_info(query.measure).label)
         reasons = measure_reasons(data.typed, query.variables, query.measure)
+    elif query.test is not None:
+        label = data.labels.get(query.test, measure_info(query.test).label)
+        reasons = normality_reasons(data.typed, query.variables, query.test)
     else:
         assert query.chart is not None
         chart = CORE_CHART[query.chart]

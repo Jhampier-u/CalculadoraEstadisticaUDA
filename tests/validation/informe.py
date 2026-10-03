@@ -22,6 +22,7 @@ from bateria import (
     SEMILLA_NIVEL_2,
     TAMANO_MAXIMO,
     VERSION_ERS,
+    Contraste,
     Fila,
     Resultados,
     cientifico,
@@ -59,6 +60,14 @@ def _error(valor: float, *, exacta: bool) -> str:
     if valor == 0:
         return "idéntico"
     return "difiere" if exacta else cientifico(valor)
+
+
+def _frente_a_scipy(c: Contraste) -> str:
+    """El error frente a SciPy, o por qué no cuenta (apartado 7.3.2 de la ERS v1.8)."""
+    if c.medida.scipy == "no":
+        return "sin equivalente en SciPy"
+    texto = _error(c.error_scipy, exacta=c.medida.exacta)
+    return f"{texto} (informativo)" if c.medida.scipy == "informa" else texto
 
 
 def _enumera(elementos: tuple[str, ...]) -> str:
@@ -203,6 +212,19 @@ def componer_informe(r: Resultados) -> str:
         "referencia da el cero exacto, el motor tiene que darlo."
     )
     add("")
+    add(
+        "**Pruebas de normalidad (ERS v1.8).** El estadístico y el valor p de Shapiro-Wilk, de "
+        "Anderson-Darling y de Kolmogórov-Smirnov con la corrección de Lilliefors, y los cuantiles "
+        "teóricos del gráfico Q-Q (Anexo A.8), se contrastan con R: `shapiro.test`, `ad.test` y "
+        "`lillie.test` del paquete nortest, y `qnorm(ppoints(n))`. SciPy cuenta para A², D y los "
+        "cuantiles teóricos. No cuenta para Shapiro-Wilk, que calcula en parte en precisión simple: "
+        "su discrepancia se muestra a título informativo. Y no tiene el valor p de Anderson-Darling "
+        "de D'Agostino y Stephens, que interpola en tablas, ni el de Lilliefors. Fuera del dominio "
+        "de cada prueba —Shapiro-Wilk, de 3 a 5000 datos; Anderson-Darling, desde 8; "
+        "Kolmogórov-Smirnov, desde 5— o sin variación, la prueba no es calculable en las tres "
+        "implementaciones."
+    )
+    add("")
     if n2.problema_r is not None:
         add(f"**R no se ha ejecutado:** {_celda(n2.problema_r)}")
         add("")
@@ -213,7 +235,7 @@ def componer_informe(r: Resultados) -> str:
     for c in n2.contrastes:
         exacta = c.medida.exacta
         add(
-            f"| {c.medida.etiqueta} | {_miles(c.comparaciones)} | {_error(c.error_scipy, exacta=exacta)} | "
+            f"| {c.medida.etiqueta} | {_miles(c.comparaciones)} | {_frente_a_scipy(c)} | "
             f"{_error(c.error_r, exacta=exacta)} | {c.criterio} | {_resultado(c.cumple)} |"
         )
     add("")
@@ -257,14 +279,16 @@ def componer_informe(r: Resultados) -> str:
         "medidas se usa NumPy. R no trae varianza poblacional, error típico ni coeficiente de "
         "variación, que se obtienen de `var` y `sd` como es habitual en R. Tampoco trae asimetría "
         "ni curtosis: se calculan en R base con los momentos centrales divididos entre n, sobre "
-        "d = x − mean(x), como fija el Anexo A.7."
+        "d = x − mean(x), como fija el Anexo A.7. Anderson-Darling y Lilliefors son del paquete "
+        "nortest, de CRAN, el único que la referencia necesita fuera de la instalación base."
     )
     add("")
 
     add(f"## Nivel 3 · Anexo B de la ERS v{VERSION_ERS}")
     add("")
     add(
-        "Conjuntos de las Tablas 35 y 42. Criterio del Anexo B: coincidencia hasta el sexto "
+        "Conjuntos de las Tablas 35 y 42 y, en la Tabla 45, dos del NIST. Criterio del Anexo B: "
+        "coincidencia hasta el sexto "
         "decimal, que se comprueba comparando el valor redondeado a seis decimales, o a los que "
         "muestre la tabla, con el texto de la ERS."
     )

@@ -10,7 +10,7 @@
 # la aplicación y las copias programadas. Entre los entornos solo cambia la configuración, por
 # variables de entorno (apartado 6.4); entre los dos servicios, la orden. La imagen, nunca.
 #
-#   docker build -t ce-uda:1.1.0 .
+#   docker build -t ce-uda:1.2.0 .
 
 FROM python:3.12.14-slim-trixie AS construccion
 

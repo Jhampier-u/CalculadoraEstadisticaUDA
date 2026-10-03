@@ -73,6 +73,7 @@ SIN_FORMULA: Final = {
     "position.sorted_values": "ordena los valores válidos; no calcula ninguna medida",
     "frequency.not_computable_table": "compone el «no calculable» de la tabla que no se construye",
     "boxplot.not_computable_box": "compone el «no calculable» de la caja que no se dibuja",
+    "normality.recommendation_ranges": "da en una frase cuándo recomienda cada prueba el acta; no calcula",
     "normality.recommended_tests": "aplica las recomendaciones del acta del 30-sep-2026; no calcula",
 }
 """Funciones públicas de los módulos de cálculo que no implementan ninguna fórmula."""

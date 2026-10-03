@@ -1,4 +1,4 @@
-{# Una tarjeta del lienzo (E-20): la tabla de medidas o las tablas de frecuencias de cada variable, o sus gráficos (E-21), con su convenio, sus recuentos, el acceso a la explicación de cada resultado y su cierre. Lleva su receta para recalcularla, y con ella se exporta sola (E-23, Tabla 13 zona G). #}
+{# Una tarjeta del lienzo (E-20): la tabla de medidas o las tablas de frecuencias de cada variable, sus gráficos (E-21) o sus pruebas de normalidad (ERS v1.8), con su convenio, sus recuentos, el acceso a la explicación de cada resultado y su cierre. Lleva su receta para recalcularla, y con ella se exporta sola (E-23, Tabla 13 zona G). #}
 {% set n = tarjeta.recipe.number %}
 <article class="tarjeta{% if tarjeta.changed %} tarjeta--recalculada{% endif %}" id="tarjeta-{{ n }}" aria-labelledby="tarjeta-{{ n }}-titulo">
   <input type="hidden" name="receta" id="tarjeta-{{ n }}-receta" value="{{ tarjeta.recipe.to_json() }}" form="zona-exportacion">
@@ -88,10 +88,15 @@
   {% if tarjeta.sampling %}
   {% include "fragmentos/tarjeta_muestreo.html" %}
   {% endif %}
+  {% if tarjeta.normality %}
+  {# Cada gráfico Q-Q va con las pruebas de su variable. #}
+  {% include "fragmentos/tarjeta_normalidad.html" %}
+  {% else %}
   {% for figura in tarjeta.figures %}
   {% set f = 'tarjeta-' ~ n ~ '-figura-' ~ loop.index0 %}
   {% include "fragmentos/figura.html" %}
   {% endfor %}
+  {% endif %}
   {% for figura in tarjeta.figures %}
   {% if figura.explanation %}
   {% set panel = 'tarjeta-' ~ n ~ '-figura-' ~ loop.index0 ~ '-explicacion' %}

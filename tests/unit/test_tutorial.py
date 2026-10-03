@@ -119,12 +119,13 @@ documentación, y la referencia tiene que nombrarla."""
 
 
 def test_el_glosario_tiene_los_terminos_del_anexo_d() -> None:
-    """RF-TUT-03. La guía dice treinta; la Tabla 46 de la ERS trae treinta y uno.
+    """RF-TUT-03. La guía dice treinta; la Tabla 46 de la ERS v1.7 traía treinta y uno, y la Tabla 47
+    de la v1.8, treinta y seis, con los cinco de la prueba de normalidad.
 
     Desde el E-28 el glosario tiene además los términos de la interfaz (decisión 10): lo que
     aquí se comprueba es su parte del Anexo D, que antes era el glosario entero.
     """
-    assert len(ANEXO_D) == 31
+    assert len(ANEXO_D) == 36
     terminos = [entrada.term for entrada in ANEXO_D]
     assert terminos == sorted(terminos, key=lambda t: t.lower().replace("í", "i"))
     assert terminos[0] == "Amplitud de clase"
@@ -197,8 +198,23 @@ def test_las_entradas_de_las_medidas_salen_del_catalogo_del_nucleo() -> None:
     assert {termino.key for termino in measure_terms(ANEXO_D)} == set(MEDIDAS_CON_ENTRADA_PROPIA)
 
 
+def test_los_terminos_de_la_prueba_de_normalidad_se_ilustran_con_el_motor() -> None:
+    """ERS v1.8: los cinco términos que la prueba de normalidad lleva a la pantalla están en el
+    Anexo D, con su definición, y su ejemplo lo calcula el motor sobre el Puntaje del Anexo B.1."""
+    entradas = {entrada.term: entrada for entrada in glossary_seed()}
+    for termino in ("Hipótesis nula", "Nivel de significación", "Prueba de normalidad", "Valor p"):
+        entrada = entradas[termino]
+        assert entrada.example is not None and "W = 0.916482 ; p = 0.04886" in entrada.example
+        assert entrada.formula_latex and entrada.reference
+    qq = entradas["Gráfico Q-Q"]
+    assert qq.example is not None and "n = 24 ; a = 1/2 ; z₁ = Φ⁻¹(" in qq.example
+    assert qq.formula_latex is not None and "Phi^{-1}" in qq.formula_latex
+    assert qq.reference is not None and "Blom (1958)" in qq.reference
+    assert entradas["Valor p"].definition.startswith("Probabilidad de obtener")
+
+
 def test_las_definiciones_son_las_de_la_ers() -> None:
-    """Se copian, no se reescriben: tres tomadas de la Tabla 46."""
+    """Se copian, no se reescriben: tres tomadas de la Tabla 47 de la ERS v1.8."""
     definiciones = {entrada.term: entrada.definition for entrada in GLOSSARY}
     assert definiciones["Marca de clase"] == "Punto medio de un intervalo de clase."
     assert definiciones["Cuartil"] == "Cuantil de orden 0.25, 0.50 o 0.75."

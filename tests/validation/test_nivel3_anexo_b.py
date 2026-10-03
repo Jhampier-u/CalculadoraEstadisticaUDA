@@ -7,7 +7,16 @@ from bateria import resultados
 
 pytestmark = pytest.mark.validation
 
-TABLAS = ("Tabla 36", "Tabla 37", "Tabla 38", "Tabla 39", "Tabla 40", "Tabla 43", "Tabla 44")
+TABLAS = (
+    "Tabla 36",
+    "Tabla 37",
+    "Tabla 38",
+    "Tabla 39",
+    "Tabla 40",
+    "Tabla 43",
+    "Tabla 44",
+    "Tabla 45",
+)
 
 
 @pytest.mark.parametrize("tabla", TABLAS)

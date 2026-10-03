@@ -14,6 +14,8 @@ from __future__ import annotations
 import pytest
 
 from core.compatibility import (
+    MEASURE_RULES,
+    NORMALITY_RULES,
     PIE_CATEGORY_LIMIT,
     Admission,
     Rejection,
@@ -25,6 +27,7 @@ from core.compatibility import (
     chart_warning,
     check_chart,
     check_measure,
+    check_normality,
     check_order_variable,
     measure_scales,
     pie_warning,
@@ -411,3 +414,35 @@ def test_ningun_motivo_deja_ver_el_codigo() -> None:
         assert "'" not in rechazo.reason and "Scale." not in rechazo.reason, rechazo.reason
         assert rechazo.reason.endswith("."), rechazo.reason
         assert rechazo.label and rechazo.variable_name in rechazo.reason
+
+
+# ─────────────────────────────── Tabla 16: pruebas de normalidad (ERS v1.8) ───────────────────────────────
+
+# Las tres filas que la ERS v1.8 añade a la Tabla 16, transcritas: solo la escala métrica.
+TABLA_16_NORMALIDAD = {
+    "anderson_darling": (Scale.METRIC,),
+    "kolmogorov_smirnov": (Scale.METRIC,),
+    "shapiro_wilk": (Scale.METRIC,),
+}
+
+
+def test_las_pruebas_de_normalidad_solo_admiten_la_escala_metrica() -> None:
+    """Comparan los datos con una distribución normal, que es la de una variable métrica."""
+    assert {clave: regla.scales for clave, regla in NORMALITY_RULES.items()} == TABLA_16_NORMALIDAD
+    for clave in NORMALITY_RULES:
+        assert check_normality(clave, PUNTAJE) is None
+        for variable in (SATISFACCION, FACULTAD, ESTUDIANTE):
+            rechazo = check_normality(clave, variable)
+            assert rechazo is not None
+            assert rechazo.kind is RejectionKind.MEASURE_NOT_ADMITTED
+            assert rechazo.admitted_scales == (Scale.METRIC,)
+            assert "distribución normal" in rechazo.reason
+
+
+def test_ninguna_prueba_de_normalidad_se_pide_como_una_medida_descriptiva() -> None:
+    """Tienen su propio tipo de cálculo y su propio resultado: un análisis no las puede pedir."""
+    assert not set(NORMALITY_RULES) & set(MEASURE_RULES)
+    with pytest.raises(DomainError):
+        check_measure("shapiro_wilk", PUNTAJE)
+    with pytest.raises(DomainError):
+        check_normality("jarque_bera", PUNTAJE)

@@ -1,10 +1,10 @@
-"""Contratos de la interfaz de programación: los doce endpoints de la Tabla 14 (E-12).
+"""Contratos de la interfaz de programación: los trece endpoints de la Tabla 14 (E-12).
 
 El contrato es la especificación OpenAPI que publica la aplicación. Estas pruebas la
 leen como lo haría un cliente y comprueban lo que exige el E-12:
 
-- describe exactamente los doce endpoints de la Tabla 14, todos implementados desde el
-  E-23, que cierra la tabla con la exportación;
+- describe exactamente los trece endpoints de la Tabla 14, todos implementados: el E-23
+  cerró los doce primeros con la exportación, y la ERS v1.8 añade la prueba de normalidad;
 - ningún modelo de entrada acepta campos no declarados, a ninguna profundidad;
 - toda respuesta de cálculo lleva ``motorVersion`` y, por cada medida, el bloque de
   explicación del E-08;
@@ -178,6 +178,14 @@ TABLA_44: dict[str, object] = {
     "q3": "Alta",
 }
 
+# Anexo B.9 (ERS v1.8): las tres pruebas de normalidad sobre el Puntaje del Anexo B.1, con R 4.5.3
+# (stats::shapiro.test y nortest 1.0.4, ad.test y lillie.test): estadístico y valor p.
+ANEXO_B9_PUNTAJE = {
+    "anderson_darling": (0.44551987560449291, 0.25944457857778441),
+    "kolmogorov_smirnov": (0.12863685658654031, 0.3842318476128046),
+    "shapiro_wilk": (0.91648248632029827, 0.048860008850896704),
+}
+
 # ─────────────────────────── Tabla 14 ───────────────────────────
 
 TABLA_14 = [
@@ -189,6 +197,7 @@ TABLA_14 = [
     ("post", "/api/v1/analyses"),
     ("get", "/api/v1/analyses/{id}"),
     ("post", "/api/v1/charts"),
+    ("post", "/api/v1/normality"),
     ("post", "/api/v1/sample-size"),
     ("post", "/api/v1/exports/{formato}"),
     ("get", "/api/v1/catalog"),
@@ -205,23 +214,26 @@ IMPLEMENTADAS = {
     ("post", "/api/v1/analyses"),
     ("get", "/api/v1/analyses/{id}"),
     ("post", "/api/v1/charts"),
+    ("post", "/api/v1/normality"),
     ("post", "/api/v1/sample-size"),
     ("post", "/api/v1/exports/{formato}"),
 }
 """Estado desde el E-11, importación desde el E-13, conjuntos y catálogo desde el E-15,
-análisis, gráficos y muestreo desde el E-16, y la exportación desde el E-23, que completa la
-Tabla 14.
+análisis, gráficos y muestreo desde el E-16, la exportación desde el E-23, que completó la
+Tabla 14 de la ERS v1.0, y la prueba de normalidad desde la ERS v1.8.
 
 Las que usan MongoDB se prueban contra una instancia efímera en
 ``tests/integration/test_rutas_conjuntos.py`` y ``tests/integration/test_rutas_calculo.py``;
-el muestreo, en ``tests/integration/test_rutas_muestreo.py``, y la exportación, en
-``tests/integration/test_rutas_exportacion.py``.
+el muestreo, en ``tests/integration/test_rutas_muestreo.py``; la exportación, en
+``tests/integration/test_rutas_exportacion.py``, y la normalidad, en
+``tests/integration/test_rutas_normalidad.py``.
 """
 CON_CUERPO_JSON = [
     ("post", "/api/v1/datasets"),
     ("patch", "/api/v1/datasets/{id}/variables/{nombre}"),
     ("post", "/api/v1/analyses"),
     ("post", "/api/v1/charts"),
+    ("post", "/api/v1/normality"),
     ("post", "/api/v1/sample-size"),
     ("post", "/api/v1/exports/{formato}"),
 ]
@@ -229,6 +241,7 @@ RESPUESTAS_DE_CALCULO = [
     ("post", "/api/v1/analyses", "201"),
     ("get", "/api/v1/analyses/{id}", "200"),
     ("post", "/api/v1/charts", "200"),
+    ("post", "/api/v1/normality", "200"),
     ("post", "/api/v1/sample-size", "200"),
 ]
 CAMPOS_DE_LA_EXPLICACION = {"definicion", "formulaLatex", "convenio", "sustitucion", "referencia"}
@@ -369,17 +382,17 @@ def _detalle(respuesta: Any) -> list[Json]:
     return detalles
 
 
-# ─────────────────────────── los doce endpoints ───────────────────────────
+# ─────────────────────────── los trece endpoints ───────────────────────────
 
 
-def test_la_especificacion_describe_exactamente_los_doce_endpoints_de_la_tabla_14(
+def test_la_especificacion_describe_exactamente_los_trece_endpoints_de_la_tabla_14(
     especificacion: Json,
 ) -> None:
     publicadas = {
         (metodo, ruta) for ruta, metodos in especificacion["paths"].items() for metodo in metodos
     }
     assert publicadas == set(TABLA_14)
-    assert len(publicadas) == 12
+    assert len(publicadas) == 13
 
 
 @pytest.mark.parametrize(("metodo", "ruta"), TABLA_14)
@@ -395,7 +408,7 @@ def test_cada_operacion_tiene_resumen_descripcion_y_etiqueta(
 def test_la_tabla_14_esta_entera_y_ninguna_operacion_queda_pendiente(
     especificacion: Json,
 ) -> None:
-    """El E-23 cierra la Tabla 14: ya no hay ninguna operación que responda 501."""
+    """Ninguna operación de la Tabla 14 queda pendiente: ninguna responde 501."""
     assert set(TABLA_14) == IMPLEMENTADAS
     for metodo, ruta in TABLA_14:
         assert "501" not in _operacion(especificacion, metodo, ruta)["responses"], ruta
@@ -1107,6 +1120,21 @@ def test_el_ejemplo_de_histograma_usa_los_intervalos_de_la_tabla_38(especificaci
         fila[2] for fila in TABLA_38
     ]
     assert grafico["descripcionAlternativa"]
+
+
+def test_el_ejemplo_de_normalidad_reproduce_el_anexo_b9(especificacion: Json) -> None:
+    """Con 24 datos el acta recomienda Shapiro-Wilk, que rechaza la normalidad: p < 0.05."""
+    operacion = _operacion(especificacion, "post", "/api/v1/normality")
+    (variable,) = _ejemplos_de_respuesta(operacion, "200")["puntaje_tres_pruebas"]["variables"]
+    resultados = {resultado["prueba"]: resultado for resultado in variable["resultados"]}
+    assert set(resultados) == set(ANEXO_B9_PUNTAJE)
+    for prueba, (estadistico, valor_p) in ANEXO_B9_PUNTAJE.items():
+        assert resultados[prueba]["estadistico"] == pytest.approx(estadistico, rel=1e-12)
+        assert resultados[prueba]["valorP"] == pytest.approx(valor_p, rel=1e-12)
+        assert resultados[prueba]["explicacion"]["referencia"]
+    assert variable["pruebasRecomendadas"] == ["shapiro_wilk"]
+    assert resultados["shapiro_wilk"]["rechazaNormalidad"] is True
+    assert resultados["anderson_darling"]["rechazaNormalidad"] is False
 
 
 def test_los_ejemplos_de_muestreo_son_los_cinco_casos_de_la_tabla_40(especificacion: Json) -> None:

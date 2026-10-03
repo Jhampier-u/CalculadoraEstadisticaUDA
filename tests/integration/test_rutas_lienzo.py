@@ -22,6 +22,7 @@ Escritas antes que la implementación.
 from __future__ import annotations
 
 import asyncio
+import io
 import json
 import re
 from collections.abc import Iterator, Sequence
@@ -30,6 +31,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from openpyxl import load_workbook
 from pymongo import MongoClient
 from pymongo.errors import ConnectionFailure
 
@@ -224,6 +226,7 @@ class Pantalla:
         agrupar: bool = False,
         orden: str | None = None,
         variable_orden: str | None = None,
+        pruebas: Sequence[str] = (),
     ) -> Any:
         datos = {
             "modulo": modulo,
@@ -231,6 +234,7 @@ class Pantalla:
             "medidas": list(medidas),
             "percentiles": percentiles,
             "graficos": list(graficos),
+            "pruebas": list(pruebas),
             **({"agruparEnIntervalos": "true"} if agrupar else {}),
             **({} if orden is None else {"criterioOrden": orden}),
             **({} if variable_orden is None else {"variableOrden": variable_orden}),
@@ -1688,3 +1692,106 @@ def test_si_la_base_de_datos_cae_al_ajustar_la_figura_no_se_toca(
     assert respuesta.headers["hx-reswap"] == "none"
     assert pantalla.estado == _t("lienzo_sin_base_de_datos")
     assert pantalla.recetas() == antes
+
+
+# ─────────────────────────────── prueba de normalidad (ERS v1.8) ───────────────────────────────
+
+TRES_PRUEBAS = ("anderson_darling", "kolmogorov_smirnov", "shapiro_wilk")
+
+
+def _normalidad_api(pantalla: Pantalla, pruebas: Sequence[str], decimales: int = 3) -> Json:
+    """Lo que da ``POST /api/v1/normality`` para lo mismo, con el conjunto de la rejilla."""
+    conjunto = por_id(pantalla.recargar(), "rejilla-estado").get("data-conjunto")
+    respuesta = pantalla.cliente.post(
+        "/api/v1/normality",
+        json={
+            "conjuntoId": conjunto,
+            "variables": ["Puntaje"],
+            "pruebas": list(pruebas),
+            "decimales": decimales,
+        },
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    (variable,) = respuesta.json()["variables"]
+    resultado: Json = variable
+    return resultado
+
+
+def _fila_normalidad(tarjeta: Nodo, clave: str) -> Nodo:
+    """El grupo de filas de una prueba: sus cifras y, debajo, su conclusión."""
+    (seccion,) = tarjeta.buscar(lambda n: "normalidad-tarjeta" in _clases(n))
+    (fila,) = seccion.buscar(lambda n: n.etiqueta == "tbody" and n.get("data-clave") == clave)
+    return fila
+
+
+def _numeros(fila: Nodo) -> list[str]:
+    return [n.texto() for n in fila.buscar(lambda n: "medidas__numero" in _clases(n))]
+
+
+def test_la_prueba_de_normalidad_anade_su_tarjeta_con_lo_que_da_la_interfaz(
+    pantalla: Pantalla,
+) -> None:
+    """La tarjeta presenta lo que da ``POST /api/v1/normality``: con 24 datos, Shapiro-Wilk, la
+    recomendada, rechaza la normalidad (p = 0.049 < 0.05)."""
+    pantalla.calcular("normalidad", ["Puntaje"], pruebas=TRES_PRUEBAS)
+    (tarjeta,) = pantalla.tarjetas
+    titulo = _t("tarjeta_titulo", modulo=_t("modulo_normalidad"), variables="Puntaje")
+    assert pantalla.estado == _t("lienzo_tarjeta_anadida", titulo=titulo)
+    assert _convenio(tarjeta) == _t(
+        "tarjeta_convenio_aplicado", convenio=_t("normalidad_criterio", decimales=3)
+    )
+    variable = _normalidad_api(pantalla, TRES_PRUEBAS)
+    for resultado in variable["resultados"]:
+        fila = _fila_normalidad(tarjeta, resultado["prueba"])
+        assert _numeros(fila) == [
+            f"{resultado['simbolo']} = {resultado['estadisticoPresentado']}",
+            resultado["valorPPresentado"],
+        ]
+        # Su explicación llega con la tarjeta, con la sustitución del núcleo.
+        assert _espacios(resultado["explicacion"]["sustitucion"]) in tarjeta.texto()
+    shapiro = _fila_normalidad(tarjeta, "shapiro_wilk")
+    assert _numeros(shapiro) == ["W = 0.916", "0.049"]
+    assert _t("normalidad_rechaza") in shapiro.texto()
+    assert _t("normalidad_recomendada") in shapiro.texto()
+
+
+def test_el_grafico_q_q_de_la_tarjeta_dibuja_lo_que_da_la_interfaz_sin_rotulos_que_ajustar(
+    pantalla: Pantalla,
+) -> None:
+    pantalla.calcular("normalidad", ["Puntaje"], pruebas=("shapiro_wilk",))
+    (tarjeta,) = pantalla.tarjetas
+    (lienzo,) = tarjeta.buscar(lambda n: "grafico__lienzo" in _clases(n))
+    puntos, recta = json.loads(str(lienzo.get("data-figura")))["data"]
+    qq = _normalidad_api(pantalla, ("shapiro_wilk",))["qq"]
+    assert (puntos["x"], puntos["y"]) == (qq["teoricos"], qq["observados"])
+    assert (recta["x"], recta["y"]) == (qq["rectaX"], qq["rectaY"])
+    assert tarjeta.buscar(lambda n: "grafico__rotulos" in _clases(n)) == []
+    imagenes = tarjeta.buscar(lambda n: n.etiqueta == "button" and n.get("name") == "figura")
+    assert imagenes and {json.loads(str(b.get("value")))["tipo"] for b in imagenes} == {"qq"}
+
+
+def test_los_decimales_del_criterio_recalculan_la_tarjeta_de_normalidad(pantalla: Pantalla) -> None:
+    pantalla.calcular("normalidad", ["Puntaje"], pruebas=("shapiro_wilk",))
+    pantalla.cambiar_convenio(decimales="6")
+    pantalla.recalcular("convenios")
+    (tarjeta,) = pantalla.tarjetas
+    assert _numeros(_fila_normalidad(tarjeta, "shapiro_wilk")) == ["W = 0.916482", "0.048860"]
+    assert _aviso(tarjeta) == _t("tarjeta_recalculada_convenios")
+
+
+def test_sin_una_variable_metrica_no_se_anade_tarjeta_de_normalidad(pantalla: Pantalla) -> None:
+    pantalla.calcular("normalidad", ["Facultad"], pruebas=("shapiro_wilk",))
+    assert pantalla.tarjetas == []
+    assert pantalla.estado == _t("lienzo_seleccion_incompleta")
+
+
+def test_la_tarjeta_de_normalidad_se_exporta_al_libro_con_su_hoja(pantalla: Pantalla) -> None:
+    pantalla.calcular("normalidad", ["Puntaje"], pruebas=("shapiro_wilk",))
+    respuesta = pantalla.cliente.post(
+        "/fragmentos/tarjetas/exportar/xlsx",
+        data={**pantalla.vigente, "receta": pantalla.recetas()},
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    libro = load_workbook(io.BytesIO(respuesta.content))
+    _, fila = libro[text("exportacion", "hoja_normalidad")].iter_rows(values_only=True)
+    assert fila[:4] == ("Puntaje", _t_medida("shapiro_wilk"), "W = 0.916", "0.049")

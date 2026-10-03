@@ -552,3 +552,7 @@ fuera_de_dominio_minimo = "La prueba de {prueba} exige al menos {minimo} valores
 fuera_de_dominio_maximo = "La prueba de Shapiro-Wilk admite hasta {maximo} valores válidos, y hay {n}: más allá, el algoritmo de Royston no garantiza su valor p."
 sin_variacion = "Todos los valores son iguales: no hay distribución que comparar con una normal."
 no_representable = "La media o la desviación típica no caben en un número de doble precisión."
+# El gráfico Q-Q normal que acompaña a las pruebas: el acta dice que no es imprescindible, pero ayuda.
+qq_definicion = "Enfrenta los datos ordenados con los cuantiles que les corresponderían en una distribución normal tipificada. Si los datos son normales, los puntos se alinean sobre la recta de la normal ajustada; una curva o unas colas que se separan de ella indican asimetría o colas más pesadas que las de la normal."
+qq_criterio = "Posiciones de representación de Blom: a = 3/8 con 10 datos o menos y a = 1/2 con más, las de ppoints y qqnorm de R. La recta es la normal con la media y la desviación típica de la muestra, con n − 1, la línea de referencia del gráfico de probabilidad de Minitab."
+qq_referencia = "Blom (1958), Statistical Estimates and Transformed Beta-Variables; R Core Team, stats::ppoints y stats::qqnorm."

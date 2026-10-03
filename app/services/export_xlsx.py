@@ -3,7 +3,8 @@
 Lo escribe openpyxl, el mismo paquete con el que se importan las hojas de cálculo (E-13).
 
 - **Las hojas que pide la especificación** (RF-OUT-02): una para los datos de origen, una para
-  los estadísticos, una por cada tabla de frecuencias y una para los metadatos.
+  los estadísticos, una por cada tabla de frecuencias y una para los metadatos; y, si hay pruebas
+  de normalidad (ERS v1.8), una con ellas.
 - **Ningún texto se convierte en fórmula** (RF-IMP-11). Un valor que empieza por ``=``, ``+``,
   ``-`` o ``@`` es la vía clásica de inyección de fórmulas en una hoja de cálculo. Aquí se
   escribe siempre como texto y con la marca de texto literal de la hoja (``quotePrefix``), que
@@ -148,6 +149,86 @@ def _statistics_sheet(book: Workbook, document: ExportDocument) -> None:
                 )
 
 
+def _normality_sheet(book: Workbook, document: ExportDocument) -> None:
+    """Las pruebas de normalidad de todas las tarjetas, una fila por prueba y variable (ERS v1.8).
+
+    Con las cifras y la conclusión de la pantalla (RF-OUT-05), si la prueba es la recomendada para su
+    n, los casos válidos y omitidos, la media y la desviación típica muestral, sus advertencias y el
+    criterio. Una
+    prueba que no se puede calcular deja vacías sus cifras y dice por qué; una variable que ha dejado
+    de ser métrica, también.
+    """
+    blocks = [(card.view, block) for card in document.cards for block in card.view.normality]
+    if not blocks:
+        return
+    sheet = _sheet(
+        book,
+        text("exportacion", "hoja_normalidad"),
+        [
+            _WIDE,
+            _WIDE,
+            _NARROW,
+            _NARROW,
+            _WIDE,
+            _NARROW,
+            _NARROW,
+            _NARROW,
+            _NARROW,
+            _NARROW,
+            60,
+            60,
+        ],
+    )
+    _row(
+        sheet,
+        tuple(
+            text("exportacion", key)
+            for key in (
+                "columna_variable",
+                "columna_prueba",
+                "columna_estadistico",
+                "columna_valor_p",
+                "columna_conclusion",
+                "columna_recomendada",
+                "columna_validos",
+                "columna_omitidos",
+                "columna_media",
+                "columna_desviacion",
+                "columna_advertencias",
+                "columna_convenio",
+            )
+        ),
+        header=True,
+    )
+    for view, block in blocks:
+        if block.rejection is not None:
+            _row(sheet, (block.name, None, None, None, block.rejection, None, block.valid_n, block.missing_n, None, None, None, view.convention))  # fmt: skip
+            continue
+        for row in block.rows:
+            conclusion = (
+                row.verdict
+                if row.verdict is not None
+                else f"{text('pantalla', 'resultado_no_calculable')} {row.reason}"
+            )
+            _row(
+                sheet,
+                (
+                    block.name,
+                    row.label,
+                    row.statistic,
+                    row.p_value,
+                    conclusion,
+                    text("exportacion", "si" if row.recommended else "no"),
+                    block.valid_n,
+                    block.missing_n,
+                    block.mean,
+                    block.std_dev,
+                    " ".join(row.warnings) or None,
+                    view.convention,
+                ),
+            )
+
+
 def _frequency_sheets(book: Workbook, document: ExportDocument) -> None:
     """Una hoja por cada tabla de frecuencias, con las columnas de la pantalla (RF-OUT-02).
 
@@ -272,6 +353,7 @@ def build_xlsx(document: ExportDocument) -> bytes:
     book = Workbook(write_only=True)
     _data_sheets(book, document)
     _statistics_sheet(book, document)
+    _normality_sheet(book, document)
     _frequency_sheets(book, document)
     _sampling_sheets(book, document)
     _metadata_sheet(book, document)

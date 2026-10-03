@@ -8,7 +8,8 @@ ni ningún proceso externo, ni red.
   los convenios aplicados (RF-OUT-01).
 - **Una sección por tarjeta**, con las tablas de medidas y de frecuencias tal como las muestra el
   lienzo y los gráficos ya dibujados (RF-OUT-01). Ninguna cifra se calcula ni se redondea aquí:
-  se escribe el texto que la pantalla muestra (RF-OUT-05).
+  se escribe el texto que la pantalla muestra (RF-OUT-05). Una tarjeta de normalidad lleva, por
+  cada variable, la tabla de sus pruebas y, detrás, su gráfico Q-Q.
 - **Las explicaciones** solo si se piden (RF-EXP-07). Se escriben con la fórmula en LaTeX, tal
   como la enseña el panel en su desplegable: el PDF no compone notación matemática.
 - **Una fuente incrustada con cobertura matemática.** Las explicaciones usan Σ, x̄, subíndices y
@@ -57,6 +58,7 @@ from app.services.canvas import (
     ExplanationView,
     FigureView,
     FrequencyTableView,
+    NormalityBlock,
     SeriesTableView,
 )
 from app.services.exports import (
@@ -294,6 +296,73 @@ def _measures(card: CardView) -> list[Any]:
     return parts
 
 
+def _normality_table(block: NormalityBlock) -> list[Any]:
+    """Las pruebas de una variable con las cifras y la conclusión de la tarjeta (RF-OUT-05)."""
+    if block.rejection is not None:
+        return [_p(block.name, _SUBSECTION), _p(block.rejection, _NOTE)]
+    parts: list[Any] = [
+        _p(block.name, _SUBSECTION),
+        _p(
+            text(
+                "pantalla",
+                "tarjeta_recuentos",
+                escala=text("pantalla", "escala_metrica"),
+                validos=block.valid_n,
+                omitidos=block.missing_n,
+            ),
+            _NOTE,
+        ),
+    ]
+    if block.mean is not None:
+        summary = text("pantalla", "normalidad_resumen", media=block.mean, desviacion=block.std_dev)
+        parts.append(_p(summary, _NOTE))
+    recommended = ", ".join(block.recommended)
+    parts.append(_p(text("pantalla", "normalidad_recomendadas", n=block.valid_n, pruebas=recommended), _NOTE))  # fmt: skip
+    rows = []
+    for row in block.rows:
+        label = (
+            text(
+                "exportacion",
+                "prueba_recomendada",
+                prueba=row.label,
+                marca=text("pantalla", "normalidad_recomendada"),
+            )
+            if row.recommended
+            else row.label
+        )
+        if row.reason is None:
+            assert row.statistic is not None and row.p_value is not None and row.verdict is not None
+            # La conclusión y, detrás, sus advertencias, cada una como una frase.
+            conclusion = " ".join((f"{row.verdict}.", *row.warnings))
+            rows.append([label, row.statistic, row.p_value, conclusion])
+        else:
+            rows.append([label, "", "", _unavailable("no_calculable", row.reason)])
+    header = [
+        text("pantalla", key)
+        for key in (
+            "normalidad_prueba",
+            "normalidad_estadistico",
+            "normalidad_valor_p",
+            "normalidad_conclusion",
+        )
+    ]
+    widths = [share * _PAGE_WIDTH for share in (0.3, 0.16, 0.13, 0.41)]
+    parts.append(_table(header, rows, widths))
+    return parts
+
+
+def _normality(card: CardExport) -> list[Any]:
+    """Cada variable de una tarjeta de normalidad: su tabla y, detrás, su gráfico Q-Q."""
+    view = card.view
+    parts: list[Any] = []
+    for block in view.normality:
+        parts += _normality_table(block)
+        if block.figure_index is not None:
+            figure = view.figures[block.figure_index]
+            parts += _figure(figure, card.images.get((figure.variable, figure.chart)))
+    return parts
+
+
 def _unavailable(state: str, reason: str | None) -> str:
     return " ".join(part for part in (text("pantalla", f"resultado_{state}"), reason) if part)
 
@@ -463,8 +532,11 @@ def _card(card: CardExport, document: ExportDocument) -> list[Any]:
         parts.append(_p(text("pantalla", "tarjeta_sin_datos"), _NOTE))
     parts += [_p(text("pantalla", "tarjeta_variable_ausente", variable=name), _NOTE) for name in view.absent]  # fmt: skip
     parts += _measures(view)
-    for figure in view.figures:
-        parts += _figure(figure, card.images.get((figure.variable, figure.chart)))
+    if view.normality:
+        parts += _normality(card)
+    else:
+        for figure in view.figures:
+            parts += _figure(figure, card.images.get((figure.variable, figure.chart)))
     if document.explanations:
         explained = list(card_explanations(card, editorial=document.editorial))
         if explained:

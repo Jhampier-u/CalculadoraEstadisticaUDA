@@ -22,6 +22,9 @@
 - **Tamaño de muestra** (CU-07). Su tarjeta no necesita datos ni sesión (RF-MUE-09): la receta
   guarda la petición de ``POST /api/v1/sample-size`` y la tarjeta presenta lo que da su servicio,
   sin registrar nada. Se recalcula, se cierra y se exporta como las demás.
+- **Prueba de normalidad** (ERS v1.8). La receta guarda sus variables y sus pruebas, y la tarjeta
+  presenta lo que da el servicio de ``POST /api/v1/normality``, con el gráfico Q-Q de cada variable,
+  sin registrar nada.
 
 El servidor no guarda el lienzo: las tarjetas llevan su receta en la pantalla. Lo que no se
 puede hacer se dice en la región de estado del lienzo, sin tocar las tarjetas que hay.
@@ -36,7 +39,7 @@ from typing import Annotated, Any, Final
 from fastapi import APIRouter, Form, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, Response
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from pymongo.asynchronous.database import AsyncDatabase
 from pymongo.errors import ConnectionFailure
 from starlette.concurrency import run_in_threadpool
@@ -61,6 +64,7 @@ from app.services.analyses import stored_analysis
 from app.services.canvas import (
     CARD_MODULES,
     LABEL_MAX_LENGTH,
+    QQ_CHART,
     CanvasError,
     CardView,
     Editorial,
@@ -69,6 +73,7 @@ from app.services.canvas import (
     Recipe,
     build_card,
     build_chart_card,
+    build_normality_card,
     build_sampling_card,
     chart_refusal,
     explanation_view,
@@ -289,6 +294,19 @@ async def _card(
             editorial=editorial,
             reason=reason,
         ), None
+    if recipe.module == "normalidad":
+        # Las pruebas las da el servicio de normalidad, sin registrar nada, como POST /api/v1/normality.
+        return await run_in_threadpool(
+            _normality_card,
+            recipe,
+            stored,
+            recipe.variables,
+            dataset_id=str(stored.id),
+            dataset_modified_at=stored.document.modified_at,
+            conventions=conventions,
+            editorial=editorial,
+            reason=reason,
+        ), None
     names = {column.name for column in stored.document.columns}
     present = [name for name in recipe.variables if name in names]
     absent = tuple(name for name in recipe.variables if name not in names)
@@ -306,6 +324,14 @@ def _new_recipe(number: int, form: CardForm, selection: SelectionView) -> Recipe
     pidió decidir antes de dibujarlos."""
     module: Module = form.module
     assert module in CARD_MODULES
+    if module == "normalidad":
+        return Recipe(
+            number=number,
+            module=module,
+            variables=selection.selected,
+            measures=(),
+            tests=selection.chosen_tests,
+        )
     if module == "graficos":
         by_variable = selection.line_order == LineOrder.VARIABLE
         return Recipe(
@@ -588,12 +614,23 @@ class ExportForm(ConventionForm):
     explanations: bool = Field(default=False, alias="incluirExplicaciones")
 
 
+_FIGURE_KINDS: Final = frozenset({*(kind.value for kind in ChartKind), QQ_CHART})
+"""Las figuras que se exportan como imagen: los gráficos de la Tabla 18 y el Q-Q de la normalidad."""
+
+
 class _FigureChoice(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     tarjeta: int = Field(ge=1)
     variable: str = Field(min_length=1)
-    tipo: ChartKind
+    tipo: str
+
+    @field_validator("tipo")
+    @classmethod
+    def _drawn_figure(cls, kind: str) -> str:
+        if kind not in _FIGURE_KINDS:
+            raise ValueError("no es una figura que se exporte")
+        return kind
 
 
 def _chosen_figure(written: str) -> _FigureChoice:
@@ -673,7 +710,7 @@ async def export_canvas(
                 figures = tuple(
                     figure
                     for figure in view.figures
-                    if (figure.variable, figure.chart) == (chosen.variable, chosen.tipo.value)
+                    if (figure.variable, figure.chart) == (chosen.variable, chosen.tipo)
                 )
                 if not figures:
                     return _export_failure(request, t("exportacion_sin_figura"))
@@ -704,6 +741,14 @@ async def export_canvas(
         return await export_response(request, formato, document)
     except ApiError as error:
         return _export_failure(request, error.message, error.status_code)
+
+
+def _normality_card(
+    recipe: Recipe, stored: StoredDataset, names: Sequence[str], **options: Any
+) -> CardView:
+    """La tarjeta de normalidad con sus variables leídas: trabajo de CPU, fuera del bucle de eventos
+    (RNF-REN-06)."""
+    return build_normality_card(recipe, typed_columns(stored, names), **options)
 
 
 def _chart_card(

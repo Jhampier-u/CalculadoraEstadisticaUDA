@@ -1,4 +1,4 @@
-{# Un gráfico de una tarjeta (E-21): la figura que da el servicio de gráficos, que graficos.js entrega a Plotly tal cual (RF-GRA-06), con su título y sus casos (RF-GRA-03), su descripción para lectores de pantalla (RF-GRA-09), sus datos y lo que se le puede ajustar (RF-GRA-07, CU-06 3b). Si no se ha podido generar, dice por qué (RF-GRA-02, CU-06 E1). #}
+{# Un gráfico de una tarjeta (E-21): la figura que da el servicio de gráficos, que graficos.js entrega a Plotly tal cual (RF-GRA-06), con su título y sus casos (RF-GRA-03), su descripción para lectores de pantalla (RF-GRA-09), sus datos y lo que se le puede ajustar (RF-GRA-07, CU-06 3b). Si no se ha podido generar, dice por qué (RF-GRA-02, CU-06 E1). El gráfico Q-Q de una prueba de normalidad se pinta igual, sin rótulos que ajustar. #}
 <section class="tarjeta__variable grafico" data-variable="{{ figura.variable }}" data-grafico="{{ figura.chart }}" aria-labelledby="{{ f }}-titulo">
   <div class="tarjeta__variable-cabecera">
     <h4 class="tarjeta__variable-titulo" id="{{ f }}-titulo" tabindex="-1"{% if foco == (figura.variable, figura.chart) %} autofocus{% endif %}>{{ figura.title }}</h4>
@@ -99,6 +99,7 @@
     {% endif %}
   </details>
   {% endif %}
+  {% if figura.adjustable %}
   <details class="desplegable grafico__rotulos">
     <summary class="desplegable__resumen">{{ t('grafico_rotulos') }}</summary>
     <form class="grafico__rotulos-formulario" hx-post="/fragmentos/tarjetas/ajustar" hx-target="#tarjeta-{{ n }}" hx-swap="outerHTML" hx-include="#tarjeta-{{ n }}-receta, #convenio-vigente" hx-sync="#zona-resultados:queue all" hx-indicator="#lienzo-progreso">
@@ -125,5 +126,6 @@
       <button class="boton" type="submit">{{ t('grafico_rotulos_aplicar') }}</button>
     </form>
   </details>
+  {% endif %}
   {% endif %}
 </section>

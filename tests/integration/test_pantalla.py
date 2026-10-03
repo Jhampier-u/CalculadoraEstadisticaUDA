@@ -78,7 +78,7 @@ ZONAS = {
 }
 """Las siete zonas de la Tabla 13, en su orden."""
 
-MODULOS = ["descriptivos", "frecuencias", "graficos", "muestra"]
+MODULOS = ["descriptivos", "frecuencias", "graficos", "normalidad", "muestra"]
 
 HTMX = "/static/js/htmx-2.0.10.min.js"
 REJILLA_JS = "/static/js/rejilla.js"
@@ -205,20 +205,22 @@ def test_los_enlaces_de_salto_son_lo_primero_y_llevan_a_sus_zonas(pagina: tuple[
     assert [s.texto() for s in saltos] == [_t("saltar_datos"), _t("saltar_resultados")]
 
 
-def test_la_barra_de_modulos_ofrece_los_cuatro_modulos_con_seleccion_exclusiva(
+def test_la_barra_de_modulos_ofrece_los_cinco_tipos_de_calculo_con_seleccion_exclusiva(
     pagina: tuple[Any, Nodo],
 ) -> None:
-    """Tabla 13, zona C: Descriptivos, Frecuencias, Gráficos y Tamaño de muestra."""
+    """Tabla 13, zona C: Descriptivo, Frecuencias, Gráficos, Prueba de normalidad (ERS v1.8) y
+    Tamaño de muestra."""
     _, raiz = pagina
     zona = por_id(raiz, ZONAS["C"])
     opciones = zona.buscar(lambda n: n.etiqueta == "input" and n.get("name") == "modulo")
-    assert [o.get("type") for o in opciones] == ["radio"] * 4
+    assert [o.get("type") for o in opciones] == ["radio"] * 5
     assert [o.get("value") for o in opciones] == MODULOS
     assert [o.get("value") for o in opciones if "checked" in o.atributos] == ["descriptivos"]
     assert [nombre_accesible(raiz, o) for o in opciones] == [
         _t("modulo_descriptivos"),
         _t("modulo_frecuencias"),
         _t("modulo_graficos"),
+        _t("modulo_normalidad"),
         _t("modulo_muestra"),
     ]
     (formulario,) = zona.buscar(lambda n: n.etiqueta == "form")

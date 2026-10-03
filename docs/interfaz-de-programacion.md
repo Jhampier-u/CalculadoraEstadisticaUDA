@@ -1,6 +1,6 @@
 # Documentación de la interfaz de programación
 
-Calculadora Estadística UDA · motor 1.1.0 · ERS v1.7, apartados 4.1.2 y 4.8, RF-API-01
+Calculadora Estadística UDA · motor 1.2.0 · ERS v1.8, apartados 4.1.2 y 4.8, RF-API-01
 
 **La documentación la genera y la publica el propio sistema** (RF-API-01). No hay un documento aparte
 que mantener a mano: la especificación OpenAPI 3.1 sale del código de las rutas y de sus esquemas, y
@@ -20,7 +20,7 @@ del contrato pasa sin verse. Tras un cambio deliberado, se revisa la diferencia 
 
 ## 2. Qué contiene
 
-Las doce operaciones de la Tabla 14, en siete etiquetas. Cada una trae sus esquemas de entrada y de
+Las trece operaciones de la Tabla 14, en ocho etiquetas: desde la ERS v1.8, también la prueba de normalidad. Cada una trae sus esquemas de entrada y de
 salida, sus respuestas de error y **ejemplos calculados por el propio motor sobre el Anexo B**, listos
 para ejecutar desde la documentación navegable:
 
@@ -29,6 +29,7 @@ para ejecutar desde la documentación navegable:
 | Conjuntos de datos | `POST /api/v1/datasets` · `POST /api/v1/datasets/import` · `GET /api/v1/datasets/{id}` · `DELETE /api/v1/datasets/{id}` · `PATCH /api/v1/datasets/{id}/variables/{nombre}` |
 | Análisis | `POST /api/v1/analyses` · `GET /api/v1/analyses/{id}` |
 | Gráficos | `POST /api/v1/charts` |
+| Normalidad | `POST /api/v1/normality`: Anderson-Darling, Kolmogórov-Smirnov y Shapiro-Wilk por variable, con el valor p, la conclusión con α = 0.05 y los puntos del gráfico Q-Q |
 | Muestreo | `POST /api/v1/sample-size` |
 | Exportación | `POST /api/v1/exports/{formato}`, con `formato` = `pdf`, `xlsx`, `png` o `svg` |
 | Catálogo | `GET /api/v1/catalog` |
